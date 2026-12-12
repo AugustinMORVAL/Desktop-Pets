@@ -9,3 +9,4 @@ dist/
 .scratch/
 .claude/worktrees/
 assets/pets/*/*/frames/
+assets/pets/.incoming/
