@@ -176,9 +176,23 @@ QTimer.singleShot(3000, adopt)
 QTimer.singleShot(4000, window)
 
 
+def when_idle(then, wait=10_000):
+    """Runs then() once the update worker has answered: a slow runner can't be beaten by a fixed delay."""
+    left = [wait]
+
+    def poll():
+        left[0] -= 50
+        if updates.busy and left[0] > 0:
+            QTimer.singleShot(50, poll)
+        else:
+            then()
+    QTimer.singleShot(50, poll)
+
+
 def look_for_update():
     updates.check(by_hand=True)
     check(updates.busy, "updates: Check now looks in the background")
+    when_idle(update_found)
 
 
 def update_found():
@@ -188,16 +202,16 @@ def update_found():
           "updates: Settings offers Update now")
     check([r.version for r in announced] == ["99.0.0"], "updates: the tray announces it")
     updates.check()
+    when_idle(announced_once)
 
 
 def announced_once():
     check(len(announced) == 1, "updates: a version is announced only once")
+    app.quit()
 
 
-QTimer.singleShot(4600, look_for_update)
-QTimer.singleShot(5000, update_found)
-QTimer.singleShot(5400, announced_once)
-QTimer.singleShot(5700, app.quit)
+# after the app's own first look (Updates.FIRST), so the two can't overlap
+QTimer.singleShot(pets.Updates.FIRST + 600, lambda: when_idle(look_for_update))
 app.exec()
 print(f"pets out: {panel.shop.out()}")
 shutil.rmtree(work, ignore_errors=True)
