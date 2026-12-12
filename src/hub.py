@@ -71,7 +71,7 @@ HUB_CSS = """
 * { font-family: "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial; font-size: 14px; color: #ffffff; }
 QWidget#hub { background: $bg; }
 QWidget#hub[mica="true"] { background: transparent; }
-QLabel#brand { font-size: 14px; font-weight: 600; padding-left: 6px; }
+QLabel#brand { font-size: 14px; font-weight: 600; }
 QPushButton#nav {
     text-align: left; border: none; border-radius: 4px; padding: 9px 12px 9px 44px;
     background: transparent; color: #ffffff; font-size: 14px;
@@ -143,7 +143,8 @@ QComboBox QAbstractItemView {
     background: #2c2c2c; border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px; padding: 4px;
     selection-background-color: rgba(255, 255, 255, 15);
 }
-QLabel#status { background: $card; border: 1px solid $edge; border-radius: 8px; padding: 8px 12px; color: $sub; }
+QFrame#status { background: $card; border: 1px solid $edge; border-radius: 8px; }
+QLabel#statusText { color: $sub; }
 /* Settings, after OhMyGame's: a title, then groups of a heading and a card of rows */
 QLabel#settingsTitle { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 28px; font-weight: 600; }
 QLabel#settingsSub { color: $sub; font-size: 14px; }
@@ -404,6 +405,22 @@ def species_heading(title, n):
     lay.addWidget(pill, 0, Qt.AlignVCenter)
     lay.addStretch()
     return head
+
+
+def brand_mark(size=28):
+    """The app's mark in the sidebar: a dark paw on a rounded accent tile."""
+    dpr = 2
+    pm = QPixmap(size * dpr, size * dpr)
+    pm.fill(Qt.transparent)
+    qp = QPainter(pm)
+    qp.setRenderHint(QPainter.Antialiasing)
+    qp.setPen(Qt.NoPen)
+    qp.setBrush(QColor(ACCENT))
+    qp.drawRoundedRect(QRectF(pm.rect()), 8 * dpr, 8 * dpr)
+    paw(qp, QPointF(pm.width() / 2, pm.height() * 0.56), pm.width() * 0.42, 0, QColor("#2a1a0e"))
+    qp.end()
+    pm.setDevicePixelRatio(dpr)
+    return pm
 
 
 class Hero(QFrame):
@@ -2055,6 +2072,7 @@ class NavButton(QPushButton):
     def __init__(self, key, text, slot):
         super().__init__(text, objectName="nav", checkable=True)
         self.key = key
+        self.count = ""  # drawn at the right, like a folder's count in Windows' own apps
         self.setCursor(Qt.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.clicked.connect(slot)
@@ -2069,6 +2087,20 @@ class NavButton(QPushButton):
         qp.setFont(font)
         qp.setPen(QColor("#ffffff"))
         qp.drawText(QRectF(12, 0, 20, self.height()), Qt.AlignCenter, code if icon_font() else emoji)
+        if self.isChecked():  # the page shown: a short accent bar on the left, as in Windows
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor(ACCENT))
+            qp.drawRoundedRect(QRectF(0, self.height() / 2 - 8, 3, 16), 1.5, 1.5)
+        if self.count:
+            qp.setFont(self.font())
+            qp.setPen(QColor(255, 255, 255, 150))
+            qp.drawText(QRectF(0, 0, self.width() - 12, self.height()), Qt.AlignRight | Qt.AlignVCenter, self.count)
+
+    def set_count(self, n):
+        text = str(n) if n else ""
+        if text != self.count:
+            self.count = text
+            self.update()
 
 
 def win_build():
@@ -2138,7 +2170,14 @@ class Hub(QWidget):
         side = QVBoxLayout()  # the app's pages; while Settings is open, its sections take its place
         side.setContentsMargins(0, 10, 0, 2)
         side.setSpacing(4)
-        side.addWidget(label("🐾  Desktop Pets", "brand"))
+        brand = QHBoxLayout()
+        brand.setContentsMargins(8, 0, 0, 0)
+        brand.setSpacing(10)
+        mark = QLabel(fixedSize=QSize(28, 28))
+        mark.setPixmap(brand_mark())
+        brand.addWidget(mark)
+        brand.addWidget(label("Desktop Pets", "brand"), 1)
+        side.addLayout(brand)
         side.addSpacing(16)
         self.nav = QButtonGroup(self)
         self.pages = QStackedWidget()
@@ -2156,7 +2195,14 @@ class Hub(QWidget):
             if items is top:
                 side.addStretch()
         side.addSpacing(6)
-        self.status = label("", "status")
+        self.status = QFrame(objectName="status")  # how many pets are out, one of them walking beside it
+        st = QHBoxLayout(self.status)
+        st.setContentsMargins(10, 4, 12, 4)
+        st.setSpacing(8)
+        self.status_pet = QLabel(fixedSize=QSize(30, 30), alignment=Qt.AlignCenter)
+        self.status_text = label("", "statusText")
+        st.addWidget(self.status_pet)
+        st.addWidget(self.status_text, 1)
         side.addWidget(self.status)
         self.main_side = QWidget()
         self.main_side.setLayout(side)
@@ -2222,8 +2268,21 @@ class Hub(QWidget):
         for p in self.page.values():
             p.refresh()
         out = len(self.shop.out())
-        self.status.setText(f"<span style='color:{'#6ccb5f' if out else '#9d9d9d'}'>●</span>  "
-                            f"{out} pet{'s' * (out != 1)} out")
+        self.status_text.setText(f"<b style='color:#ffffff'>{out}</b> pet{'s' * (out != 1)} out" if out
+                                 else "Everyone's home")
+        for b in self.nav.buttons():
+            if b.key == "pets":
+                b.set_count(len(names))
+        self.tick_status()
+
+    def tick_status(self):
+        out, names = self.shop.out(), self.shop.names()
+        if out:
+            self.status_pet.setPixmap(self.look(out[0], "walk", self.frame_i, 26))
+        elif names:  # everyone's home: one of them asleep
+            self.status_pet.setPixmap(self.look(names[0], "sleep", self.frame_i, 26, faded=True))
+        else:
+            self.status_pet.clear()
 
     def present(self):
         if self.isMinimized():
@@ -2261,6 +2320,8 @@ class Hub(QWidget):
         page = self.pages.currentWidget()
         if hasattr(page, "tick"):
             page.tick(self.frame_i)
+        if self.sidebar.currentWidget() is self.main_side:
+            self.tick_status()
 
     def showEvent(self, e):
         if not getattr(self, "framed", False):
