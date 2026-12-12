@@ -31,6 +31,7 @@ from shop import Shop
 FROZEN = getattr(sys, "frozen", False)
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))  # repo root, or bundled files (read-only when frozen)
 ASSETS = BASE / "assets"
+APP_ICON = ASSETS / "icon.ico"  # drawn by make_icon.py; also the .exe's icon
 IS_WIN = sys.platform.startswith("win")
 
 SIZES = {"Tiny": 0.35, "Small": 0.45, "Medium": 0.6, "Large": 0.8}
@@ -1193,8 +1194,7 @@ def build_tray(app, root=None):
     shop = Shop([(e.name, e.species) for e in stock.pets()], QSettings(), QtStage(stock))
     panel = PetsPanel(shop, stock)
 
-    face = (shop.out() or shop.names())[:1]  # an empty shop still gets an icon
-    icon = QIcon(str(stock.frame(face[0], "sit", 5))) if face else QIcon(emoji_pixmap("🐾", 64, 48))
+    icon = QIcon(str(APP_ICON))
     tray = QSystemTrayIcon(icon, app)
     tray.setToolTip("Desktop Pets")
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
@@ -1263,6 +1263,7 @@ def main():
     QApplication.setOrganizationName("DesktopPets")
     QApplication.setApplicationName("DesktopPets")
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(APP_ICON)))  # every window and the taskbar
     hide_dock_icon()
     app.setQuitOnLastWindowClosed(False)
     keep = build_tray(app)  # keep references alive

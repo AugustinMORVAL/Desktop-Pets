@@ -30,7 +30,7 @@ restarts, updates and rebuilds:
 you removed doesn't come back. (To work on the bundled pets themselves, start the app with
 `PETS_DIR=assets/pets`.)
 
-There is no window: just the pets, and a pet icon in the menu bar (tray on Windows).
+There is no window: just the pets, and a paw icon in the menu bar (tray on Windows).
 The pets never take keyboard focus, clicks around them go through to the window
 behind, and they stay on top of other apps.
 
@@ -133,5 +133,7 @@ On Windows, git checks the `.claude/skills/` link out as a small text file unles
 - `assets/pets/<species>/<name>/`: the pets that come with the app, each a sheet and an
   optional `pet.json`, copied into your pets folder (see *Your pets*), where `frames/` are cut
   from the sheet; `assets/chevron.svg`: the shop's drop-down arrow
+- `assets/icon.ico`: the app's icon (the `.exe`, window, taskbar and tray), drawn by
+  `python src/make_icon.py`: re-run it after changing the drawing
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build
   (`dist\DesktopPets\`: the built app folder, with `DesktopPets.exe` inside)
