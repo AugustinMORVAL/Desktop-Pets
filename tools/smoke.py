@@ -29,16 +29,22 @@ tray, panel = pets.build_tray(app, work / "pets")
 
 
 def poke():
-    panel.set_all(True)
+    shop = panel.shop
+    shop.set_all(True)
     for action in ("call", "treat", "play", "nap"):
-        panel.everyone(lambda p, a=action: p.perform(a))
+        shop.interact(action)
+    shop.set_size(pets.SIZES["Large"])
+    shop.set_chase(False)
     panel.popup_at(tray.geometry())
+    panel.open_variants("dog")
+    shop.toggle("dog", "puppy")
+    shop.set_family("dog", False)
 
 
 QTimer.singleShot(500, poke)
 QTimer.singleShot(4000, app.quit)
 app.exec()
-print(f"pets out: {sorted(panel.pets)}")
+print(f"pets out: {panel.shop.out()}")
 shutil.rmtree(work, ignore_errors=True)
 if errors:
     print("\n".join(errors), file=sys.stderr)
