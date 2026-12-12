@@ -201,7 +201,7 @@ GLYPHS = {"pets": ("\uEB51", "🐶"), "families": ("\uE716", "🏠"), "add": ("\
           "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
           "members": ("\uE716", "🐾"), "closed": ("\uE76C", "▸"), "open": ("\uE70D", "▾"),
           "home": ("\uE80F", "⌂"), "general": ("\uE713", "⚙"), "appearance": ("\uE790", "🎨"), "about": ("\uE946", "ℹ"), "back": ("\uE72B", "←"),
-          "website": ("\uE774", "🌐"), "issue": ("\uEBE8", "🐞"), "changelog": ("\uE81C", "🕘"), "copy": ("\uE8C8", "⧉")}
+          "website": ("\uE774", "🌐"), "code": ("\uE943", "</>"), "issue": ("\uEBE8", "🐞"), "changelog": ("\uE81C", "🕘"), "copy": ("\uE8C8", "⧉")}
 _icon_font = []
 
 
@@ -1411,6 +1411,7 @@ class PlayPage(QWidget):
 
 # ---------------------------------------------------------------- Settings page
 REPO = "https://github.com/AugustinMORVAL/Pet-toP"
+SITE = "https://augustinmorval.github.io/Pet-toP/"
 
 
 def settings_group(lay, title, sub=""):
@@ -1673,7 +1674,8 @@ class SettingsPage(QWidget):
         box = settings_group(lay, "Project links")
         open_url = lambda url: (lambda: QDesktopServices.openUrl(QUrl(url)))  # noqa: E731
         for icon_key, title, sub, url in (
-                ("website", "Website", "How everything works, and the code.", REPO + "#readme"),
+                ("website", "Website", "Download the app and see what it can do.", SITE),
+                ("code", "GitHub", "The code, and how everything works.", REPO),
                 ("issue", "Report an issue", "Something wrong, or an idea? Tell us on GitHub.", REPO + "/issues/new"),
                 ("changelog", "Changelog", "What changed, newest first.", REPO + "/commits/main")):
             add_row(box, setting(title + "  ↗", sub, icon=icon_key, link=open_url(url)))
