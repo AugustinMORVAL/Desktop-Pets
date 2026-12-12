@@ -1,0 +1,51 @@
+---
+name: release
+description: Cut a Desktop Pets release (bump src/version.py, tag vX.Y.Z, push, watch the Release workflow, verify the installer and disk image and the download links). Use when asked to release, ship a version, publish a new version, bump the version, or check why a release didn't appear.
+---
+
+# Release Desktop Pets
+
+A release is the git tag `v<__version__>`. Pushing it runs `.github/workflows/release.yml`, which builds
+`DesktopPets-Setup.exe` (Windows) and `DesktopPets-mac.dmg` (macOS) and attaches them to a GitHub release.
+Installed apps then offer the update, and the download page (`site/`) serves the new files.
+The maintainer's own guide is `docs/RELEASING.md`. Keep this skill and that guide in agreement.
+
+## Contract: never break these
+- Asset names `DesktopPets-Setup.exe` and `DesktopPets-mac.dmg`: the download page, the in-app updater
+  (`src/updater.py`) and `/releases/latest/download/<name>` links all depend on them.
+- Version is plain `X.Y.Z` (Inno Setup's `VersionInfoVersion` rejects `-beta` etc.).
+- The tag must equal `v` + `src/version.py`'s `__version__`, or the `version` job fails.
+- `AppId` in `installer/DesktopPets.iss` never changes.
+
+## Steps
+1. **Pre-flight.** On `main`, clean tree (`git status`), up to date with `origin/main`. Run
+   `python -m pytest -q`; CI (`.github/workflows/ci.yml`) must be green on the commit you'll tag
+   (`gh run list --branch main --limit 3`). Stop and report if not.
+2. **Pick the version.** Read the last tag (`git describe --tags --abbrev=0`, may be none) and the commits
+   since (`git log <last>..HEAD --oneline`). Suggest: fix-only → patch, any `feat:` → minor, breaking
+   pets-folder/settings format → major. Ask the user to confirm the number.
+3. **Bump.** Edit `__version__` in `src/version.py`. Commit `chore: release X.Y.Z` (with the session's
+   attribution trailer).
+4. **Confirm, then publish.** Pushing a tag publishes to every user. Show the user the exact commands
+   and ask for an explicit yes before running them:
+   `git push origin main && git tag vX.Y.Z && git push origin vX.Y.Z`
+5. **Watch.** `gh run list --workflow release.yml --limit 1`, then `gh run watch <id> --exit-status`
+   (~10 min). On failure: `gh run view <id> --log-failed`, then use the `release-build` skill.
+6. **Verify.**
+   - `gh release view vX.Y.Z --json assets --jq '.assets[].name'` lists both files.
+   - `curl -sIL https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-Setup.exe | grep -i '^location' | tail -1` points at the new tag (same for the .dmg).
+   - `gh api repos/AugustinMORVAL/Pet-toP/releases/latest --jq .tag_name` is the new tag (that's what the updater reads).
+7. **Report** the release URL and remind the user that the first launch shows SmartScreen / Gatekeeper
+   warnings (unsigned builds).
+
+## Fixing a bad release
+- Tag/version mismatch, nothing published: `git tag -d vX.Y.Z && git push --delete origin vX.Y.Z`, fix, re-tag.
+- A broken release already published: don't reuse the number. Installed apps may have already
+  updated to it. Fix forward with the next patch version. If needed, mark the broken one as a
+  pre-release on GitHub (`gh release edit vX.Y.Z --prerelease`) so `releases/latest` and the updater
+  skip it. Ask the user before editing or deleting a published release.
+
+## Dry run (no release)
+`gh workflow run release.yml --ref <branch>` builds both files as workflow artifacts only.
+Download with `gh run download <id>`. Use it before the first real release and after touching the
+workflow or the installer.

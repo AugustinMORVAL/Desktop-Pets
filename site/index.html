@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop Pets: little animals that live on your screen</title>
+<meta name="description" content="Desktop Pets puts little animated pixel pets on your screen. Free download for Windows and Mac.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#101010">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<style>
+  :root {
+    --bg: #101010;
+    --bg-2: #1a1410;
+    --card: #1c1814;
+    --line: #2e2721;
+    --text: #f4ede6;
+    --muted: #b9aea3;
+    --accent: #f0a35e;
+    --accent-ink: #1a0f05;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 50% -10%, #2a1d12 0%, var(--bg-2) 35%, var(--bg) 70%) no-repeat, var(--bg);
+    color: var(--text);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  a { color: var(--accent); }
+  a:hover { color: #ffbf86; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .skip { position: absolute; left: -9999px; top: 0; }
+  .skip:focus { left: 1rem; top: 1rem; background: var(--accent); color: var(--accent-ink); padding: .5rem 1rem; z-index: 10; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 1.25rem; }
+
+  header.hero { text-align: center; padding: 3.5rem 0 0; }
+  .logo { width: 112px; height: 112px; display: block; margin: 0 auto 1.25rem; filter: drop-shadow(0 10px 30px rgba(240, 163, 94, .25)); }
+  h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); line-height: 1.1; margin: 0 0 .75rem; letter-spacing: -.02em; }
+  .tagline { font-size: clamp(1.05rem, 2.6vw, 1.3rem); color: var(--muted); margin: 0 auto 2rem; max-width: 36em; }
+
+  .downloads { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .75rem;
+    min-width: 260px; justify-content: center;
+    padding: 1.05rem 1.6rem; border-radius: 14px;
+    font-size: 1.15rem; font-weight: 700; text-decoration: none;
+    color: var(--text); background: #221c17; border: 2px solid #4a3c30;
+    transition: transform .15s ease, background-color .15s ease, border-color .15s ease;
+  }
+  .btn:hover { color: var(--text); border-color: var(--accent); transform: translateY(-2px); }
+  .btn svg { width: 26px; height: 26px; flex: none; fill: currentColor; }
+  .btn .sub { display: block; font-size: .8rem; font-weight: 500; opacity: .8; }
+  .btn.recommended { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 10px 30px rgba(240, 163, 94, .3); }
+  .btn.recommended:hover { background: #ffb676; color: var(--accent-ink); }
+  .hint { color: var(--muted); font-size: .95rem; margin: 1rem 0 0; min-height: 1.6em; }
+  .version { color: var(--muted); font-size: .9rem; margin: .25rem 0 0; min-height: 1.4em; }
+
+  .yard { position: relative; height: 140px; margin: 2rem auto 0; max-width: 640px; border-bottom: 2px solid var(--line); }
+  .yard img { position: absolute; bottom: -2px; image-rendering: auto; }
+  .yard .p1 { left: 6%;  width: 120px; height: 120px; animation: bob 1.6s ease-in-out infinite; }
+  .yard .p2 { left: 41%; width: 128px; height: 125px; animation: bob 2.2s ease-in-out .4s infinite; }
+  .yard .p3 { right: 6%; width: 112px; height: 112px; animation: bob 1.8s ease-in-out .9s infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .yard img { animation: none; }
+    .btn { transition: none; }
+    .btn:hover { transform: none; }
+  }
+
+  main section { margin: 3.5rem 0; }
+  h2 { font-size: 1.6rem; margin: 0 0 1rem; letter-spacing: -.01em; }
+  h3 { font-size: 1.15rem; margin: 0 0 .5rem; display: flex; align-items: center; gap: .5rem; }
+  h3 svg { width: 20px; height: 20px; fill: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.4rem; }
+  .card.mine { border-color: var(--accent); }
+  .card p { margin: .25rem 0 .5rem; color: var(--muted); }
+  ol { margin: .5rem 0 0; padding-left: 1.3rem; }
+  ol li { margin: .4rem 0; }
+  ol li::marker { color: var(--accent); font-weight: 700; }
+  .q { font-weight: 600; color: var(--text); }
+  kbd, .ui { background: #2a231d; border: 1px solid #3d3329; border-radius: 6px; padding: .05rem .4rem; font: inherit; font-weight: 600; white-space: nowrap; }
+  ul.facts { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
+  ul.facts li { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem 1rem 3.25rem; position: relative; color: var(--muted); }
+  ul.facts li strong { color: var(--text); display: block; }
+  ul.facts li::before { content: ""; position: absolute; left: 1.1rem; top: 1.2rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--accent); box-shadow: inset 0 0 0 4px var(--card); border: 2px solid var(--accent); }
+
+  footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; padding: 1.5rem 0 3rem; text-align: center; }
+
+  @media (max-width: 560px) {
+    body { font-size: 16px; }
+    .btn { min-width: 100%; }
+    .yard { height: 110px; }
+    .yard .p1 { width: 90px; height: 90px; }
+    .yard .p2 { width: 96px; height: 94px; left: 38%; }
+    .yard .p3 { width: 84px; height: 84px; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="logo" src="img/icon.png" width="112" height="112" alt="">
+    <h1>Desktop Pets</h1>
+    <p class="tagline">Little pixel animals that live at the bottom of your screen: they walk, play, nap and chase your mouse while you work.</p>
+
+    <div class="downloads" role="group" aria-label="Downloads">
+      <a class="btn" id="dl-win" href="https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-Setup.exe">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.1 10.4 4v7.1H3V5.1Zm0 13.8 7.4 1.1v-7H3v5.9ZM11.3 3.9 21 2.5v8.6h-9.7V3.9Zm0 16.2 9.7 1.4v-8.5h-9.7v7.1Z"/></svg>
+        <span>Download for Windows<span class="sub">Windows 10 or 11</span></span>
+      </a>
+      <a class="btn" id="dl-mac" href="https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-mac.dmg">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7ZM14.1 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3Z"/></svg>
+        <span>Download for Mac<span class="sub">macOS, Apple or Intel chip</span></span>
+      </a>
+    </div>
+    <p class="hint" id="os-hint" aria-live="polite"></p>
+    <p class="version" id="version" aria-live="polite"></p>
+
+    <div class="yard" aria-hidden="true">
+      <img class="p1" src="img/golden.png" width="120" height="120" alt="">
+      <img class="p2" src="img/cat.png" width="128" height="125" alt="">
+      <img class="p3" src="img/raccoon.png" width="112" height="112" alt="">
+    </div>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <section aria-labelledby="first-time">
+    <h2 id="first-time">First time opening it?</h2>
+    <p>Desktop Pets is a small free app made by one person, so your computer doesn't know it yet and asks you to confirm once. That's normal. Here is what to click.</p>
+    <div class="grid">
+      <div class="card" id="steps-win">
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.1 10.4 4v7.1H3V5.1Zm0 13.8 7.4 1.1v-7H3v5.9ZM11.3 3.9 21 2.5v8.6h-9.7V3.9Zm0 16.2 9.7 1.4v-8.5h-9.7v7.1Z"/></svg>On Windows</h3>
+        <ol>
+          <li>Open the file you downloaded, <span class="q">DesktopPets-Setup.exe</span> (it's in your Downloads folder).</li>
+          <li>If a blue window says <span class="q">"Windows protected your PC"</span>, click <span class="ui">More info</span>.</li>
+          <li>Click <span class="ui">Run anyway</span>, then follow the installer.</li>
+          <li>Your pets appear on screen. Look for the paw icon near the clock to manage them.</li>
+        </ol>
+      </div>
+      <div class="card" id="steps-mac">
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7ZM14.1 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3Z"/></svg>On a Mac</h3>
+        <ol>
+          <li>Open the file you downloaded, <span class="q">DesktopPets-mac.dmg</span>.</li>
+          <li>In the window that appears, drag <span class="q">Desktop Pets</span> onto the <span class="q">Applications</span> folder.</li>
+          <li>Open Desktop Pets from your Applications folder. The first time, your Mac blocks it: click <span class="ui">Done</span> (or <span class="ui">OK</span>).</li>
+          <li>Open <span class="ui">System Settings</span> &rarr; <span class="ui">Privacy &amp; Security</span>, scroll down and click <span class="ui">Open Anyway</span> next to Desktop Pets. Confirm with your password.</li>
+          <li>Your pets appear on screen. Look for the paw icon in the menu bar at the top.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="good-to-know">
+    <h2 id="good-to-know">Good to know</h2>
+    <ul class="facts">
+      <li><strong>Updates are automatic.</strong> The app tells you when a new version is ready. On Windows, one click installs it. On a Mac, it opens this page so you can download the new version.</li>
+      <li><strong>Your pets are safe.</strong> Your pets, their names and your families are kept when you update or reinstall.</li>
+      <li><strong>Removing it is easy.</strong> On Windows, open <span class="ui">Settings</span> &rarr; <span class="ui">Add or remove programs</span>, find Desktop Pets and click <span class="ui">Uninstall</span>. On a Mac, quit it from the paw icon, then drag Desktop Pets from Applications to the Trash.</li>
+      <li><strong>Free and open source.</strong> No account, no ads.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Desktop Pets is open source. <a href="https://github.com/AugustinMORVAL/Pet-toP">See the project on GitHub</a>
+    &middot; <a href="https://github.com/AugustinMORVAL/Pet-toP/releases">All versions</a>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var ua = navigator.userAgent || "";
+  var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  var mobile = /Android|iPhone|iPod/i.test(ua) || (navigator.userAgentData && navigator.userAgentData.mobile);
+  var ipad = /iPad/i.test(ua) || (/Mac/i.test(plat) && navigator.maxTouchPoints > 1);
+  var hint = document.getElementById("os-hint");
+  var os = null;
+  if (!mobile && !ipad) {
+    if (/Win/i.test(plat) || /Windows/i.test(ua)) os = "win";
+    else if (/Mac/i.test(plat) || /Macintosh|Mac OS X/i.test(ua)) os = "mac";
+  }
+  if (os) {
+    var btn = document.getElementById(os === "win" ? "dl-win" : "dl-mac");
+    btn.classList.add("recommended");
+    btn.setAttribute("aria-describedby", "os-hint");
+    document.getElementById(os === "win" ? "steps-win" : "steps-mac").classList.add("mine");
+    // Put the matching button first.
+    btn.parentNode.insertBefore(btn, btn.parentNode.firstChild);
+    hint.textContent = os === "win"
+      ? "Looks like you're on Windows: the orange button is the one for you."
+      : "Looks like you're on a Mac: the orange button is the one for you.";
+  } else if (mobile || ipad) {
+    hint.textContent = "Desktop Pets runs on a Windows PC or a Mac. Open this page on your computer to download it.";
+  }
+
+  // Latest version number (optional; stays quiet if GitHub can't be reached).
+  if (window.fetch) {
+    fetch("https://api.github.com/repos/AugustinMORVAL/Pet-toP/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rel) {
+        if (!rel || !rel.tag_name) return;
+        var text = "Latest version: " + String(rel.tag_name).replace(/^v/i, "");
+        if (rel.published_at) {
+          var d = new Date(rel.published_at);
+          if (!isNaN(d)) text += ", released " + d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+        }
+        document.getElementById("version").textContent = text;
+      })
+      .catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>
