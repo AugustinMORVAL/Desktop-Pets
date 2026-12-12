@@ -19,8 +19,9 @@ The maintainer's own guide is `docs/RELEASING.md`. Keep this skill and that guid
 
 ## Steps
 1. **Pre-flight.** On `main`, clean tree (`git status`), up to date with `origin/main`. Run
-   `python -m pytest -q`; CI (`.github/workflows/ci.yml`) must be green on the commit you'll tag
-   (`gh run list --branch main --limit 3`). Stop and report if not.
+   `python -m pytest -q`. CI (`.github/workflows/ci.yml`) and the latest **Download page** run
+   (`pages.yml`) must be green on `main` (`gh run list --branch main --limit 4`). Stop and report if not.
+   Pages "Not Found" means Pages got turned off; see `docs/RELEASING.md`.
 2. **Pick the version.** Read the last tag (`git describe --tags --abbrev=0`, may be none) and the commits
    since (`git log <last>..HEAD --oneline`). Suggest: fix-only → patch, any `feat:` → minor, breaking
    pets-folder/settings format → major. Ask the user to confirm the number.
@@ -35,6 +36,7 @@ The maintainer's own guide is `docs/RELEASING.md`. Keep this skill and that guid
    - `gh release view vX.Y.Z --json assets --jq '.assets[].name'` lists both files.
    - `curl -sIL https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-Setup.exe | grep -i '^location' | tail -1` points at the new tag (same for the .dmg).
    - `gh api repos/AugustinMORVAL/Pet-toP/releases/latest --jq .tag_name` is the new tag (that's what the updater reads).
+   - `curl -s -o /dev/null -w '%{http_code}' https://augustinmorval.github.io/Pet-toP/` is 200 (the download page).
 7. **Report** the release URL and remind the user that the first launch shows SmartScreen / Gatekeeper
    warnings (unsigned builds).
 

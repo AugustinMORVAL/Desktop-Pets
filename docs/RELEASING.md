@@ -3,6 +3,8 @@
 A release is a git tag `v<version>`. Pushing it makes `.github/workflows/release.yml` build the
 Windows installer and the macOS disk image and publish them as a GitHub release.
 
+0. Check that the latest **CI** and **Download page** runs on `main` are green
+   (`gh run list --branch main --limit 4`). A red run on `main` blocks the release.
 1. Bump `__version__` in `src/version.py` (for example `0.2.0`; plain `X.Y.Z`, the Windows
    installer's file version needs numbers only).
 2. Commit it: `git commit -am "release 0.2.0"` and `git push`.
@@ -13,7 +15,14 @@ Windows installer and the macOS disk image and publish them as a GitHub release.
 5. Done. The release holds `DesktopPets-Setup.exe` and `DesktopPets-mac.dmg`, with notes generated
    from the merged pull requests and commits; edit them on GitHub if you like. The download links
    `https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/<file>` now serve the new
-   version, and installed apps offer the update.
+   version, and installed apps offer the update. The download page
+   (https://augustinmorval.github.io/Pet-toP/) reads the version from GitHub when it loads and
+   links to `releases/latest`, so it needs no redeploy. Open it and check that it shows the new number.
+
+**Download page:** `.github/workflows/pages.yml` deploys `site/` when it changes on `main`. GitHub
+Pages must stay set to "GitHub Actions" in the repository settings. If it is turned off, every deploy
+fails with "Get Pages site failed ... Not Found". To turn it back on:
+`gh api -X POST repos/AugustinMORVAL/Pet-toP/pages -f build_type=workflow`.
 
 **Dry run:** Actions > Release > Run workflow builds both files and attaches them to the workflow
 run as artifacts, without making a release. Use it after touching the workflow or the installer.
