@@ -1,0 +1,70 @@
+# Desktop Pets
+
+Little animals that live on your screen: a cat, three dogs, a giraffe, a raccoon and a
+pony, or any pet you add. Each one wanders along the bottom of the screen, sits, plays,
+stretches, does the zoomies, hops, naps when it gets tired, and chases your mouse when
+you wave it around. Everything is managed from a small pet shop under the menu-bar icon.
+
+## Start it
+
+**Mac:** double-click **`run_pets.command`**. The first run sets up a private Python
+environment (Python 3.10 or newer must be installed, from python.org); later runs start
+instantly. If macOS says it can't open the file, right-click it and choose **Open** once.
+
+**Windows:** double-click **`run_pets.bat`** (Python 3.10+ installed, with "Add to PATH"
+ticked). Want a single `.exe` with no Python? Double-click **`build_exe.bat`**, then use
+`dist\DesktopPets.exe`.
+
+There is no window: just the pets, and a pet icon in the menu bar (tray on Windows).
+The pets never take keyboard focus, clicks around them go through to the window
+behind, and they stay on top of other apps.
+
+## The pet shop
+
+Click the menu-bar icon. The shop stays open until you press Esc or click outside it.
+
+- **Shelves:** one spot per pet. Click a pet to let it out on your screen or bring it
+  home; pets that are out walk and glow, pets at home sit faded.
+  **Everyone out · All home** under the shelves does it for all of them.
+- **Families:** pets of the same family share one spot (the three dogs are the Dog
+  family). The small arrow in the corner of its name tag opens the family: let out as
+  many variants as you like, or bring them home one by one.
+- **Right-click a pet** to rename it or remove it from the shop (it asks twice, and the
+  pet's folder goes to the Trash).
+- **The cardboard box (+ New pet):** pick a sprite sheet, give the pet a name and,
+  optionally, a family: one you have (Dog, Cat…) to add it as a variant, or a new one
+  (e.g. Pokémon) to start a new family.
+- **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
+  **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse).
+- **Size:** from one paw (Tiny) to four paws (Large).
+
+## Playing with a pet on screen
+
+| You do | The pet does |
+|---|---|
+| Wave the mouse quickly near it | Gets curious ("!"), runs after the cursor, swats at it, or jumps at it if it's above |
+| Click it | A heart, then a hop, a swat or a happy pause |
+| Click it while it sleeps | Wakes up startled and stretches |
+| Click it 4 times fast | Gets annoyed and runs off |
+| Rest the mouse on it | Purrs: hearts float up, eyes close |
+| Drag it | Picks it up by the scruff; let go and it falls (or flies, if you throw it) |
+
+## Sprite sheets
+
+A pet is one image of **6 columns × 8 rows**, rows from top to bottom: idle, walk, run,
+sit, sleep, jump, play, stretch, with the pet facing right. The background can be
+transparent or a plain colour (white, black…): it is removed automatically.
+
+Adding one through the cardboard box is easiest. By hand: make a folder
+`pets/<name>/`, put the image in it as `sheet.png` (or `.webp` / `.jpg`), and restart.
+Optional `pets/<name>/pet.json`:
+
+- `{"family": "dog"}`: put it in a family;
+- `{"flip": ["idle"]}` or `{"flip": "all"}`: mirror rows drawn facing left.
+
+## Files
+
+- `pets.py`: the app (Python + PySide6)
+- `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
+- `pets/<name>/`: each pet's sheet, `pet.json` and cut `frames/`
+- `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build
