@@ -503,7 +503,6 @@ class PetLife:
                 self.facing = self.rng.choice((-1, 1))
             case Move(face="away"):
                 self.facing = -1 if self.world.cursor[0] > self.x else 1
-                self.emit("!", RED, size=0.16)
             case Airborne(launch=(vx, vy)):
                 self.vx, self.vy = vx, vy
                 if vx:
@@ -700,6 +699,7 @@ class PetLife:
             return
         if len(self.clicks) >= 4:
             self.clicks = []
+            self.emit("!", RED, size=0.16)
             self.interrupt(self.run_away_steps)
         elif self.cur[0] == "sleep":
             self.emit("!", RED, size=0.16)

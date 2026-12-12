@@ -246,3 +246,18 @@ def test_click_waits_for_the_landing_to_finish():
     assert shown[0] == ("jump", 4) and ("jump", 5) in shown
     assert all(s[0] == "jump" for s in shown[:shown.index(("jump", 5))])
     assert any(s[0] == "play" for s in shown)  # then it plays, as asked
+
+
+def test_run_away_alarm_shows_at_once_even_when_sitting():
+    life = make(seed=4)
+    w = world()
+    settle(life, w)
+    life.handle(Command("play"), w)
+    run(life, 2, w)
+    assert life.posture == "sit"
+    for _ in range(3):
+        click(life, w)
+        life.advance(0.05, w)
+    life.handle(PointerDown(life.x, life.y - 20), w)
+    frame = life.handle(PointerUp(life.x, life.y - 20), w)
+    assert any(p.text == "!" and p.rgb == RED for p in frame.particles)
