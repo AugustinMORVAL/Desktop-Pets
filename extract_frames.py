@@ -14,9 +14,7 @@ Run: python extract_frames.py   (pets.py also runs it for any pet whose frames a
 import json
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageDraw
-
+# numpy and Pillow are imported where used: launching with frames already cut needs neither.
 PETS = Path(__file__).parent / "pets"
 ROWS = ["idle", "walk", "run", "sit", "sleep", "jump", "play", "stretch"]
 COLS = 6
@@ -29,6 +27,8 @@ def sheet_of(pet):
 
 def clear_background(im):
     """Plain backdrop (white, black...): make the backdrop connected to the edges transparent."""
+    import numpy as np
+    from PIL import Image, ImageDraw
     rgba = im.convert("RGBA")
     a = np.asarray(rgba).copy()
     if (a[..., 3] < 255).any():
@@ -59,6 +59,8 @@ def cuts(occupied, n):
 
 
 def extract(pet):
+    import numpy as np
+    from PIL import Image
     img = np.asarray(clear_background(Image.open(sheet_of(pet)))).copy()
     alpha = img[..., 3]
     # Hard alpha: crisp pixel-art edges, no fringe on any wallpaper.

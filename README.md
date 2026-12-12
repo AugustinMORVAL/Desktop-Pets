@@ -12,8 +12,9 @@ environment (Python 3.10 or newer must be installed, from python.org); later run
 instantly. If macOS says it can't open the file, right-click it and choose **Open** once.
 
 **Windows:** double-click **`run_pets.bat`** (Python 3.10+ installed, with "Add to PATH"
-ticked). Want a single `.exe` with no Python? Double-click **`build_exe.bat`**, then use
-`dist\DesktopPets.exe`.
+ticked). Want an `.exe` with no Python? Double-click **`build_exe.bat`**, then run
+`dist\DesktopPets\DesktopPets.exe`. Keep the whole `DesktopPets` folder together (zip it
+to share it).
 
 There is no window: just the pets, and a pet icon in the menu bar (tray on Windows).
 The pets never take keyboard focus, clicks around them go through to the window
@@ -68,3 +69,4 @@ Optional `pets/<name>/pet.json`:
 - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
 - `pets/<name>/`: each pet's sheet, `pet.json` and cut `frames/`
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build
+  (`dist\DesktopPets\`: the built app folder, with `DesktopPets.exe` inside)

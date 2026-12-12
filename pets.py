@@ -92,6 +92,8 @@ class Pet(QWidget):
         self.src_w = self.raw[("idle", 0)].width()
         self.src_h = self.raw[("idle", 0)].height()
         self.cache = {}
+        self.cache_dpr = None  # pixel density the cached sprites were scaled for
+        self.pfont = QFont("Segoe UI Symbol" if IS_WIN else "Helvetica", -1, QFont.Bold)  # particle glyphs
         self.build_sizes()
 
         # world state (x = centre of the cat, y = where its feet touch)
@@ -146,10 +148,13 @@ class Pet(QWidget):
         self.setFixedSize(self.sw, self.sh + self.margin)
 
     def pixmap(self, key, facing):
+        dpr = self.devicePixelRatioF() or 1.0
+        if dpr != self.cache_dpr:  # moved to a screen of another density: re-scale from the sources
+            self.cache.clear()
+            self.cache_dpr = dpr
         ck = (key, facing)
         pm = self.cache.get(ck)
         if pm is None:
-            dpr = self.devicePixelRatioF() or 1.0
             pm = self.raw[key].scaled(round(self.sw * dpr), round(self.sh * dpr),
                                       Qt.KeepAspectRatio, Qt.SmoothTransformation)
             if facing < 0:
@@ -598,9 +603,8 @@ class Pet(QWidget):
                 a = max(0.0, 1 - p["age"] / p["life"])
                 col = QColor(p["color"])
                 col.setAlphaF(a)
-                font = QFont("Segoe UI Symbol" if IS_WIN else "Helvetica", -1, QFont.Bold)
-                font.setPixelSize(p["size"])
-                qp.setFont(font)
+                self.pfont.setPixelSize(p["size"])
+                qp.setFont(self.pfont)
                 qp.setPen(col)
                 px = self.sw / 2 + p["x"]
                 py = self.margin + self.sh + p["y"]
@@ -1038,21 +1042,40 @@ QToolButton#danger[armed="true"] {
 CARD_CSS = CARD_CSS.replace("CHEVRON", os.path.join(BASE, "chevron.svg").replace(os.sep, "/"))
 
 
+def nsapp_send(selector, arg, argtype, restype=None):
+    """[NSApp selector arg] through libobjc (macOS only); argtype/restype are the ctypes of the arg and result."""
+    import ctypes
+    import ctypes.util
+    objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+    objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
+    objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    send = objc.objc_msgSend
+    send.restype = ctypes.c_void_p
+    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    nsapp = send(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
+    send.restype = restype
+    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, argtype]
+    return send(nsapp, objc.sel_registerName(selector), arg)
+
+
 def activate_app():
     """A click on the menu-bar icon doesn't make the app active on macOS, so typing and Esc would go to
     whatever app was in front. Make it active (NSApp activateIgnoringOtherApps:YES)."""
     if sys.platform != "darwin":
         return
     import ctypes
-    import ctypes.util
-    objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
-    objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
-    send = objc.objc_msgSend
-    send.restype = ctypes.c_void_p
-    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    nsapp = send(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
-    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_bool]
-    send(nsapp, objc.sel_registerName(b"activateIgnoringOtherApps:"), True)
+    nsapp_send(b"activateIgnoringOtherApps:", True, ctypes.c_bool)
+
+
+def hide_dock_icon():
+    """Menu-bar app: no Dock icon or Cmd-Tab entry on macOS (NSApplicationActivationPolicyAccessory = 1)."""
+    if sys.platform != "darwin":
+        return
+    try:
+        import ctypes
+        nsapp_send(b"setActivationPolicy:", 1, ctypes.c_long, ctypes.c_bool)
+    except Exception:
+        pass
 
 
 class ShopCard(QWidget):
@@ -1768,6 +1791,7 @@ def main():
         except Exception:
             pass
     app = QApplication(sys.argv)
+    hide_dock_icon()
     app.setQuitOnLastWindowClosed(False)
     keep = build_tray(app)  # keep references alive
     sys.exit(app.exec())
