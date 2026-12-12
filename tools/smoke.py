@@ -69,9 +69,41 @@ def adopt():
     check(not any((work / "pets" / ".incoming").iterdir()), "no draft left behind")
 
 
+def window():
+    """The Desktop Pets window drives the same shop: a switch, rename and remove on a row, a new arrival."""
+    hub, shop = panel.hub, panel.shop
+    hub.present()
+    for page in ("play", "settings", "pets"):
+        hub.go(page)
+    pets_page = hub.page["pets"]
+    was = shop.is_out("giraffe")
+    pets_page.rows["giraffe"].switch.click()
+    check(shop.is_out("giraffe") != was, "window: a switch lets a pet out or home")
+    row = pets_page.rows["giraffe"]
+    row.rename_btn.click()
+    row.edit.setText("Gigi")
+    row.rename_btn.click()
+    check("gigi" in shop.names() and (work / "pets" / "gigi" / "gigi").is_dir(), "window: rename")
+    row = pets_page.rows["gigi"]
+    row.remove_btn.click()
+    row.remove_btn.click()  # the second click removes
+    check("gigi" not in shop.names() and "gigi" not in pets_page.rows, "window: remove")
+    hub.go("add")
+    add = hub.page["add"]
+    add.load(str(work / "Smokey.webp"))
+    add.worker.join()
+    add.check()
+    add.name.setText("Bandit")
+    add.family.setEditText("Raccoon")
+    add.add()
+    check(shop.family_of("bandit") == "raccoon" and shop.is_out("bandit"), "window: add a pet to a family")
+    check(hub.pages.currentWidget() is pets_page and "bandit" in pets_page.rows, "window: back on the pets page")
+
+
 QTimer.singleShot(500, poke)
 QTimer.singleShot(3000, adopt)
-QTimer.singleShot(4500, app.quit)
+QTimer.singleShot(4000, window)
+QTimer.singleShot(5500, app.quit)
 app.exec()
 print(f"pets out: {panel.shop.out()}")
 shutil.rmtree(work, ignore_errors=True)

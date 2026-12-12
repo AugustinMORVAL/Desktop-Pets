@@ -19,11 +19,12 @@ from PySide6.QtCore import (QElapsedTimer, QEvent, QFile, QPoint, QPointF, QRect
 from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter,
                            QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QSystemTrayIcon, QToolButton, QToolTip,
+                               QLabel, QLineEdit, QMenu, QSystemTrayIcon, QToolButton, QToolTip,
                                QVBoxLayout, QWidget)
 
 import catalogue
-from catalogue import BadSheet, Catalogue, CatalogueError, NameMissing, NameTaken, TrashFailed, clean_name
+from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
+from hub import Hub, remove_pet, rename_pet
 from pet_life import Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from shop import Shop
 
@@ -315,17 +316,6 @@ def tag_font(px=11):
     f = QFont("Arial Rounded MT Bold")
     f.setPixelSize(px)
     return f
-
-
-def title_of(name):
-    return name.replace("_", " ").title()
-
-
-def say(e):
-    """What the shop tells the user about a catalogue error."""
-    if isinstance(e, NameTaken):
-        return f"There is already a pet called {title_of(e.name)}."
-    return "Give your pet a name." if isinstance(e, NameMissing) else str(e)
 
 
 def emoji_pixmap(text, size, px):
@@ -961,12 +951,15 @@ class PetsPanel(QWidget):
         row = QHBoxLayout()
         row.setSpacing(4)
         row.addStretch()
-        for i, (text, on) in enumerate((("Everyone out", True), ("All home", False))):
+        self.open_window = None  # set by build_tray: shows the Desktop Pets window
+        links = (("Everyone out", lambda: shop.set_all(True)), ("All home", lambda: shop.set_all(False)),
+                 ("Window ↗", self.to_window))
+        for i, (text, act) in enumerate(links):
             if i:
                 row.addWidget(QLabel("·", objectName="dot"))
             link = QToolButton(objectName="link", text=text)
             link.setCursor(Qt.PointingHandCursor)
-            link.clicked.connect(lambda _=False, on=on: shop.set_all(on))
+            link.clicked.connect(act)
             row.addWidget(link)
         lay.addLayout(row)
 
@@ -1038,6 +1031,7 @@ class PetsPanel(QWidget):
     def restock(self):
         """The Shop changed: add or drop spots if its families did, then redraw."""
         self.families = self.shop.families()
+        self.looks = {p: v for p, v in self.looks.items() if p in self.shop.names()}
         names = [f.name for f in self.families]
         if names != list(self.cards):
             for fam in set(self.cards) - set(names):
@@ -1067,6 +1061,11 @@ class PetsPanel(QWidget):
         VariantPicker(self, fam).show_at(card.mapToGlobal(QPoint(card.width() // 2, card.height() + 4))
                                          - QPoint(150, 0))
 
+    def to_window(self):
+        self.hide()
+        if self.open_window:
+            self.open_window()
+
     # managing pets
     def pet_menu(self, fam, pos, variant=None):
         self.menu = PetMenu(self, fam, variant)
@@ -1075,24 +1074,12 @@ class PetsPanel(QWidget):
 
     def rename_pet(self, old, text):
         """Returns an error message, or None when done."""
-        try:
-            entry = self.catalogue.rename(old, text)
-        except CatalogueError as e:
-            return say(e)
-        self.looks.pop(old, None)
-        self.shop.rename(old, entry.name, entry.family)
-        return None
+        return rename_pet(self.shop, self.catalogue, old, text)
 
     def remove_pet(self, name):
-        if self.shop.is_out(name):  # home before the Trash attempt
-            self.shop.toggle(self.shop.family_of(name), name)
-        try:
-            self.catalogue.remove(name)
-        except TrashFailed:
-            notice("Remove pet", f"Couldn't move {title_of(name)} to the Trash.", self.geometry().center(), self)
-            return
-        self.shop.remove(name)
-        self.looks.pop(name, None)
+        err = remove_pet(self.shop, self.catalogue, name)
+        if err:
+            notice("Remove pet", err, self.geometry().center(), self)
 
     def new_pet(self):
         self.hide()
@@ -1252,14 +1239,32 @@ def build_tray(app, root=None):
     icon = QIcon(str(stock.frame(face[0], "sit", 5))) if face else QIcon(emoji_pixmap("🐾", 64, 48))
     tray = QSystemTrayIcon(icon, app)
     tray.setToolTip("Desktop Pets")
+    hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
+              autostart=(autostart_enabled, set_autostart) if IS_WIN else None)
+    panel.hub = hub
+    panel.open_window = hub.present
 
     def open_panel(reason):
+        if IS_WIN:  # Windows: the window, steadier than a pop-up; right-click gets the tray menu
+            if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
+                hub.present()
+            return
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.Context):
             r = tray.geometry()
             if r.isEmpty():
                 r = QRectF(QCursor.pos(), QSize(1, 1)).toRect()
             panel.popup_at(r)
     tray.activated.connect(open_panel)
+    if IS_WIN:
+        menu = QMenu()
+        menu.addAction("Open Desktop Pets", hub.present)
+        menu.addSeparator()
+        menu.addAction("Everyone out", lambda: shop.set_all(True))
+        menu.addAction("All home", lambda: shop.set_all(False))
+        menu.addSeparator()
+        menu.addAction("Quit", app.quit)
+        tray.setContextMenu(menu)
+        hub.tray_menu = menu  # keep it alive
     tray.show()
 
     def app_state(state):  # clicking another app (or Cmd-Tab) closes the shop like any menu

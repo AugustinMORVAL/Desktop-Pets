@@ -101,6 +101,20 @@ class Draft:
     suggested_name: str
 
 
+def title_of(name):
+    """A pet's or family's name as the user reads it: golden_retriever -> Golden Retriever."""
+    return name.replace("_", " ").title()
+
+
+def say(e):
+    """What the shop tells the user about a catalogue error."""
+    if isinstance(e, NameTaken):
+        return f"There is already a pet called {title_of(e.name)}."
+    if isinstance(e, TrashFailed):
+        return f"Couldn't move {title_of(e.name)} to the Trash."
+    return "Give your pet a name." if isinstance(e, NameMissing) else str(e)
+
+
 def clean_name(text):
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()  # Pokémon -> Pokemon
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")

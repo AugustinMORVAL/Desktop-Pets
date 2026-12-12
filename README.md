@@ -23,9 +23,21 @@ There is no window: just the pets, and a pet icon in the menu bar (tray on Windo
 The pets never take keyboard focus, clicks around them go through to the window
 behind, and they stay on top of other apps.
 
+## The Desktop Pets window
+
+On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
+stays until you close it. Right-click the icon for **Everyone out**, **All home** and **Quit**.
+On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
+
+- **Pets:** every pet, grouped by family. A switch lets it out or brings it home;
+  **Rename** edits its name in place; 🗑 removes it (click twice).
+- **Add a pet:** choose a sprite sheet, watch it walk, name it, optionally pick a family.
+- **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
+- **Settings:** start with Windows, open the pets folder, **Quit**.
+
 ## The pet shop
 
-Click the menu-bar icon. The shop stays open until you press Esc or click outside it.
+Click the menu-bar icon (Mac). The shop stays open until you press Esc or click outside it.
 
 - **Shelves:** one spot per pet. Click a pet to let it out on your screen or bring it
   home; pets that are out walk and glow, pets at home sit faded.
@@ -74,6 +86,7 @@ drawn facing left.
     `python src/pets.py`
   - `pet_life.py`, `shop.py`, `catalogue.py`: what a pet does on screen, the shop's rules,
     and the pets folder, all without Qt (see `docs/adr/0001-qt-free-core-behind-qt-adapters.md`)
+  - `hub.py`: the Desktop Pets window (sidebar and pages), on the same shop as the pop-up
   - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
 - `tests/`, `tools/smoke.py`: `pip install -r requirements-dev.txt`, then `python -m pytest`;
   `python tools/smoke.py` starts the whole app for a few seconds (CI runs both on Linux,

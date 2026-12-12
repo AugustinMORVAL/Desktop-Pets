@@ -42,6 +42,10 @@ _Avoid_: draft pet, import
 The panel under the menu-bar icon where pets are let out, brought home, added, renamed and removed.
 _Avoid_: panel, menu, settings window
 
+**Desktop Pets window**:
+An ordinary window with a sidebar of pages (Pets, Add a pet, Play, Settings) that manages the same pet shop; the tray icon opens it on Windows.
+_Avoid_: hub, dashboard, settings window
+
 **Shelf**:
 The rows of spots in the pet shop, one spot per family.
 _Avoid_: grid, list
