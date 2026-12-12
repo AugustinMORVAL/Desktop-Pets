@@ -2105,6 +2105,11 @@ class Hub(QWidget):
         self.timer.start()
         super().showEvent(e)
 
+    def closeEvent(self, e):  # closing hides the window; the app goes on in the tray
+        super().closeEvent(e)
+        if getattr(self, "on_close", None):
+            self.on_close()
+
     def hideEvent(self, e):
         self.timer.stop()
         if not e.spontaneous():  # closed (not minimized): it opens on Home next time

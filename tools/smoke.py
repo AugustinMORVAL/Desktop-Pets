@@ -4,6 +4,7 @@
     QT_QPA_PLATFORM=offscreen python tools/smoke.py   (Linux CI)
 Uses a throwaway settings scope and a copy of assets/pets/, so it never touches your own pets or their settings.
 """
+import os
 import shutil
 import sys
 import tempfile
@@ -207,6 +208,25 @@ def update_found():
 
 def announced_once():
     check(len(announced) == 1, "updates: a version is announced only once")
+    second_launch()
+
+
+def second_launch():
+    hub = panel.hub
+    hub.close()
+    check(QSettings().value("tips/closed_to_tray", False, type=bool) or not tray.isVisible(),
+          "close: the tray says where the app went")
+    check(not hub.isVisible(), "close: the window hides, the app goes on")
+    name = f"DesktopPetsSmoke-{os.getpid()}"
+    global server
+    server = pets.listen_for_copies(hub.present, name)
+    check(pets.tell_running_copy(name), "second launch: finds the running copy")
+    QTimer.singleShot(700, opened_again)
+
+
+def opened_again():
+    check(panel.hub.isVisible(), "second launch: the running copy shows its window")
+    check(pets.BACKGROUND in pets.autostart_command(), "login start: straight to the tray")
     app.quit()
 
 

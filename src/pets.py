@@ -17,6 +17,7 @@ from pathlib import Path
 
 from PySide6.QtCore import (QDateTime, QElapsedTimer, QEvent, QFile, QObject, QPoint, QPointF, QRectF, QSettings, QSize,
                             QStandardPaths, Qt, QTimer, QUrl)
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter,
                            QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
@@ -250,14 +251,17 @@ class Pet(QWidget):
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
+BACKGROUND = "--background"  # started at login: straight to the tray, no window
+
+
 def autostart_command():
     if FROZEN:
-        return f'"{sys.executable}"'
+        return f'"{sys.executable}" {BACKGROUND}'
     exe = sys.executable
     pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
     if os.path.exists(pyw):
         exe = pyw
-    return f'"{exe}" "{os.path.abspath(__file__)}"'
+    return f'"{exe}" "{os.path.abspath(__file__)}" {BACKGROUND}'
 
 
 def autostart_enabled():
@@ -1383,8 +1387,26 @@ def build_tray(app, root=None):
     def to_updates():
         open_window("settings")
         hub.page["settings"].show_section("general")
-    updates.announce = announce
-    tray.messageClicked.connect(to_updates)
+    said = {"what": None}  # the last tray message: only the update one opens Settings when clicked
+
+    def say_once_closed():  # the first time the window is closed: where the app went
+        if tray.isVisible() and not QSettings().value("tips/closed_to_tray", False, type=bool):
+            QSettings().setValue("tips/closed_to_tray", True)
+            said["what"] = "tip"
+            where = "the menu bar" if sys.platform == "darwin" else "the tray, by the clock"
+            tray.showMessage("Desktop Pets is still running",
+                             f"Your pets stay out. Open the window again from {where}, or quit from there.", icon, 8_000)
+    hub.on_close = say_once_closed
+
+    def announce_update(release):
+        said["what"] = "update"
+        announce(release)
+
+    def clicked():
+        if said["what"] == "update":
+            to_updates()
+    updates.announce = announce_update
+    tray.messageClicked.connect(clicked)
     updates.start()
 
     def app_state(state):  # clicking another app (or Cmd-Tab) closes the shop like any menu
@@ -1412,8 +1434,44 @@ def main():
     app.setWindowIcon(QIcon(str(APP_ICON)))  # every window and the taskbar
     hide_dock_icon()
     app.setQuitOnLastWindowClosed(False)
-    keep = build_tray(app)  # keep references alive
+    if tell_running_copy():  # already running: that copy shows its window, this one leaves
+        sys.exit(0)
+    tray, panel = build_tray(app)
+    server = listen_for_copies(panel.hub.present)  # noqa: F841 (kept alive until exit)
+    if BACKGROUND not in sys.argv:  # opened by hand (Start menu, search, double-click): show the window
+        panel.hub.present()
     sys.exit(app.exec())
+
+
+INSTANCE = "DesktopPets-" + (os.environ.get("USERNAME") or os.environ.get("USER") or "user")
+
+
+def tell_running_copy(name=INSTANCE):
+    """True if a copy is already running: it has been asked to show its window."""
+    sock = QLocalSocket()
+    sock.connectToServer(name)
+    if not sock.waitForConnected(500):
+        return False
+    sock.write(b"show")
+    sock.flush()
+    sock.waitForBytesWritten(500)
+    sock.disconnectFromServer()
+    return True
+
+
+def listen_for_copies(show, name=INSTANCE):
+    """Opening the app again while it runs calls show() here, like any normal app."""
+    QLocalServer.removeServer(name)  # a crashed copy's leftover socket file (macOS)
+    server = QLocalServer()
+
+    def accept():
+        while server.hasPendingConnections():
+            conn = server.nextPendingConnection()
+            conn.disconnected.connect(conn.deleteLater)
+        show()
+    server.newConnection.connect(accept)
+    server.listen(name)
+    return server
 
 
 if __name__ == "__main__":
