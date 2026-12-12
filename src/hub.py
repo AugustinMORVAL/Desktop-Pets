@@ -10,14 +10,15 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QLinearGradient, QPainter,
-                           QPainterPath, QPen, QPixmap)
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QLinearGradient,
+                           QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
 from pet_life import SCREEN_FPS
+from sheet_prompt import AI_TOOLS, sheet_prompt
 from shop import FamilyError
 
 
@@ -974,6 +975,20 @@ class AddPage(QWidget):
         self.hero = hero
         lay.addWidget(hero)
 
+        lay.addWidget(label("No sprite sheet yet? Make one with AI", "section"))
+        make = group()
+        self.describe = QLineEdit(placeholderText="e.g. a ginger corgi with a blue bandana")
+        self.describe.setMinimumWidth(260)
+        self.describe.returnPressed.connect(self.copy_prompt)
+        add_row(make, setting("Describe your pet", "In your own words, any language. A photo of your own animal "
+                                                   "can go along with the prompt.", self.describe))
+        self.copy_btn = button("Copy the prompt", "primary", self.copy_prompt)
+        tools = [button(f"Open {name} ↗", "ghost", lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u)))
+                 for name, url in AI_TOOLS]
+        add_row(make, setting("Get the image", "Paste the prompt into an AI image tool, then choose the image it "
+                                               "makes above. Not right? Ask it to fix the grid.", self.copy_btn, *tools))
+        lay.addWidget(make)
+
         lay.addWidget(label("New pet", "section"))
         box = group()
         self.pic = QLabel(objectName="empty", alignment=Qt.AlignCenter)
@@ -1070,6 +1085,11 @@ class AddPage(QWidget):
 
     def picked_families(self):
         return [name for name, chip in self.fam_chips.items() if chip.isChecked()]
+
+    def copy_prompt(self):
+        QGuiApplication.clipboard().setText(sheet_prompt(self.describe.text()))
+        self.copy_btn.setText("Copied ✓")
+        QTimer.singleShot(2000, lambda: self.copy_btn.setText("Copy the prompt"))
 
     def choose(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose a sprite sheet (6 columns × 8 rows)", str(Path.home()),

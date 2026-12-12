@@ -3,7 +3,8 @@
 Each pet walks, runs, jumps, sits, plays, stretches, naps on the taskbar and chases
 your mouse. Click it, pet it (hover), or pick it up and drop it.
 Click the menu-bar (tray) icon for the pet shop: let pets or whole families out, add, rename or remove pets.
-To add a pet by hand, put a 6x8 sprite sheet at assets/pets/<species>/<name>/sheet.webp (see extract_frames.py).
+Your pets live in your app-data folder (Settings > Pets folder), seeded once from assets/pets/.
+To add a pet by hand, put a 6x8 sprite sheet at <pets folder>/<species>/<name>/sheet.webp (see extract_frames.py).
 
 Run:  pythonw src/pets.py      (Windows, no console)
       python  src/pets.py      (any OS)
@@ -1142,10 +1143,14 @@ class PetsPanel(QWidget):
 
 
 def pets_root():
-    """The repo's assets/pets/ from source. Frozen, the bundle is read-only and replaced by every rebuild, so pets live
-    in the user's app-data folder, seeded from the bundle (needs the app's organization/application names)."""
-    if not FROZEN:
-        return ASSETS / "pets"
+    """The user's pets live in their app-data folder, never among the app's files: assets/pets/ holds the pets that
+    come with the app, read-only (a git checkout, or the .exe's bundle that every rebuild replaces). Each one is
+    copied over once (catalogue.seed); what the user adds, renames or removes stays theirs.
+    Needs the app's organization/application names. PETS_DIR names another folder, used as it is: point it at
+    assets/pets to work on the bundled pets themselves."""
+    own = os.environ.get("PETS_DIR")
+    if own:
+        return Path(own).expanduser().resolve()
     root = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)) / "pets"
     catalogue.seed(ASSETS / "pets", root)
     return root

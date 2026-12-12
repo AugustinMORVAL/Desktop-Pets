@@ -14,10 +14,21 @@ instantly. If macOS says it can't open the file, right-click it and choose **Ope
 **Windows:** double-click **`run_pets.bat`** (Python 3.10+ installed, with "Add to PATH"
 ticked). Want an `.exe` with no Python? Double-click **`build_exe.bat`**, then run
 `dist\DesktopPets\DesktopPets.exe`. Keep the whole `DesktopPets` folder together (zip it
-to share it); it can live anywhere, even in Program Files. The `.exe` keeps your pets in
-`%APPDATA%\DesktopPets\DesktopPets\pets`: on first launch it copies its own pets there, and
-pets you add, rename or remove stay that way across restarts and rebuilds. A pet that a
-newer `.exe` brings along joins them; one you removed doesn't come back.
+to share it); it can live anywhere, even in Program Files.
+
+## Your pets
+
+The pets that come with the app (`assets/pets/`) are never changed. On first launch the app
+copies them into your own pets folder, and pets you add, rename or remove stay there, across
+restarts, updates and rebuilds:
+
+- Windows: `%APPDATA%\DesktopPets\DesktopPets\pets`
+- Mac: `~/Library/Application Support/DesktopPets/DesktopPets/pets`
+- Linux: `~/.local/share/DesktopPets/DesktopPets/pets`
+
+**Settings → Open folder** opens it. A pet that a newer version brings along joins yours; one
+you removed doesn't come back. (To work on the bundled pets themselves, start the app with
+`PETS_DIR=assets/pets`.)
 
 There is no window: just the pets, and a pet icon in the menu bar (tray on Windows).
 The pets never take keyboard focus, clicks around them go through to the window
@@ -37,6 +48,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   picks the rest. **Let out** brings exactly that family onto the screen and sends the
   others home. A pet can be in several families.
 - **Add a pet:** choose a sprite sheet, watch it walk, name it, optionally pick a species.
+  No sheet? Describe your pet, **Copy the prompt**, paste it into ChatGPT or Gemini (with a
+  photo of your own animal if you like), and choose the image it makes.
 - **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
 - **Settings:** start with Windows, open the pets folder, **Quit**.
 
@@ -75,9 +88,9 @@ A pet is one image of **6 columns × 8 rows**, rows from top to bottom: idle, wa
 sit, sleep, jump, play, stretch, with the pet facing right. The background can be
 transparent or a plain colour (white, black…): it is removed automatically.
 
-Adding one through the cardboard box is easiest. By hand: make a folder
-`assets/pets/<species>/<name>/` (in the `.exe`'s pets folder above, without `assets/`, when
-you use the `.exe`), put the image in it as `sheet.png` (or `.webp` / `.jpg`), and restart.
+Adding one through the cardboard box or the Add a pet page is easiest. By hand: make a folder
+`<species>/<name>/` in your pets folder (see *Your pets*), put the image in it as `sheet.png`
+(or `.webp` / `.jpg`), and restart.
 The species folder groups pets of a kind (`assets/pets/dog/puppy/`); a pet with no species
 gets a folder of its own (`assets/pets/cat/cat/`). Pet names must be unique across species.
 Families are not folders: they live in the app's settings.
@@ -93,11 +106,12 @@ drawn facing left.
     and the pets folder, all without Qt (see `docs/adr/0001-qt-free-core-behind-qt-adapters.md`)
   - `hub.py`: the Desktop Pets window (sidebar and pages), on the same shop as the pop-up
   - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
+  - `sheet_prompt.py`: the prompt that asks an AI image tool for a sprite sheet
 - `tests/`, `tools/smoke.py`: `pip install -r requirements-dev.txt`, then `python -m pytest`;
   `python tools/smoke.py` starts the whole app for a few seconds (CI runs both on Linux,
   macOS and Windows)
-- `assets/pets/<species>/<name>/`: each pet's sheet, optional `pet.json`, and `frames/` cut
-  from the sheet on first launch (not in git; the `.exe` keeps its own copy in app data, see
-  above); `assets/chevron.svg`: the shop's drop-down arrow
+- `assets/pets/<species>/<name>/`: the pets that come with the app, each a sheet and an
+  optional `pet.json`, copied into your pets folder (see *Your pets*), where `frames/` are cut
+  from the sheet; `assets/chevron.svg`: the shop's drop-down arrow
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build
   (`dist\DesktopPets\`: the built app folder, with `DesktopPets.exe` inside)

@@ -17,7 +17,7 @@ One cell cut from a sprite sheet: a given animation at a given index.
 _Avoid_: sprite, tile
 
 **Species**:
-What kind of animal a pet is (Dog, Cat, Pokémon…); pets are grouped by species on the shelf and the Pets page, like a category. A pet with no species of its own is its own species. On disk, the folder its pets sit in: `assets/pets/<species>/<name>/`.
+What kind of animal a pet is (Dog, Cat, Pokémon…); pets are grouped by species on the shelf and the Pets page, like a category. A pet with no species of its own is its own species. On disk, the folder its pets sit in: `<pets folder>/<species>/<name>/`.
 _Avoid_: family (that is the user's lineup), category, kind, variant
 
 **Family**:
@@ -27,6 +27,10 @@ _Avoid_: group, team, preset, species
 **Catalogue**:
 Every pet the shop has, with its sprite sheet, frames and species.
 _Avoid_: library, collection, registry
+
+**Pets folder**:
+The user's own copy of the catalogue on disk, in their app-data folder. Pets that come with the app (`assets/pets/`) are copied into it once; the app never writes to `assets/pets/`.
+_Avoid_: assets folder, library
 
 **New arrival**:
 A sprite sheet the user has picked and is unpacking, before it is named and joins the catalogue.
