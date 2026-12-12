@@ -3,7 +3,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 import extract_frames
 
@@ -80,8 +79,3 @@ def test_ensure_recuts_when_a_frame_is_missing(tmp_path, sheet):
     extract_frames.ensure(pet)
     assert (pet / "frames" / LAST).exists()
 
-
-@pytest.mark.parametrize("pet", sorted(p.name for p in (ROOT / "pets").iterdir() if extract_frames.sheet_of(p)))
-def test_bundled_pet_frames_are_stamped(pet):
-    """A fresh clone must never re-cut (and so rewrite) the committed frames."""
-    assert extract_frames.up_to_date(ROOT / "pets" / pet)

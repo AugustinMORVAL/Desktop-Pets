@@ -76,7 +76,7 @@ Optional `pets/<name>/pet.json`:
 - `tests/`, `tools/smoke.py`: `pip install -r requirements-dev.txt`, then `python -m pytest`;
   `python tools/smoke.py` starts the whole app for a few seconds (CI runs both on Linux,
   macOS and Windows)
-- `pets/<name>/`: each pet's sheet, `pet.json` and cut `frames/` (the `.exe` keeps its own
-  copy in app data, see above)
+- `pets/<name>/`: each pet's sheet, optional `pet.json`, and `frames/` cut from the sheet on
+  first launch (not in git; the `.exe` keeps its own copy in app data, see above)
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build
   (`dist\DesktopPets\`: the built app folder, with `DesktopPets.exe` inside)
