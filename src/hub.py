@@ -1740,7 +1740,14 @@ class SettingsPage(QWidget):
                                   ("about", "About", self.about)):
             body, lay = page_body()
             lay.setSpacing(8)
-            lay.addWidget(label(title, "settingsTitle"))
+            head = QHBoxLayout()  # the title, a little paw beside it: Settings stays plain, no shop front
+            head.setSpacing(10)
+            head.addWidget(label(title, "settingsTitle"))
+            paw_mark = QLabel(fixedSize=QSize(18, 18))
+            paw_mark.setPixmap(paw_pixmap(18))
+            head.addWidget(paw_mark, 0, Qt.AlignVCenter)
+            head.addStretch()
+            lay.addLayout(head)
             build(lay)
             lay.addStretch()
             self.section[key] = scrolling(body)
