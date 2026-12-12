@@ -60,7 +60,7 @@ def test_ensure_recuts_when_sheet_content_changes(tmp_path, sheet):
     assert extract_frames.up_to_date(pet)
 
 
-def test_flip_change_recuts_but_family_change_does_not(tmp_path, sheet):
+def test_flip_change_recuts_but_species_change_does_not(tmp_path, sheet):
     pet = tmp_path / "pet"
     sheet(pet / "sheet.png")
     extract_frames.ensure(pet)

@@ -1,9 +1,9 @@
-"""The pets folder on disk: every pet's sprite sheet, frames and family. No Qt here (docs/adr/0001).
+"""The pets folder on disk: every pet's sprite sheet, frames and species. No Qt here (docs/adr/0001).
 
-    <root>/<family>/<name>/   sheet.*, optional pet.json (flip) and frames/ cut from the sheet
+    <root>/<species>/<name>/   sheet.*, optional pet.json (flip) and frames/ cut from the sheet
 
-A pet's family is the folder it sits in; a pet with no family of its own lives in <root>/<name>/<name>/.
-Pet names are unique across families: the shop knows a pet by its name alone."""
+A pet's species is the folder it sits in; a pet with no species of its own lives in <root>/<name>/<name>/.
+(Families are lineups the user builds in the shop, not folders.) Pet names are unique across species: the shop knows a pet by its name alone."""
 import json
 import re
 import shutil
@@ -36,24 +36,24 @@ def seed(bundle: Path, target: Path) -> None:
 
 
 def migrate_flat(root: Path) -> None:
-    """Pets from before family folders sat in <root>/<name>/, their family in pet.json:
-    move each one to <root>/<family>/<name>/ and drop "family" from its pet.json."""
+    """Pets from before species folders sat in <root>/<name>/, their species in pet.json under its old key "family":
+    move each one to <root>/<species>/<name>/ and drop that key from its pet.json."""
     flat = [d for d in extract_frames.subdirs(root) if extract_frames.sheet_of(d)]
     if not flat:
         return
-    staging = Path(tempfile.mkdtemp(dir=root, prefix=".moving-"))  # all out first: a family may share a pet's name
+    staging = Path(tempfile.mkdtemp(dir=root, prefix=".moving-"))  # all out first: a species may share a pet's name
     for d in flat:
         d.rename(staging / d.name)
     for d in sorted(staging.iterdir()):
         f = d / "pet.json"
         conf = json.loads(f.read_text()) if f.exists() else {}
-        family = conf.pop("family", None) or d.name
+        species = conf.pop("family", None) or d.name
         if conf:
             f.write_text(json.dumps(conf))
         elif f.exists():
             f.unlink()
-        (root / family).mkdir(exist_ok=True)
-        d.rename(root / family / d.name)
+        (root / species).mkdir(exist_ok=True)
+        d.rename(root / species / d.name)
     staging.rmdir()
 
 
@@ -91,7 +91,7 @@ class TrashFailed(CatalogueError):
 @dataclass(frozen=True)
 class PetEntry:
     name: str
-    family: str  # the folder it sits in
+    species: str  # the folder it sits in
 
 
 @dataclass(frozen=True)
@@ -102,7 +102,7 @@ class Draft:
 
 
 def title_of(name):
-    """A pet's or family's name as the user reads it: golden_retriever -> Golden Retriever."""
+    """A pet's or species' name as the user reads it: golden_retriever -> Golden Retriever."""
     return name.replace("_", " ").title()
 
 
@@ -164,31 +164,31 @@ class Catalogue:
             name += "_2"
         return Draft(folder, name)
 
-    def adopt(self, draft: Draft, text, family=None) -> PetEntry:
+    def adopt(self, draft: Draft, text, species=None) -> PetEntry:
         """Name a new arrival and put it in the catalogue. Raises NameMissing or NameTaken (the draft stays)."""
         name = self._free_name(text)
-        family = family or name
-        (self.root / family).mkdir(exist_ok=True)
-        draft.folder.rename(self.root / family / name)
-        return PetEntry(name, family)
+        species = species or name
+        (self.root / species).mkdir(exist_ok=True)
+        draft.folder.rename(self.root / species / name)
+        return PetEntry(name, species)
 
     def discard(self, draft: Draft) -> None:
         shutil.rmtree(draft.folder, ignore_errors=True)
 
     def rename(self, name, text) -> PetEntry:
-        """Raises NameMissing or NameTaken. A pet stays in its family, except a lone pet named
-        like its family (a family of its own): the family takes the new name too."""
+        """Raises NameMissing or NameTaken. A pet stays in its species, except a lone pet named
+        like its species (a species of its own): the species takes the new name too."""
         old = self._folder(name)
         if clean_name(text) == name:
             return PetEntry(name, old.parent.name)
         new = self._free_name(text)
-        family = old.parent.name
-        if family == name and extract_frames.subdirs(old.parent) == [old]:
-            family = new
-        (self.root / family).mkdir(exist_ok=True)
-        old.rename(self.root / family / new)
+        species = old.parent.name
+        if species == name and extract_frames.subdirs(old.parent) == [old]:
+            species = new
+        (self.root / species).mkdir(exist_ok=True)
+        old.rename(self.root / species / new)
         self._drop_if_empty(old.parent)
-        return PetEntry(new, family)
+        return PetEntry(new, species)
 
     def remove(self, name) -> None:
         """Send a pet's folder to the Trash. Raises TrashFailed; the pet then stays listed."""
@@ -222,8 +222,8 @@ class Catalogue:
         return name
 
     @staticmethod
-    def _drop_if_empty(family_folder):
+    def _drop_if_empty(species_folder):
         try:
-            family_folder.rmdir()
+            species_folder.rmdir()
         except OSError:
             pass  # still has pets (or the user's own files)

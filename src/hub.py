@@ -9,12 +9,13 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QLinearGradient, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import BadSheet, CatalogueError, clean_name, say, title_of
+from shop import FamilyError
 
 
 # ---------------------------------------------------------------- shop work shared with the pop-up
@@ -24,20 +25,35 @@ def rename_pet(shop, catalogue, old, text):
         entry = catalogue.rename(old, text)
     except CatalogueError as e:
         return say(e)
-    shop.rename(old, entry.name, entry.family)
+    shop.rename(old, entry.name, entry.species)
     return None
 
 
 def remove_pet(shop, catalogue, name):
     """Brings the pet home, then sends it to the Trash. Returns an error message, or None when done."""
     if shop.is_out(name):
-        shop.toggle(shop.family_of(name), name)
+        shop.toggle(name)
     try:
         catalogue.remove(name)
     except CatalogueError as e:
         return say(e)
     shop.remove(name)
     return None
+
+
+def species_choices(shop):
+    """For a "pick one you have, or type a new one" species box: shown title (lower case) -> species name."""
+    return {title_of(sp.name).lower(): sp.name for sp in shop.species()}
+
+
+def chosen_species(shop, typed):
+    """The species typed in such a box: one the shop has, a new one, or None (a species of its own)."""
+    typed = typed.strip()
+    return species_choices(shop).get(typed.lower()) or clean_name(typed) or None
+
+
+def pets_line(n):
+    return f"{n} pet{'s' * (n != 1)}"
 
 
 # ---------------------------------------------------------------- look
@@ -91,6 +107,12 @@ QToolButton#seg {
     background: #2a2622; border: 1px solid #3a342e; padding: 6px 14px; border-radius: 0;
 }
 QToolButton#seg:checked { background: ACCENT; color: ACCENT_INK; font-weight: 700; border-color: ACCENT; }
+QToolButton#chip {
+    background: #1b1917; border: 1px solid #3a342e; border-radius: 10px; padding: 4px 8px 4px 4px; color: #9a8f84;
+}
+QToolButton#chip:hover { border-color: #5a4e44; }
+QToolButton#chip:checked { background: #3a2a1c; border-color: ACCENT; color: #ffffff; font-weight: 600; }
+QLabel#chipSpecies { color: #8b8178; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding-top: 6px; }
 QLineEdit, QComboBox {
     background: #141210; border: 1px solid #3a342e; border-radius: 8px; padding: 6px 8px;
     selection-background-color: ACCENT; selection-color: ACCENT_INK;
@@ -258,9 +280,9 @@ def page_body():
 class PetRow(QFrame):
     """One pet: how it looks now, its name, rename, remove, and a switch to let it out or bring it home."""
 
-    def __init__(self, hub, pet, family):
+    def __init__(self, hub, pet):
         super().__init__(objectName="row")
-        self.hub, self.pet, self.family = hub, pet, family
+        self.hub, self.pet = hub, pet
         lay = QHBoxLayout(self)
         lay.setContentsMargins(14, 8, 16, 8)
         lay.setSpacing(12)
@@ -288,11 +310,11 @@ class PetRow(QFrame):
         self.disarm = QTimer(self, singleShot=True, interval=4000)
         self.disarm.timeout.connect(lambda: self.arm(False))
         self.switch = Switch(tip="Out on screen / at home")
-        self.switch.toggled.connect(lambda _: hub.shop.toggle(family, pet))
+        self.switch.toggled.connect(lambda _: hub.shop.toggle(pet))
         for w in (self.rename_btn, self.remove_btn, self.switch):
             lay.addWidget(w, 0, Qt.AlignVCenter)
 
-    def show_state(self, fam):
+    def show_state(self):
         out = self.hub.shop.is_out(self.pet)
         self.switch.blockSignals(True)
         self.switch.setChecked(out)
@@ -300,8 +322,8 @@ class PetRow(QFrame):
         if self.sub.property("error"):
             return
         where = "Out on screen" if out else "At home"
-        lead = len(fam.variants) > 1 and fam.lead == self.pet
-        self.sub.setText(where + ("  ·  leads the family" if lead else ""))
+        fams = self.hub.shop.families_of(self.pet)
+        self.sub.setText(where + (f"  ·  in {', '.join(fams)}" if fams else ""))
 
     def tick(self, i):
         out = self.hub.shop.is_out(self.pet)
@@ -389,41 +411,33 @@ class PetsPage(QWidget):
 
     def refresh(self):
         shop = self.hub.shop
-        families = shop.families()
-        roster = [(f.name, f.variants) for f in families]
+        species = shop.species()
+        roster = [(sp.name, sp.pets) for sp in species]
         if roster != self.roster:
-            self.rebuild(families)
+            self.rebuild(species)
             self.roster = roster
         n, out = len(shop.names()), len(shop.out())
         self.hero.sub.setText(f"{n} pet{'s' * (n != 1)}  ·  {out} out on screen.  "
                               "Flip a switch to let a pet out or bring it home.")
-        for f in families:
-            for v in f.variants:
-                self.rows[v].show_state(f)
+        for row in self.rows.values():
+            row.show_state()
 
-    def rebuild(self, families):
+    def rebuild(self, species):
         while self.sections.count():
             w = self.sections.takeAt(0).widget()
             if w:
                 w.deleteLater()
         self.rows = {}
-        if not families:
+        if not species:
             self.sections.addWidget(label("No pets yet: add one from a sprite sheet.", "empty"))
             return
-        lone = [f for f in families if len(f.variants) == 1]
-        for f in [f for f in families if len(f.variants) > 1]:
-            self.section(f"{title_of(f.name)} family  ·  {len(f.variants)}".upper(), [f])
-        if lone:
-            self.section("On their own", lone)
-
-    def section(self, title, families):
-        self.sections.addWidget(label(title.upper(), "section"))
-        box = group()
-        for f in families:
-            for v in f.variants:
-                self.rows[v] = PetRow(self.hub, v, f.name)
-                add_row(box, self.rows[v])
-        self.sections.addWidget(box)
+        for sp in species:  # one section per species, like a category
+            self.sections.addWidget(label(f"{title_of(sp.name)}  ·  {len(sp.pets)}".upper(), "section"))
+            box = group()
+            for pet in sp.pets:
+                self.rows[pet] = PetRow(self.hub, pet)
+                add_row(box, self.rows[pet])
+            self.sections.addWidget(box)
 
     def tick(self, i):
         self.hero.set_walkers([self.hub.look(p, "walk", i, 56) for p in self.hub.shop.out()[:6]])
@@ -431,9 +445,278 @@ class PetsPage(QWidget):
             r.tick(i)
 
 
+# ---------------------------------------------------------------- Families page
+class Strip(QWidget):
+    """A family's pets side by side, a little overlapped; "+N" when they don't all fit."""
+
+    def __init__(self, width=150, height=48):
+        super().__init__()
+        self.setFixedSize(width, height)
+        self.pixmaps = []
+
+    def set_pixmaps(self, pixmaps):
+        self.pixmaps = pixmaps
+        self.update()
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.SmoothPixmapTransform)
+        if not self.pixmaps:
+            qp.setPen(QColor("#5a4e44"))
+            qp.drawText(self.rect(), Qt.AlignCenter, "🏠  empty")
+            return
+        x, more = 0.0, len(self.pixmaps)
+        for pm in self.pixmaps:
+            dpr = pm.devicePixelRatio()
+            w, h = pm.width() / dpr, pm.height() / dpr
+            if x + w > self.width() - (22 if more > 1 else 0):
+                break
+            qp.drawPixmap(QRectF(x, self.height() - h, w, h), pm, QRectF(pm.rect()))
+            x += w * 0.7
+            more -= 1
+        if more:
+            qp.setPen(QColor("#9a8f84"))
+            qp.drawText(QRectF(0, 0, self.width(), self.height()), Qt.AlignRight | Qt.AlignVCenter, f"+{more}")
+
+
+class FamilyBox(QFrame):
+    """One family: its pets, let it out, rename it, pick its pets, delete it."""
+
+    PER_ROW = 5
+
+    def __init__(self, page, name):
+        super().__init__(objectName="group")
+        self.page, self.hub, self.name = page, page.hub, name
+        shop = self.hub.shop
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        head = QHBoxLayout()
+        head.setContentsMargins(14, 10, 16, 10)
+        head.setSpacing(12)
+        self.strip = Strip()
+        head.addWidget(self.strip)
+        col = QVBoxLayout()
+        col.setSpacing(1)
+        self.title = label(name, "rowTitle")
+        self.edit = QLineEdit(name)
+        self.edit.hide()
+        self.edit.returnPressed.connect(self.save)
+        self.edit.installEventFilter(self)
+        self.sub = label("", "rowSub", wordWrap=True)
+        col.addWidget(self.title)
+        col.addWidget(self.edit)
+        col.addWidget(self.sub)
+        head.addLayout(col, 1)
+        self.let_btn = button("Let out", "primary", lambda: shop.let_out_family(self.name))
+        self.let_btn.setToolTip("Its pets come out; every other pet goes home")
+        self.pets_btn = button("🐾  Pets", "icon", self.toggle_editor, QToolButton)
+        self.pets_btn.setToolTip("Pick the pets in this family")
+        self.rename_btn = button("✎", "icon", self.rename, QToolButton)
+        self.rename_btn.setToolTip("Rename this family")
+        self.remove_btn = button("🗑", "icon", self.remove, QToolButton)
+        self.remove_btn.setToolTip("Delete this family (its pets stay in the shop)")
+        self.disarm = QTimer(self, singleShot=True, interval=4000)
+        self.disarm.timeout.connect(lambda: self.arm(False))
+        for w in (self.let_btn, self.pets_btn, self.rename_btn, self.remove_btn):
+            head.addWidget(w, 0, Qt.AlignVCenter)
+        outer.addLayout(head)
+
+        # the pet picker: every pet in the shop, by species; a lit chip is in the family
+        self.editor = QWidget()
+        ed = QVBoxLayout(self.editor)
+        ed.setContentsMargins(16, 0, 16, 12)
+        ed.setSpacing(4)
+        ed.addWidget(QFrame(objectName="line"))
+        self.chips = {}
+        for sp in shop.species():
+            ed.addWidget(label(title_of(sp.name).upper(), "chipSpecies"))
+            grid = QGridLayout()
+            grid.setSpacing(6)
+            for i, pet in enumerate(sp.pets):
+                chip = QToolButton(objectName="chip", text=title_of(pet), checkable=True)
+                chip.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+                chip.setIcon(QIcon(self.hub.look(pet, "sit", 5, 28)))
+                chip.setIconSize(QSize(34, 28))
+                chip.setCursor(Qt.PointingHandCursor)
+                chip.toggled.connect(lambda on, pet=pet: shop.set_member(self.name, pet, on))
+                grid.addWidget(chip, i // self.PER_ROW, i % self.PER_ROW, Qt.AlignLeft)
+                self.chips[pet] = chip
+            grid.setColumnStretch(self.PER_ROW, 1)
+            ed.addLayout(grid)
+        outer.addWidget(self.editor)
+        self.editor.setVisible(name in page.editing)
+        self.pets_btn.setText("Done" if name in page.editing else "🐾  Pets")
+
+    def show_state(self):
+        shop = self.hub.shop
+        fam = shop.family(self.name)
+        for pet, chip in self.chips.items():
+            chip.blockSignals(True)
+            chip.setChecked(pet in fam.pets)
+            chip.blockSignals(False)
+        out = shop.family_is_out(self.name)
+        self.let_btn.setText("Bring home" if out else "Let out")
+        self.let_btn.setObjectName("ghost" if out else "primary")
+        self.let_btn.setEnabled(bool(fam.pets))
+        repolish(self.let_btn)
+        if self.sub.property("error"):
+            return
+        if not fam.pets:
+            self.sub.setText("No pets yet: click Pets to pick some.")
+        else:
+            self.sub.setText(pets_line(len(fam.pets)) + ("  ·  out on screen" if out else ""))
+
+    def tick(self, i):
+        shop = self.hub.shop
+        self.strip.set_pixmaps([self.hub.look(p, "walk", i, 44) if shop.is_out(p) else
+                                self.hub.look(p, "sit", 5, 44, faded=True) for p in shop.family(self.name).pets])
+
+    def toggle_editor(self):
+        on = self.editor.isHidden()
+        self.editor.setVisible(on)
+        self.pets_btn.setText("Done" if on else "🐾  Pets")
+        (self.page.editing.add if on else self.page.editing.discard)(self.name)
+
+    # rename in place
+    def rename(self):
+        editing = self.edit.isHidden()
+        self.title.setVisible(not editing)
+        self.edit.setVisible(editing)
+        self.rename_btn.setText("Save" if editing else "✎")
+        if editing:
+            self.edit.setText(self.name)
+            self.edit.selectAll()
+            self.edit.setFocus()
+        else:
+            self.save()
+
+    def save(self):
+        try:
+            new = self.hub.shop.rename_family(self.name, self.edit.text())
+        except FamilyError as e:
+            self.sub.setProperty("error", True)
+            self.sub.setText(str(e))
+            repolish(self.sub)
+            self.title.hide()
+            self.edit.show()
+            self.rename_btn.setText("Save")
+            self.edit.setFocus()
+            return
+        if self.name in self.page.editing:
+            self.page.editing.discard(self.name)
+            self.page.editing.add(new)
+        self.cancel()  # renamed: the page rebuilds its boxes
+
+    def cancel(self):
+        self.edit.hide()
+        self.title.show()
+        self.rename_btn.setText("✎")
+        self.sub.setProperty("error", False)
+        repolish(self.sub)
+        self.hub.refresh()
+
+    def eventFilter(self, obj, e):
+        if obj is self.edit and e.type() == QEvent.KeyPress and e.key() == Qt.Key_Escape:
+            self.cancel()
+            return True
+        return False
+
+    # delete: the first click arms the button, a second one within 4 s deletes
+    def arm(self, on):
+        self.remove_btn.setProperty("armed", on)
+        self.remove_btn.setText(f"Delete {self.name}?" if on else "🗑")
+        repolish(self.remove_btn)
+
+    def remove(self):
+        if not self.remove_btn.property("armed"):
+            self.arm(True)
+            self.disarm.start()
+            return
+        self.page.editing.discard(self.name)
+        self.hub.shop.delete_family(self.name)
+
+
+class FamiliesPage(QWidget):
+    """The families the user built: lineups of any pets, let out together."""
+
+    def __init__(self, hub):
+        super().__init__()
+        self.hub = hub
+        self.editing = set()  # families whose pet picker is open
+        body, lay = page_body()
+        lay.addWidget(Hero("Families", "Build your own families from any pets, the ones that came with the app or "
+                                       "your own. A pet can be in several families. Letting a family out brings its "
+                                       "pets onto the screen and sends the others home."))
+        lay.addWidget(label("NEW FAMILY", "section"))
+        box = group()
+        self.name = QLineEdit(placeholderText="e.g. Morning crew")
+        self.name.setMinimumWidth(200)
+        self.name.returnPressed.connect(self.create)
+        add_row(box, setting("Name", "It starts with the pets out on screen now; pick more with Pets.",
+                             self.name, button("Create", "primary", self.create)))
+        lay.addWidget(box)
+        self.error = label("", "rowSub", wordWrap=True)
+        self.error.setProperty("error", True)
+        self.error.hide()
+        lay.addWidget(self.error)
+        self.list_title = label("YOUR FAMILIES", "section")
+        lay.addWidget(self.list_title)
+        self.boxes_lay = QVBoxLayout()
+        self.boxes_lay.setSpacing(10)
+        lay.addLayout(self.boxes_lay)
+        lay.addStretch()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolling(body))
+        self.boxes = {}
+        self.shape = None
+
+    def refresh(self):
+        shop = self.hub.shop
+        shape = ([f.name for f in shop.families()], [(sp.name, sp.pets) for sp in shop.species()])
+        if shape != self.shape:  # families or pets came or went: new boxes (a pet joining a family is just state)
+            self.rebuild()
+            self.shape = shape
+        for b in self.boxes.values():
+            b.show_state()
+
+    def rebuild(self):
+        while self.boxes_lay.count():
+            w = self.boxes_lay.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        families = self.hub.shop.families()
+        self.editing &= {f.name for f in families}
+        self.boxes = {f.name: FamilyBox(self, f.name) for f in families}
+        for b in self.boxes.values():
+            self.boxes_lay.addWidget(b)
+        if not families:
+            self.boxes_lay.addWidget(label("No families yet: name one above.", "empty"))
+
+    def create(self):
+        shop = self.hub.shop
+        try:
+            name = shop.create_family(self.name.text(), shop.out())
+        except FamilyError as e:
+            self.error.setText(str(e))
+            self.error.show()
+            return
+        self.error.hide()
+        self.name.clear()
+        self.editing.add(name)  # open its pet picker
+        self.shape = None
+        self.refresh()
+
+    def tick(self, i):
+        for b in self.boxes.values():
+            b.tick(i)
+
+
 # ---------------------------------------------------------------- Add a pet
 class AddPage(QWidget):
-    """Pick a sprite sheet, watch it walk, name it, maybe give it a family."""
+    """Pick a sprite sheet, watch it walk, name it, maybe give it a species."""
 
     def __init__(self, hub):
         super().__init__()
@@ -457,11 +740,12 @@ class AddPage(QWidget):
         self.name.setMinimumWidth(220)
         self.name.returnPressed.connect(self.add)
         add_row(box, setting("Name", "Letters and numbers; unique in the whole shop.", self.name))
-        self.family = QComboBox(editable=True)
-        self.family.setInsertPolicy(QComboBox.NoInsert)
-        self.family.setMinimumWidth(220)
-        self.family.lineEdit().setPlaceholderText("None, or e.g. Dog, Pokémon…")
-        add_row(box, setting("Family", "Optional. Pick one you have to add a variant, or type a new one.", self.family))
+        self.species = QComboBox(editable=True)
+        self.species.setInsertPolicy(QComboBox.NoInsert)
+        self.species.setMinimumWidth(220)
+        self.species.lineEdit().setPlaceholderText("None, or e.g. Dog, Pokémon…")
+        add_row(box, setting("Species", "Optional: what kind of animal it is, to group it with its kind. "
+                                        "Pick one you have, or type a new one.", self.species))
         lay.addWidget(box)
 
         self.error = label("", "rowSub", wordWrap=True)
@@ -484,12 +768,12 @@ class AddPage(QWidget):
         self.reset()
 
     def refresh(self):
-        typed = self.family.currentText()
-        self.family.clear()
-        for f in self.hub.shop.families():
-            self.family.addItem(title_of(f.name), f.name)
-        self.family.setCurrentIndex(-1)
-        self.family.setEditText(typed)
+        typed = self.species.currentText()
+        self.species.clear()
+        for sp in self.hub.shop.species():
+            self.species.addItem(title_of(sp.name), sp.name)
+        self.species.setCurrentIndex(-1)
+        self.species.setEditText(typed)
 
     def choose(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose a sprite sheet (6 columns × 8 rows)", str(Path.home()),
@@ -536,17 +820,15 @@ class AddPage(QWidget):
     def add(self):
         if not self.draft:
             return
-        typed = self.family.currentText().strip()
-        known = {title_of(f.name).lower(): f.name for f in self.hub.shop.families()}
-        family = known.get(typed.lower()) or clean_name(typed) or None  # existing, new, or none
+        species = chosen_species(self.hub.shop, self.species.currentText())
         try:
-            entry = self.hub.catalogue.adopt(self.draft, self.name.text(), family)
+            entry = self.hub.catalogue.adopt(self.draft, self.name.text(), species)
         except CatalogueError as e:
             self.say(say(e))
             return
         self.draft = None
         self.reset()
-        self.hub.shop.add(entry.name, entry.family)
+        self.hub.shop.add(entry.name, entry.species)
         self.hub.go("pets")
 
     def say(self, text):
@@ -569,7 +851,7 @@ class AddPage(QWidget):
         self.pic.setPixmap(QPixmap())
         self.pic.setText("No sheet chosen yet.")
         self.name.clear()
-        self.family.setEditText("")
+        self.species.setEditText("")
         self.add_btn.setEnabled(False)
         self.cancel_btn.setEnabled(False)
 
@@ -688,6 +970,7 @@ class Hub(QWidget):
         self.pages = QStackedWidget()
         self.page = {}
         pages = (("SHOP", (("pets", "🐶   Pets", PetsPage(self)),
+                           ("families", "🏠   Families", FamiliesPage(self)),
                            ("add", "＋   Add a pet", AddPage(self)),
                            ("play", "🧶   Play", PlayPage(self, sizes)))),
                  ("APP", (("settings", "⚙   Settings", SettingsPage(self, autostart, quit)),)))

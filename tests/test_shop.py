@@ -1,4 +1,6 @@
-from shop import Shop
+import pytest
+
+from shop import Family, FamilyError, Shop
 
 ROSTER = [("cat", "cat"), ("golden", "dog"), ("puppy", "dog"), ("chow", "dog"), ("pony", "pony")]
 
@@ -45,40 +47,36 @@ def shop(store=None, roster=ROSTER, active=""):
 
 
 def dog(s):
-    return s.family("dog")
+    return next(sp for sp in s.species() if sp.name == "dog")
 
 
-def test_toggle_family_lets_out_lead_when_none_out():
+def test_species_group_pets_in_shelf_order():
+    s, _, _ = shop(active="puppy")
+    assert [(sp.name, sp.pets) for sp in s.species()] == [
+        ("cat", ("cat",)), ("dog", ("golden", "puppy", "chow")), ("pony", ("pony",))]
+    assert dog(s).out == ("puppy",) and s.species_of("chow") == "dog"
+
+
+def test_toggle_lets_a_pet_out_or_brings_it_home():
     s, store, stage = shop()
-    s.toggle("dog")
-    assert stage.out == {"golden"} and store["active"] == "golden"
+    s.toggle("chow")
+    assert stage.out == {"chow"} and store["active"] == "chow"
+    s.toggle("chow")
+    assert stage.out == set() and store["active"] == ""
 
 
-def test_toggle_family_brings_every_variant_home_when_any_out():
-    s, store, stage = shop(active="puppy,chow,cat")
-    s.toggle("dog")
-    assert stage.out == {"cat"} and store["active"] == "cat"
-
-
-def test_letting_out_variant_makes_it_lead_across_restart():
-    s, store, _ = shop()
-    s.toggle("dog", "chow")
-    assert dog(s).lead == "chow"
-    s.toggle("dog", "chow")  # home again: still the lead
-    again, _, stage = shop(store)
-    assert dog(again).lead == "chow" and dog(again).shown == "chow"
-    again.toggle("dog")
-    assert stage.out == {"chow"}
-
-
-def test_everyone_out_skips_families_already_partly_out():
+def test_everyone_out_lets_every_pet_out():
     s, store, stage = shop(active="puppy")
     s.set_all(True)
-    assert stage.out == {"cat", "puppy", "pony"}
-    assert store["active"] == "cat,puppy,pony"  # shelf order
-    assert dog(s).shown == "puppy"
+    assert stage.out == {"cat", "golden", "puppy", "chow", "pony"}
+    assert store["active"] == "cat,golden,puppy,chow,pony"  # shelf order
     s.set_all(False)
     assert stage.out == set() and store["active"] == ""
+
+
+def test_old_lead_keys_are_dropped():
+    s, store, _ = shop(DictStore(active="", **{"variant/dog": "chow"}))
+    assert "variant/dog" not in store
 
 
 def test_restore_drops_unknown_active_pets():
@@ -115,42 +113,98 @@ def test_interact_reaches_every_pet_out():
     assert [c for c in stage.calls if c[0] == "perform"] == [("perform", "cat", "treat"), ("perform", "pony", "treat")]
 
 
-def test_remove_lead_promotes_first_variant_and_last_removal_drops_family():
-    s, store, stage = shop(active="chow")
-    s.toggle("dog", "chow")
-    s.toggle("dog", "chow")
-    assert dog(s).lead == "chow"
-    s.toggle("dog", "chow")
-    s.remove("chow")
-    assert "chow" not in stage.out and dog(s).lead == "golden" and store["variant/dog"] == "golden"
+def test_family_holds_any_pets_once_and_survives_restart():
+    s, store, _ = shop()
+    assert s.create_family("  Morning   crew ", ["cat", "chow", "cat", "ghost"]) == "Morning crew"
+    s.set_member("Morning crew", "pony", True)
+    s.set_member("Morning crew", "pony", True)
+    again, _, _ = shop(store)
+    assert again.families() == [Family("Morning crew", ("cat", "chow", "pony"))]
+    assert again.families_of("chow") == ["Morning crew"]
+
+
+def test_a_pet_can_be_in_several_families():
+    s, _, _ = shop()
+    s.create_family("Dogs", ["golden", "puppy"])
+    s.create_family("Small", ["puppy", "cat"])
+    assert s.families_of("puppy") == ["Dogs", "Small"]
+
+
+def test_family_names_must_be_given_and_unique():
+    s, _, _ = shop()
+    s.create_family("Dogs")
+    with pytest.raises(FamilyError):
+        s.create_family("   ")
+    with pytest.raises(FamilyError):
+        s.create_family("dogs")
+    s.create_family("Cats")
+    with pytest.raises(FamilyError):
+        s.rename_family("Cats", "DOGS")
+    assert s.rename_family("Dogs", "dogs") == "dogs"  # its own name, another case
+    assert [f.name for f in s.families()] == ["dogs", "Cats"]
+
+
+def test_letting_a_family_out_brings_everyone_else_home():
+    s, store, stage = shop(active="cat,pony")
+    s.create_family("Dogs", ["golden", "chow"])
+    s.let_out_family("Dogs")
+    assert stage.out == {"golden", "chow"} and s.family_is_out("Dogs")
+    assert ("bring_home", "cat") in stage.calls and store["active"] == "golden,chow"
+
+
+def test_letting_out_a_family_already_out_brings_it_home():
+    s, _, stage = shop()
+    s.create_family("Dogs", ["golden", "chow"])
+    s.let_out_family("Dogs")
+    s.let_out_family("Dogs")
+    assert stage.out == set()
+
+
+def test_a_family_is_not_out_when_others_are_out_too():
+    s, _, _ = shop()
+    s.create_family("Dogs", ["golden"])
+    s.let_out_family("Dogs")
+    s.toggle("cat")
+    assert not s.family_is_out("Dogs")
+    s.let_out_family("Dogs")  # back to exactly the family
+    assert s.out() == ["golden"]
+
+
+def test_renamed_pet_stays_in_its_families_and_removed_pet_leaves_them():
+    s, store, _ = shop()
+    s.create_family("Dogs", ["golden", "chow"])
+    s.rename("chow", "fluffy", "dog")
+    assert s.family("Dogs").pets == ("golden", "fluffy")
     s.remove("golden")
-    s.remove("puppy")
-    assert s.family("dog") is None and "variant/dog" not in store
-    assert [f.name for f in s.families()] == ["cat", "pony"]
+    s.remove("fluffy")
+    again, _, _ = shop(store)
+    assert again.family("Dogs").pets == ()  # emptied, not gone
 
 
-def test_add_lets_the_new_pet_out_as_lead():
-    s, store, stage = shop()
+def test_deleting_a_family_leaves_its_pets_as_they_are():
+    s, _, stage = shop()
+    s.create_family("Dogs", ["golden"])
+    s.let_out_family("Dogs")
+    s.delete_family("Dogs")
+    assert s.families() == [] and stage.out == {"golden"}
+
+
+def test_broken_families_key_is_ignored():
+    s, _, _ = shop(DictStore(active="", families="not json"))
+    assert s.families() == []
+
+
+def test_add_lets_the_new_pet_out():
+    s, _, stage = shop()
     s.add("fox", "dog")
-    assert stage.out == {"fox"} and dog(s).lead == "fox" and dog(s).variants[-1] == "fox"
+    assert stage.out == {"fox"} and dog(s).pets[-1] == "fox"
 
 
-def test_rename_lone_pet_moves_its_family_and_keeps_it_out():
+def test_rename_lone_pet_moves_its_species_and_keeps_it_out():
     s, store, stage = shop(active="cat")
-    s.toggle("cat", "cat")
-    s.toggle("cat", "cat")
-    assert store["variant/cat"] == "cat"
     s.rename("cat", "kitty", "kitty")
     assert stage.out == {"kitty"} and store["active"] == "kitty"
-    assert store["variant/kitty"] == "kitty" and "variant/cat" not in store
-    assert [f.name for f in s.families()][0] == "kitty"
-
-
-def test_rename_family_founder_keeps_family():
-    roster = [("dog", "dog"), ("puppy", "dog")]
-    s, store, _ = shop(roster=roster)
-    s.rename("dog", "rex", "dog")
-    assert s.family("dog").variants == ("rex", "puppy") and s.family("dog").lead == "rex"
+    assert s.species()[0].name == "kitty"
 
 
 def test_subscribers_hear_each_command_until_unsubscribed():

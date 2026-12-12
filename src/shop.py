@@ -1,6 +1,7 @@
-"""The pet shop's roster and preferences: which pets are out, each family's lead variant, size and chase.
+"""The pet shop's roster and preferences: which pets are out, the families the user built, size and chase.
 No Qt here (docs/adr/0001): pets that are out live on a Stage, preferences in a store with
 QSettings' value()/setValue()/remove()."""
+import json
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
@@ -8,16 +9,22 @@ DEFAULT_SIZE = 0.45  # Small
 
 
 @dataclass(frozen=True)
-class Family:
+class Species:
+    """Pets of one kind, grouped on the shelf like a category (the folder they sit in)."""
     name: str
-    variants: tuple[str, ...]
-    lead: str
+    pets: tuple[str, ...]
     out: tuple[str, ...]
 
-    @property
-    def shown(self) -> str:
-        """The variant its spot on the shelf shows."""
-        return self.lead if self.lead in self.out or not self.out else self.out[0]
+
+@dataclass(frozen=True)
+class Family:
+    """A lineup the user built from any pets, each at most once. Letting it out brings exactly these pets out."""
+    name: str  # as the user typed it
+    pets: tuple[str, ...]
+
+
+class FamilyError(Exception):
+    """What to tell the user, as the message."""
 
 
 class Stage(Protocol):
@@ -45,22 +52,35 @@ def as_list(v):
     return [str(x) for x in v] if isinstance(v, (list, tuple)) else [x for x in str(v or "").split(",") if x]
 
 
+def as_families(v, known):
+    """The `families` key: JSON [[name, [pet, …]], …]. Unknown pets and broken entries are dropped."""
+    try:
+        raw = json.loads(v) if v else []
+    except (TypeError, ValueError):
+        return []
+    out = []
+    for item in raw if isinstance(raw, list) else []:
+        if isinstance(item, list) and len(item) == 2 and isinstance(item[0], str) and isinstance(item[1], list):
+            pets = list(dict.fromkeys(p for p in item[1] if p in known))
+            if item[0].strip() and not any(n.lower() == item[0].strip().lower() for n, _ in out):
+                out.append((item[0].strip(), pets))
+    return out
+
+
 class Shop:
-    """The only writer of the store keys `active` (shelf order), `variant/<family>`, `scale` and `chase`.
+    """The only writer of the store keys `active` (pets out), `families`, `scale` and `chase`.
     Subscribers get one call after each command and must only read."""
 
     def __init__(self, roster: list[tuple[str, str]], store, stage: Stage):
-        self.roster = list(roster)  # (pet, family) in shelf order
+        self.roster = list(roster)  # (pet, species) in shelf order
         self.store, self.stage = store, stage
-        self.leads = {}             # family -> lead variant, when not its first
         self.pets_out = set()
         self.subscribers = []
         self.size = as_float(store.value("scale"), DEFAULT_SIZE)
         self.chase = as_bool(store.value("chase"), True)
-        for f in self.families():
-            v = store.value(f"variant/{f.name}")
-            if v in f.variants:
-                self.leads[f.name] = v
+        self._families = as_families(store.value("families"), set(self.names()))  # [(name, [pet])]
+        for s in self.species():
+            store.remove(f"variant/{s.name}")  # each species' lead pet, from before families were built
         first = self.roster[0][0] if self.roster else ""  # first launch: one pet out
         for pet in as_list(store.value("active", first)):
             if pet in self.names():  # unknown pets are dropped
@@ -71,18 +91,28 @@ class Shop:
     def names(self):
         return [p for p, _ in self.roster]
 
-    def families(self) -> list[Family]:
+    def species(self) -> list[Species]:
         groups = {}
-        for pet, fam in self.roster:
-            groups.setdefault(fam, []).append(pet)
-        return [Family(fam, tuple(vs), self.leads.get(fam, vs[0]), tuple(v for v in vs if v in self.pets_out))
-                for fam, vs in groups.items()]
+        for pet, sp in self.roster:
+            groups.setdefault(sp, []).append(pet)
+        return [Species(sp, tuple(ps), tuple(p for p in ps if p in self.pets_out)) for sp, ps in groups.items()]
+
+    def species_of(self, pet):
+        return next(sp for p, sp in self.roster if p == pet)
+
+    def families(self) -> list[Family]:
+        return [Family(n, tuple(ps)) for n, ps in self._families]
 
     def family(self, name) -> Family | None:
         return next((f for f in self.families() if f.name == name), None)
 
-    def family_of(self, pet):
-        return next(fam for p, fam in self.roster if p == pet)
+    def families_of(self, pet) -> list[str]:
+        return [n for n, ps in self._families if pet in ps]
+
+    def family_is_out(self, name) -> bool:
+        """Exactly its pets are out, and it has some."""
+        f = self.family(name)
+        return bool(f and f.pets) and self.pets_out == set(f.pets)
 
     def is_out(self, pet) -> bool:
         return pet in self.pets_out
@@ -94,36 +124,19 @@ class Shop:
         self.subscribers.append(fn)
         return lambda: fn in self.subscribers and self.subscribers.remove(fn)
 
-    # commands
-    def toggle(self, family, pet=None):
-        """No pet: bring every variant home if any is out, else let the lead out.
-        A pet: bring it home, or let it out and make it the lead."""
-        if pet is None:
-            f = self.family(family)
-            for v in f.out:
-                self._bring_home(v)
-            if not f.out:
-                self._let_out(f.lead)
-        elif self.is_out(pet):
-            self._bring_home(pet)
-        else:
-            self._let_out(pet)
-            self._set_lead(family, pet)
+    # commands: pets
+    def toggle(self, pet):
+        """Bring a pet home, or let it out."""
+        self._bring_home(pet) if self.is_out(pet) else self._let_out(pet)
         self._changed()
 
     def set_all(self, on):
-        """Everyone out (the lead of each family with none out) or all home."""
-        for f in self.families():
-            if not on:
-                for v in f.out:
-                    self._bring_home(v)
-            elif not f.out:
-                self._let_out(f.lead)
-        self._changed()
+        """Every pet out, or all home."""
+        self.set_pets(self.names(), on)
 
-    def set_family(self, family, on):
-        for v in self.family(family).variants:
-            self._let_out(v) if on else self._bring_home(v)
+    def set_pets(self, pets, on):
+        for p in pets:
+            self._let_out(p) if on else self._bring_home(p)
         self._changed()
 
     def set_size(self, scale):
@@ -141,46 +154,95 @@ class Shop:
             self.stage.perform(p, action)
         self._changed()
 
-    def add(self, pet, family):
-        """A new pet joins the shelf, comes out and leads its family."""
-        self.roster.append((pet, family))
+    def add(self, pet, species):
+        """A new pet joins the shelf and comes out."""
+        self.roster.append((pet, species))
         self._let_out(pet)
-        self._set_lead(family, pet)
         self._changed()
 
-    def rename(self, old, new, family):
-        """`family`: the renamed pet's family now (a lone pet's family follows its name)."""
+    def rename(self, old, new, species):
+        """`species`: the renamed pet's species now (a lone pet's species follows its name).
+        Its families keep it under the new name."""
         if new == old:
             return
-        was = self.family_of(old)
-        lead = self.family(was).lead == old
-        self.roster = [(new, family) if p == old else (p, f) for p, f in self.roster]
+        self.roster = [(new, species) if p == old else (p, s) for p, s in self.roster]
         if old in self.pets_out:
             self.pets_out.discard(old)
             self.pets_out.add(new)
             self.stage.rename(old, new)
-        if was != family:  # the spot itself took the new name
-            self.leads.pop(was, None)
-            self.store.remove(f"variant/{was}")
-        if lead:
-            self._set_lead(family, new)
+        for _, ps in self._families:
+            ps[:] = [new if p == old else p for p in ps]
+        self._save_families()
         self._changed()
 
     def remove(self, pet):
-        fam = self.family_of(pet)
+        """The pet leaves the shelf and every family; a family left empty stays, to be filled again."""
         if self.is_out(pet):
             self._bring_home(pet)
-        self.roster = [(p, f) for p, f in self.roster if p != pet]
-        if self.leads.get(fam) == pet:
-            del self.leads[fam]
-        f = self.family(fam)
-        if f:
-            self._set_lead(fam, f.lead)  # the first variant takes over
-        else:
-            self.store.remove(f"variant/{fam}")
+        self.roster = [(p, s) for p, s in self.roster if p != pet]
+        for _, ps in self._families:
+            if pet in ps:
+                ps.remove(pet)
+        self._save_families()
+        self._changed()
+
+    # commands: families
+    def let_out_family(self, name):
+        """Its pets come out and every other pet goes home; if exactly its pets are out already, all go home."""
+        f = self.family(name)
+        keep = set() if self.family_is_out(name) else set(f.pets)
+        for p in self.out():
+            if p not in keep:
+                self._bring_home(p)
+        for p in f.pets:
+            if p in keep:
+                self._let_out(p)
+        self._changed()
+
+    def create_family(self, text, pets=()) -> str:
+        """Raises FamilyError. Returns the family's name."""
+        name = self._free_family_name(text)
+        self._families.append((name, list(dict.fromkeys(p for p in pets if p in self.names()))))
+        self._save_families()
+        self._changed()
+        return name
+
+    def rename_family(self, old, text) -> str:
+        """Raises FamilyError. Returns the family's new name."""
+        name = " ".join(text.split())
+        if name == old:
+            return old
+        name = self._free_family_name(text, but=old)
+        self._families = [(name if n == old else n, ps) for n, ps in self._families]
+        self._save_families()
+        self._changed()
+        return name
+
+    def delete_family(self, name):
+        """Its pets stay in the shop, out or home as they are."""
+        self._families = [(n, ps) for n, ps in self._families if n != name]
+        self._save_families()
+        self._changed()
+
+    def set_member(self, family, pet, on):
+        """Put a pet in a family (at the end) or take it out."""
+        ps = next(ps for n, ps in self._families if n == family)
+        if on and pet not in ps and pet in self.names():
+            ps.append(pet)
+        elif not on and pet in ps:
+            ps.remove(pet)
+        self._save_families()
         self._changed()
 
     # inside
+    def _free_family_name(self, text, but=None):
+        name = " ".join(str(text).split())
+        if not name:
+            raise FamilyError("Give your family a name.")
+        if any(n.lower() == name.lower() and n != but for n, _ in self._families):
+            raise FamilyError(f"There is already a family called {name}.")
+        return name
+
     def _let_out(self, pet):
         if pet not in self.pets_out:
             self.stage.let_out(pet, self.size, self.chase)
@@ -191,10 +253,6 @@ class Shop:
             self.stage.bring_home(pet)
             self.pets_out.discard(pet)
 
-    def _set_lead(self, family, pet):
-        self.leads[family] = pet
-        self.store.setValue(f"variant/{family}", pet)
-
     def _configure(self):
         for p in self.out():
             self.stage.configure(p, self.size, self.chase)
@@ -202,6 +260,9 @@ class Shop:
 
     def _save_active(self):
         self.store.setValue("active", ",".join(self.out()))
+
+    def _save_families(self):
+        self.store.setValue("families", json.dumps([[n, ps] for n, ps in self._families]))
 
     def _changed(self):
         self._save_active()

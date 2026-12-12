@@ -11,7 +11,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from PySide6.QtCore import QCoreApplication, QPoint, QTimer  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QPoint, QSettings, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 errors = []
@@ -19,6 +19,7 @@ sys.excepthook = lambda *e: errors.append("".join(traceback.format_exception(*e)
 
 QCoreApplication.setOrganizationName("DesktopPetsSmoke")
 app = QApplication(sys.argv)
+QSettings().clear()  # the throwaway scope: what an earlier run left (families too) is forgotten
 import pets  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,14 +43,18 @@ def poke():
     shop.set_size(pets.SIZES["Large"])
     shop.set_chase(False)
     panel.popup_at(tray.geometry())
-    panel.open_variants("dog")
-    shop.toggle("dog", "puppy")
-    shop.set_family("dog", False)
+    shop.toggle("puppy")
+    # a family: let out from its spot on the shelf, it sends everyone else home
+    shop.create_family("Pack", ["golden", "chow", "cat"])
+    check("Pack" in panel.family_cards, "a new family gets a spot on the shelf")
+    panel.family_cards["Pack"].click()
+    check(set(shop.out()) == {"cat", "golden", "chow"}, "letting a family out brings exactly its pets out")
     # rename, remove and a new arrival, through the shop's own cards
     panel.pet_menu("cat", QPoint(10, 10))
     panel.menu.edit.setText("Tom")
     panel.menu.rename()
     check("tom" in shop.out() and (work / "pets" / "tom" / "tom").is_dir(), "rename keeps the pet out")
+    check("tom" in shop.family("Pack").pets, "a renamed pet stays in its family")
     panel.remove_pet("pony")
     check("pony" not in shop.names() and not (work / "pets" / "pony").exists(), "remove")
     sheet = work / "Smokey.webp"
@@ -61,11 +66,11 @@ def poke():
 def adopt():
     arrival.step()
     check(arrival.edit.text() == "Smokey", "new arrival's suggested name")
-    arrival.family.setEditText("Dog")
+    arrival.species.setEditText("Dog")
     arrival.add()
     shop = panel.shop
-    check(shop.family("dog") and "smokey" in shop.family("dog").variants and shop.is_out("smokey"), "adopt")
-    check((work / "pets" / "dog" / "smokey").is_dir(), "a new arrival lands in its family's folder")
+    check(shop.species_of("smokey") == "dog" and shop.is_out("smokey"), "adopt")
+    check((work / "pets" / "dog" / "smokey").is_dir(), "a new arrival lands in its species' folder")
     check(not any((work / "pets" / ".incoming").iterdir()), "no draft left behind")
 
 
@@ -73,7 +78,7 @@ def window():
     """The Desktop Pets window drives the same shop: a switch, rename and remove on a row, a new arrival."""
     hub, shop = panel.hub, panel.shop
     hub.present()
-    for page in ("play", "settings", "pets"):
+    for page in ("play", "settings", "families", "pets"):
         hub.go(page)
     pets_page = hub.page["pets"]
     was = shop.is_out("giraffe")
@@ -94,10 +99,33 @@ def window():
     add.worker.join()
     add.check()
     add.name.setText("Bandit")
-    add.family.setEditText("Raccoon")
+    add.species.setEditText("Raccoon")
     add.add()
-    check(shop.family_of("bandit") == "raccoon" and shop.is_out("bandit"), "window: add a pet to a family")
+    check(shop.species_of("bandit") == "raccoon" and shop.is_out("bandit"), "window: add a pet to a species")
     check(hub.pages.currentWidget() is pets_page and "bandit" in pets_page.rows, "window: back on the pets page")
+    # families page: build one, pick its pets, let it out, rename, delete
+    hub.go("families")
+    fam_page = hub.page["families"]
+    fam_page.name.setText("Night owls")
+    fam_page.create()
+    box = fam_page.boxes.get("Night owls")
+    check(box is not None and not box.editor.isHidden(), "window: a new family opens its pet picker")
+    before = set(shop.family("Night owls").pets)
+    check(before == set(shop.out()), "window: a new family starts with the pets out")
+    box.chips["bandit"].click()
+    box.chips["chow"].click()
+    check(set(shop.family("Night owls").pets) == before ^ {"bandit", "chow"},
+          "window: chips put pets in a family or take them out")
+    box.let_btn.click()
+    check(shop.family_is_out("Night owls"), "window: let a family out")
+    box.rename_btn.click()
+    box.edit.setText("Owls")
+    box.rename_btn.click()
+    check(shop.family("Owls") and "Owls" in fam_page.boxes, "window: rename a family")
+    box = fam_page.boxes["Owls"]
+    box.remove_btn.click()
+    box.remove_btn.click()
+    check(shop.family("Owls") is None and "Owls" not in fam_page.boxes, "window: delete a family")
 
 
 QTimer.singleShot(500, poke)

@@ -26,12 +26,17 @@ behind, and they stay on top of other apps.
 ## The Desktop Pets window
 
 On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
-stays until you close it. Right-click the icon for **Everyone out**, **All home** and **Quit**.
+stays until you close it. Right-click the icon for **Everyone out**, **All home**, **Let a family
+out** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
-- **Pets:** every pet, grouped by family. A switch lets it out or brings it home;
+- **Pets:** every pet, grouped by species. A switch lets it out or brings it home;
   **Rename** edits its name in place; 🗑 removes it (click twice).
-- **Add a pet:** choose a sprite sheet, watch it walk, name it, optionally pick a family.
+- **Families:** build your own families from any pets, the ones that came with the app or
+  your own, as many as you like. A new family starts with the pets out on screen; **Pets**
+  picks the rest. **Let out** brings exactly that family onto the screen and sends the
+  others home. A pet can be in several families.
+- **Add a pet:** choose a sprite sheet, watch it walk, name it, optionally pick a species.
 - **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
 - **Settings:** start with Windows, open the pets folder, **Quit**.
 
@@ -39,17 +44,16 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
 Click the menu-bar icon (Mac). The shop stays open until you press Esc or click outside it.
 
-- **Shelves:** one spot per pet. Click a pet to let it out on your screen or bring it
-  home; pets that are out walk and glow, pets at home sit faded.
+- **Families** (top shelf): click one to let that family out and send the others home;
+  click it again to bring it home. **+ Family**, or right-click a family, opens the
+  window's Families page to build or change one.
+- **Pets:** one spot per pet, grouped by species. Click a pet to let it out on your screen
+  or bring it home; pets that are out walk and glow, pets at home sit faded.
   **Everyone out · All home** under the shelves does it for all of them.
-- **Families:** pets of the same family share one spot (the three dogs are the Dog
-  family). The small arrow in the corner of its name tag opens the family: let out as
-  many variants as you like, or bring them home one by one.
 - **Right-click a pet** to rename it or remove it from the shop (it asks twice, and the
   pet's folder goes to the Trash).
 - **The cardboard box (+ New pet):** pick a sprite sheet, give the pet a name and,
-  optionally, a family: one you have (Dog, Cat…) to add it as a variant, or a new one
-  (e.g. Pokémon) to start a new family.
+  optionally, a species: one you have (Dog, Cat…), or a new one (e.g. Pokémon).
 - **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
   **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse).
 - **Size:** from one paw (Tiny) to four paws (Large).
@@ -72,10 +76,11 @@ sit, sleep, jump, play, stretch, with the pet facing right. The background can b
 transparent or a plain colour (white, black…): it is removed automatically.
 
 Adding one through the cardboard box is easiest. By hand: make a folder
-`assets/pets/<family>/<name>/` (in the `.exe`'s pets folder above, without `assets/`, when
+`assets/pets/<species>/<name>/` (in the `.exe`'s pets folder above, without `assets/`, when
 you use the `.exe`), put the image in it as `sheet.png` (or `.webp` / `.jpg`), and restart.
-The family folder groups variants (`assets/pets/dog/puppy/`); a pet with no family gets a
-folder of its own (`assets/pets/cat/cat/`). Pet names must be unique across families.
+The species folder groups pets of a kind (`assets/pets/dog/puppy/`); a pet with no species
+gets a folder of its own (`assets/pets/cat/cat/`). Pet names must be unique across species.
+Families are not folders: they live in the app's settings.
 Optional `pet.json` next to the sheet: `{"flip": ["idle"]}` or `{"flip": "all"}` mirrors rows
 drawn facing left.
 
@@ -91,7 +96,7 @@ drawn facing left.
 - `tests/`, `tools/smoke.py`: `pip install -r requirements-dev.txt`, then `python -m pytest`;
   `python tools/smoke.py` starts the whole app for a few seconds (CI runs both on Linux,
   macOS and Windows)
-- `assets/pets/<family>/<name>/`: each pet's sheet, optional `pet.json`, and `frames/` cut
+- `assets/pets/<species>/<name>/`: each pet's sheet, optional `pet.json`, and `frames/` cut
   from the sheet on first launch (not in git; the `.exe` keeps its own copy in app data, see
   above); `assets/chevron.svg`: the shop's drop-down arrow
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build

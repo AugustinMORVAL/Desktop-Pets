@@ -1,6 +1,6 @@
 """Cut each pet's sprite sheet into aligned, transparent PNG frames.
 
-    assets/pets/<family>/<name>/sheet.webp (or .png)  ->  .../<name>/frames/<anim>_<i>.png
+    assets/pets/<species>/<name>/sheet.webp (or .png)  ->  .../<name>/frames/<anim>_<i>.png
 
 A sheet is 6 columns x 8 rows on a transparent or plain (white, black...) background, rows top to bottom:
 idle, walk, run, sit, sleep, jump, play, stretch. Pets should face right; rows drawn
@@ -35,7 +35,7 @@ def subdirs(d):
 
 
 def pet_folders(root):
-    """Every pet under a pets root: root/<family>/<name>/ holding a sheet."""
+    """Every pet under a pets root: root/<species>/<name>/ holding a sheet."""
     return [p for f in subdirs(root) for p in subdirs(f) if sheet_of(p)]
 
 
@@ -49,7 +49,7 @@ def flip_of(pet):
 
 
 def stamp(pet):
-    """Fingerprint of everything cutting reads: the sheet's bytes and the rows to mirror (not the family)."""
+    """Fingerprint of everything cutting reads: the sheet's bytes and the rows to mirror (not the species)."""
     h = hashlib.sha256(sheet_of(pet).read_bytes())
     h.update(json.dumps(flip_of(pet)).encode())
     return h.hexdigest()

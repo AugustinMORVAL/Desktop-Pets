@@ -16,20 +16,16 @@ _Avoid_: spritesheet, atlas, image
 One cell cut from a sprite sheet: a given animation at a given index.
 _Avoid_: sprite, tile
 
+**Species**:
+What kind of animal a pet is (Dog, Cat, Pokémon…); pets are grouped by species on the shelf and the Pets page, like a category. A pet with no species of its own is its own species. On disk, the folder its pets sit in: `assets/pets/<species>/<name>/`.
+_Avoid_: family (that is the user's lineup), category, kind, variant
+
 **Family**:
-A group of pets of the same kind that share one spot on the shelf (e.g. the Dog family). A pet with no family is its own family. On disk, the folder its pets sit in: `assets/pets/<family>/<name>/`.
-_Avoid_: group, species, category
-
-**Variant**:
-One pet within a family.
-_Avoid_: skin, version
-
-**Lead variant**:
-The variant a family's spot shows, and the one let out when the spot is clicked.
-_Avoid_: default variant, main pet
+A lineup the user builds from any pets, the ones that came with the app or their own, each at most once. A pet can be in several families. Letting a family out brings exactly its pets out and sends every other pet home; a family is *out* when exactly its pets are out. The user can build as many as they like.
+_Avoid_: group, team, preset, species
 
 **Catalogue**:
-Every pet the shop has, with its sprite sheet, frames and family.
+Every pet the shop has, with its sprite sheet, frames and species.
 _Avoid_: library, collection, registry
 
 **New arrival**:
@@ -39,15 +35,15 @@ _Avoid_: draft pet, import
 ## The shop
 
 **Pet shop**:
-The panel under the menu-bar icon where pets are let out, brought home, added, renamed and removed.
+The panel under the menu-bar icon where pets and families are let out, pets brought home, added, renamed and removed.
 _Avoid_: panel, menu, settings window
 
 **Desktop Pets window**:
-An ordinary window with a sidebar of pages (Pets, Add a pet, Play, Settings) that manages the same pet shop; the tray icon opens it on Windows.
+An ordinary window with a sidebar of pages (Pets, Families, Add a pet, Play, Settings) that manages the same pet shop; the tray icon opens it on Windows.
 _Avoid_: hub, dashboard, settings window
 
 **Shelf**:
-The rows of spots in the pet shop, one spot per family.
+The rows of spots in the pet shop: one spot per family first, then one per pet, by species.
 _Avoid_: grid, list
 
 **Out / Home**:

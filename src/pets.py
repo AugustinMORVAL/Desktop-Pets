@@ -2,8 +2,8 @@
 
 Each pet walks, runs, jumps, sits, plays, stretches, naps on the taskbar and chases
 your mouse. Click it, pet it (hover), or pick it up and drop it.
-Click the menu-bar (tray) icon for the pet shop: let pets out, add, rename or remove them.
-To add a pet by hand, put a 6x8 sprite sheet at assets/pets/<family>/<name>/sheet.webp (see extract_frames.py).
+Click the menu-bar (tray) icon for the pet shop: let pets or whole families out, add, rename or remove pets.
+To add a pet by hand, put a 6x8 sprite sheet at assets/pets/<species>/<name>/sheet.webp (see extract_frames.py).
 
 Run:  pythonw src/pets.py      (Windows, no console)
       python  src/pets.py      (any OS)
@@ -19,12 +19,11 @@ from PySide6.QtCore import (QElapsedTimer, QEvent, QFile, QPoint, QPointF, QRect
 from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter,
                            QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMenu, QSystemTrayIcon, QToolButton, QToolTip,
-                               QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMenu, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
 
 import catalogue
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
-from hub import Hub, remove_pet, rename_pet
+from hub import Hub, chosen_species, remove_pet, rename_pet
 from pet_life import Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from shop import Shop
 
@@ -384,17 +383,14 @@ class ShopButton(QAbstractButton):
 
 
 class PetCard(ShopButton):
-    """A pet family's spot on the shelf (or the empty new-pet box), price tag below.
-    A family with several variants gets a small arrow in the corner of its tag that opens the variant picker."""
+    """A pet's spot on the shelf (or, with no pet, the empty new-pet box), price tag below."""
 
-    def __init__(self, family=None):
-        super().__init__(title_of(family) if family else "New pet", CARD_W, CARD_H,
-                         tip="Click: let out / bring home · Right-click: rename or remove" if family
+    def __init__(self, pet=None):
+        super().__init__(title_of(pet) if pet else "New pet", CARD_W, CARD_H,
+                         tip="Click: let out / bring home · Right-click: rename or remove" if pet
                          else "Add a pet from a sprite sheet (6 columns x 8 rows)")
-        self.family = family
-        self.variants = 0  # how many pets the family has
-        self.out = 0       # how many of them are on screen
-        self.on_open = None
+        self.pet = pet
+        self.out = False
         self.frame = QPixmap()
 
     def lit(self):
@@ -403,79 +399,81 @@ class PetCard(ShopButton):
     def tag_rect(self):
         return QRectF((self.width() - TAG_W) / 2, PET_H + SHELF + 6, TAG_W, TAG_H)
 
-    def arrow(self):
-        """Hit area of the variants arrow in the tag's right corner (a little larger than it looks)."""
-        if self.variants < 2:
-            return None
-        t = self.tag_rect()
-        return QRectF(t.right() - 16, t.top() - 3, 20, t.height() + 6)
-
-    def on_arrow(self, pos):
-        r = self.arrow()
-        return r is not None and r.contains(QPointF(pos))
-
-    def hitButton(self, pos):
-        return super().hitButton(pos) and not self.on_arrow(pos)  # the arrow opens the picker instead
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton and self.on_arrow(e.position()) and self.on_open:
-            self.on_open()
-            return
-        super().mousePressEvent(e)
-
-    def mouseMoveEvent(self, e):
-        self.update()  # arrow hover
-        super().mouseMoveEvent(e)
-
-    def event(self, e):
-        if e.type() == QEvent.ToolTip and self.on_arrow(e.pos()):
-            QToolTip.showText(e.globalPos(), f"{self.variants} variants", self)
-            return True
-        return super().event(e)
+    def paint_tag(self, qp):
+        w, tag = self.width(), self.tag_rect()
+        qp.setPen(QPen(QColor(150, 110, 70), 1))
+        qp.drawLine(QPointF(w / 2, PET_H + SHELF - 1), QPointF(w / 2, tag.top()))
+        draw_tag(qp, tag, self.text(), self.out, hover=self.underMouse())
 
     def paintEvent(self, _):
         qp = self.painter()
         w = self.width()
         draw_glow(qp, QRectF(0, 0, w, PET_H + 4), self.lit())
-        if self.family is None:  # an open "new arrival" box waiting for a pet
-            cx, top = w / 2, PET_H - 24
-            body = QRectF(cx - 19, top, 38, 26)
-            qp.setPen(QPen(QColor(168, 116, 63), 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            qp.setBrush(QColor(196, 146, 92))  # inside of the box
-            qp.drawPolygon([QPointF(body.left(), top), QPointF(cx - 14, top - 7),
-                            QPointF(cx + 14, top - 7), QPointF(body.right(), top)])
-            qp.setBrush(QColor(226, 184, 128))  # flaps folded open
-            qp.drawPolygon([QPointF(body.left(), top), QPointF(body.left() - 8, top - 9),
-                            QPointF(cx - 6, top - 12), QPointF(cx - 3, top)])
-            qp.drawPolygon([QPointF(body.right(), top), QPointF(body.right() + 8, top - 9),
-                            QPointF(cx + 6, top - 12), QPointF(cx + 3, top)])
-            qp.setBrush(QColor(217, 168, 108))
-            qp.drawRoundedRect(body, 2, 2)
-            qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor(240, 214, 170, 200))  # tape
-            qp.drawRect(QRectF(cx - 4, top + 1, 8, 25))
-            badge = QPointF(cx + 15, top + 16)  # round "+" badge
-            qp.setBrush(QColor(224, 116, 72) if self.underMouse() or self.isDown() else QColor(232, 136, 84))
-            qp.setPen(QPen(QColor(255, 250, 240), 2))
-            qp.drawEllipse(badge, 9, 9)
-            qp.setPen(QPen(QColor(255, 250, 240), 2.4, Qt.SolidLine, Qt.RoundCap))
-            qp.drawLine(QPointF(badge.x() - 4.5, badge.y()), QPointF(badge.x() + 4.5, badge.y()))
-            qp.drawLine(QPointF(badge.x(), badge.y() - 4.5), QPointF(badge.x(), badge.y() + 4.5))
+        if self.pet is None:  # an open "new arrival" box waiting for a pet
+            draw_box(qp, w / 2, PET_H - 24, self.underMouse() or self.isDown())
         elif not self.frame.isNull():
             pm = self.frame
             dpr = pm.devicePixelRatio()
             pw, ph = pm.width() / dpr, pm.height() / dpr
             qp.drawPixmap(QRectF((w - pw) / 2, PET_H - ph + 2, pw, ph), pm, QRectF(pm.rect()))
-        tag = self.tag_rect()
-        qp.setPen(QPen(QColor(150, 110, 70), 1))
-        qp.drawLine(QPointF(w / 2, PET_H + SHELF - 1), QPointF(w / 2, tag.top()))
-        hot = self.underMouse() and self.on_arrow(self.mapFromGlobal(QCursor.pos()))
-        draw_tag(qp, tag, self.text(), self.out > 0, hover=self.underMouse() and not hot)
-        if self.arrow() is not None:  # small chevron in the tag's corner: this pet has variants
-            cx, cy = tag.right() - 8, tag.center().y() + 0.5
-            qp.setPen(QPen(INK if hot else INK_SOFT, 1.6 if hot else 1.3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            qp.setBrush(Qt.NoBrush)
-            qp.drawPolyline([QPointF(cx - 3, cy - 1.5), QPointF(cx, cy + 1.5), QPointF(cx + 3, cy - 1.5)])
+        self.paint_tag(qp)
+
+
+class FamilyCard(PetCard):
+    """A family's spot on the shelf: its pets huddled together. With no family, a "new family" sign."""
+
+    def __init__(self, family=None):
+        super().__init__(family)
+        self.setText(family or "+ Family")
+        self.setToolTip("Click: let this family out (the others go home), or bring it home · "
+                        "Right-click: pick its pets in the window" if family
+                        else "Build a family from any pets, in the window")
+        self.frames = []  # its pets' current frames, small
+
+    def paintEvent(self, _):
+        qp = self.painter()
+        w = self.width()
+        draw_glow(qp, QRectF(0, 0, w, PET_H + 4), self.lit())
+        if self.pet is None or not self.frames:
+            qp.setOpacity(1.0 if self.pet is None or self.underMouse() else 0.5)
+            pm = emoji_pixmap("🏡" if self.pet is None else "🏠", 40, 30)
+            qp.drawPixmap(QRectF((w - 40) / 2, PET_H - 38, 40, 40), pm, QRectF(pm.rect()))
+            qp.setOpacity(1.0)
+        else:  # up to three pets side by side, a little overlapped
+            sizes = [(pm.width() / pm.devicePixelRatio(), pm.height() / pm.devicePixelRatio()) for pm in self.frames]
+            total = sum(pw for pw, _ in sizes)
+            step = 0 if len(sizes) == 1 else min(1.0, (w - 4 - sizes[-1][0]) / max(1.0, total - sizes[-1][0]))
+            x = (w - (total - sizes[-1][0]) * step - sizes[-1][0]) / 2
+            for pm, (pw, ph) in zip(self.frames, sizes):
+                qp.drawPixmap(QRectF(x, PET_H - ph + 2, pw, ph), pm, QRectF(pm.rect()))
+                x += pw * step
+        self.paint_tag(qp)
+
+
+def draw_box(qp, cx, top, hot):
+    """The open cardboard box of a new arrival, with a round "+" badge."""
+    body = QRectF(cx - 19, top, 38, 26)
+    qp.setPen(QPen(QColor(168, 116, 63), 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    qp.setBrush(QColor(196, 146, 92))  # inside of the box
+    qp.drawPolygon([QPointF(body.left(), top), QPointF(cx - 14, top - 7),
+                    QPointF(cx + 14, top - 7), QPointF(body.right(), top)])
+    qp.setBrush(QColor(226, 184, 128))  # flaps folded open
+    qp.drawPolygon([QPointF(body.left(), top), QPointF(body.left() - 8, top - 9),
+                    QPointF(cx - 6, top - 12), QPointF(cx - 3, top)])
+    qp.drawPolygon([QPointF(body.right(), top), QPointF(body.right() + 8, top - 9),
+                    QPointF(cx + 6, top - 12), QPointF(cx + 3, top)])
+    qp.setBrush(QColor(217, 168, 108))
+    qp.drawRoundedRect(body, 2, 2)
+    qp.setPen(Qt.NoPen)
+    qp.setBrush(QColor(240, 214, 170, 200))  # tape
+    qp.drawRect(QRectF(cx - 4, top + 1, 8, 25))
+    badge = QPointF(cx + 15, top + 16)  # round "+" badge
+    qp.setBrush(QColor(224, 116, 72) if hot else QColor(232, 136, 84))
+    qp.setPen(QPen(QColor(255, 250, 240), 2))
+    qp.drawEllipse(badge, 9, 9)
+    qp.setPen(QPen(QColor(255, 250, 240), 2.4, Qt.SolidLine, Qt.RoundCap))
+    qp.drawLine(QPointF(badge.x() - 4.5, badge.y()), QPointF(badge.x() + 4.5, badge.y()))
+    qp.drawLine(QPointF(badge.x(), badge.y() - 4.5), QPointF(badge.x(), badge.y() + 4.5))
 
 
 class PegItem(ShopButton):
@@ -679,13 +677,13 @@ def notice(title, text, where, owner):
 class PetMenu(ShopCard):
     """Pops up when you right-click a pet: rename it or remove it."""
 
-    def __init__(self, panel, family, variant=None):
+    def __init__(self, panel, pet):
         super().__init__(panel)
-        fam = panel.shop.family(family)
-        self.panel, self.variant = panel, variant or fam.lead
-        name = title_of(self.variant)
-        self.header(panel.sprites(self.variant)[0][0], name,
-                    f"{title_of(family)} family" if len(fam.variants) > 1 else None)
+        self.panel, self.pet = panel, pet
+        name = title_of(pet)
+        species, fams = panel.shop.species_of(pet), panel.shop.families_of(pet)
+        sub = ([title_of(species)] if species != pet else []) + [f"in {', '.join(fams)}"] * bool(fams)
+        self.header(panel.sprites(pet)[0][0], name, "  ·  ".join(sub) or None)
 
         self.lay.addWidget(QLabel("NAME", objectName="field"))
         row = QHBoxLayout()
@@ -709,7 +707,7 @@ class PetMenu(ShopCard):
         self.lay.addWidget(self.remove, alignment=Qt.AlignLeft)
 
     def rename(self):
-        err = self.panel.rename_pet(self.variant, self.edit.text())
+        err = self.panel.rename_pet(self.pet, self.edit.text())
         if err:
             self.error.setText(err)
             self.error.show()
@@ -720,105 +718,17 @@ class PetMenu(ShopCard):
     def remove_clicked(self):
         if not self.remove.property("armed"):  # first click only arms it
             self.remove.setProperty("armed", True)
-            self.remove.setText(f"Click again to remove {title_of(self.variant)}")
+            self.remove.setText(f"Click again to remove {title_of(self.pet)}")
             self.remove.style().unpolish(self.remove)
             self.remove.style().polish(self.remove)
             self.adjustSize()
             return
         self.close()
-        self.panel.remove_pet(self.variant)
-
-
-class VariantTile(ShopButton):
-    """One variant in the picker: walking while out, sitting faded while home."""
-
-    def __init__(self, name):
-        super().__init__(title_of(name), 70, 78, tip="Click: let out / bring home · Right-click: rename or remove")
-        self.pet_name = name
-        self.out = False
-        self.frame = QPixmap()
-
-    def lit(self):
-        return 190 if self.out else 150 if self.isDown() else 90 if self.underMouse() else 0
-
-    def paintEvent(self, _):
-        qp = self.painter()
-        w = self.width()
-        draw_glow(qp, QRectF(2, 0, w - 4, 50), self.lit())
-        pm = self.frame
-        if not pm.isNull():
-            dpr = pm.devicePixelRatio()
-            pw, ph = pm.width() / dpr, pm.height() / dpr
-            qp.drawPixmap(QRectF((w - pw) / 2, 50 - ph, pw, ph), pm, QRectF(pm.rect()))
-        draw_tag(qp, QRectF((w - 64) / 2, 56, 64, TAG_H), self.text(), self.out, hover=self.underMouse())
-
-
-class VariantPicker(ShopCard):
-    """Opens from a family's "variants" pill: every variant can be let out or brought home on its own."""
-
-    PER_ROW = 4
-
-    def __init__(self, panel, family):
-        super().__init__(panel)
-        self.shop, self.family = panel.shop, family
-        variants = self.shop.family(family).variants
-        self.header(None, f"{title_of(family)} family", f"{len(variants)} variants · let out as many as you like")
-        grid = QGridLayout()
-        grid.setSpacing(4)
-        self.tiles = []
-        for i, name in enumerate(variants):
-            t = VariantTile(name)
-            t.frames = ([panel.sprite(name, "walk", k, height=40) for k in range(6)],
-                        panel.sprite(name, "sit", 5, faded=True, height=40))
-            t.clicked.connect(lambda _=False, name=name: self.shop.toggle(family, name))
-            t.setContextMenuPolicy(Qt.CustomContextMenu)
-            t.customContextMenuRequested.connect(
-                lambda pos, t=t: (self.close(), panel.pet_menu(family, t.mapToGlobal(pos), t.pet_name)))
-            grid.addWidget(t, i // self.PER_ROW, i % self.PER_ROW)
-            self.tiles.append(t)
-        self.lay.addLayout(grid)
-        row = QHBoxLayout()
-        row.addStretch()
-        for i, (text, on) in enumerate((("All out", True), ("All home", False))):
-            if i:
-                row.addWidget(QLabel("·", objectName="dot"))
-            link = QToolButton(objectName="link", text=text)
-            link.setCursor(Qt.PointingHandCursor)
-            link.clicked.connect(lambda _=False, on=on: self.shop.set_family(family, on))
-            row.addWidget(link)
-        self.lay.addLayout(row)
-        self.i = 0
-        self.unsubscribe = self.shop.subscribe(self.restock)
-        self.restock()
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.animate)
-        self.timer.start(110)
-
-    def restock(self):
-        fam = self.shop.family(self.family)
-        if fam is None or {t.pet_name for t in self.tiles} != set(fam.variants):
-            self.close()  # the family changed under it
-            return
-        for t in self.tiles:
-            t.out = t.pet_name in fam.out
-        self.animate(advance=False)
-
-    def animate(self, advance=True):
-        if advance:
-            self.i = (self.i + 1) % 6
-        for t in self.tiles:
-            walk, still = t.frames
-            t.frame = walk[self.i] if t.out else still
-            t.update()
-
-    def closeEvent(self, e):
-        self.timer.stop()
-        self.unsubscribe()
-        super().closeEvent(e)
+        self.panel.remove_pet(self.pet)
 
 
 class NewPetCard(ShopCard):
-    """After choosing a sheet: watch the new pet walk, name it, maybe group it with a family."""
+    """After choosing a sheet: watch the new pet walk, name it, maybe give it a species."""
 
     def __init__(self, panel, sheet):
         super().__init__(panel)
@@ -834,17 +744,16 @@ class NewPetCard(ShopCard):
         self.edit.selectAll()
         self.edit.returnPressed.connect(self.add)
         self.lay.addWidget(self.edit)
-        self.lay.addWidget(QLabel("FAMILY  ·  optional", objectName="field"))
-        self.family = QComboBox(editable=True)  # pick one you have, or type a new one
-        self.family.setInsertPolicy(QComboBox.NoInsert)
-        self.families = {title_of(f.name).lower(): f.name for f in panel.shop.families()}
-        for f in panel.shop.families():
-            self.family.addItem(title_of(f.name), f.name)
-        self.family.setCurrentIndex(-1)
-        self.family.setEditText("")
-        self.family.lineEdit().setPlaceholderText("e.g. Dog, Pokémon…")
-        self.family.lineEdit().returnPressed.connect(self.add)
-        self.lay.addWidget(self.family)
+        self.lay.addWidget(QLabel("SPECIES  ·  optional", objectName="field"))
+        self.species = QComboBox(editable=True)  # pick one you have, or type a new one
+        self.species.setInsertPolicy(QComboBox.NoInsert)
+        for sp in panel.shop.species():
+            self.species.addItem(title_of(sp.name), sp.name)
+        self.species.setCurrentIndex(-1)
+        self.species.setEditText("")
+        self.species.lineEdit().setPlaceholderText("e.g. Dog, Pokémon…")
+        self.species.lineEdit().returnPressed.connect(self.add)
+        self.lay.addWidget(self.species)
         self.error = QLabel(objectName="cardError")
         self.error.hide()
         self.lay.addWidget(self.error)
@@ -895,10 +804,9 @@ class NewPetCard(ShopCard):
     def add(self):
         if not self.walk:
             return  # still unpacking
-        typed = self.family.currentText().strip()
-        family = self.families.get(typed.lower()) or clean_name(typed) or None  # existing, new, or none
+        species = chosen_species(self.panel.shop, self.species.currentText())
         try:
-            entry = self.catalogue.adopt(self.draft, self.edit.text(), family)
+            entry = self.catalogue.adopt(self.draft, self.edit.text(), species)
         except CatalogueError as e:
             self.error.setText(say(e))
             self.error.show()
@@ -906,7 +814,7 @@ class NewPetCard(ShopCard):
             return
         self.draft = None
         self.close()
-        self.panel.shop.add(entry.name, entry.family)
+        self.panel.shop.add(entry.name, entry.species)
 
     def closeEvent(self, e):
         self.timer.stop()
@@ -938,20 +846,26 @@ class PetsPanel(QWidget):
         lay.addWidget(self.sign, alignment=Qt.AlignHCenter)
         lay.addSpacing(6)
 
-        # pets on shelves: walking while out on screen, sitting faded while home
-        self.cards = {}    # family -> its spot on the shelf
-        self.looks = {}    # pet -> (walk frames, faded still), loaded on first use
+        # shelves: the user's families first, then the pets by species;
+        # a pet walks while out on screen and sits faded while home
+        self.cards = {}         # pet -> its spot on the shelf
+        self.family_cards = {}  # family -> its spot
+        self.looks = {}         # pet -> (walk frames, faded still), loaded on first use
+        self.small_looks = {}   # the same, smaller, for family spots
         self.frame_i = 0
+        self.shape = None
         self.grid = QGridLayout()
         self.grid.setHorizontalSpacing(4)
         self.grid.setVerticalSpacing(2)
         self.new_slot = PetCard()
         self.new_slot.clicked.connect(self.new_pet)
+        self.new_family = FamilyCard()
+        self.new_family.clicked.connect(lambda: self.to_window("families"))
         lay.addLayout(self.grid)
         row = QHBoxLayout()
         row.setSpacing(4)
         row.addStretch()
-        self.open_window = None  # set by build_tray: shows the Desktop Pets window
+        self.open_window = None  # set by build_tray: shows the Desktop Pets window at a page
         links = (("Everyone out", lambda: shop.set_all(True)), ("All home", lambda: shop.set_all(False)),
                  ("Window ↗", self.to_window))
         for i, (text, act) in enumerate(links):
@@ -1028,47 +942,81 @@ class PetsPanel(QWidget):
             self.looks[name] = ([self.sprite(name, "walk", k) for k in range(6)], self.sprite(name, "sit", 5, faded=True))
         return self.looks[name]
 
+    def small_sprites(self, name):
+        if name not in self.small_looks:
+            self.small_looks[name] = ([self.sprite(name, "walk", k, height=36) for k in range(6)],
+                                      self.sprite(name, "sit", 5, faded=True, height=36))
+        return self.small_looks[name]
+
+    def sections(self):
+        """(title, pets) per shelf section: a species with several pets gets its own, the others share one."""
+        species = self.shop.species()
+        lone = [p for sp in species if len(sp.pets) == 1 for p in sp.pets]
+        out = [(title_of(sp.name), list(sp.pets)) for sp in species if len(sp.pets) > 1]
+        if lone or not out:
+            out.append(("More pets" if out else "Pets", lone))
+        return out
+
     def restock(self):
-        """The Shop changed: add or drop spots if its families did, then redraw."""
-        self.families = self.shop.families()
-        self.looks = {p: v for p, v in self.looks.items() if p in self.shop.names()}
-        names = [f.name for f in self.families]
-        if names != list(self.cards):
-            for fam in set(self.cards) - set(names):
-                card = self.cards.pop(fam)
-                self.grid.removeWidget(card)
-                card.deleteLater()
-            self.cards = {fam: self.cards.get(fam) or self.make_card(fam) for fam in names}
-            items = list(self.cards.values()) + [self.new_slot]
-            for w in items:
-                self.grid.removeWidget(w)
-            for i, w in enumerate(items):
-                self.grid.addWidget(w, i // PER_ROW, i % PER_ROW, Qt.AlignTop)
-            self.adjustSize()
-            self.update()
+        """The Shop changed: rebuild the shelves if pets or families came or went, then redraw."""
+        names = set(self.shop.names())
+        self.looks = {p: v for p, v in self.looks.items() if p in names}
+        self.small_looks = {p: v for p, v in self.small_looks.items() if p in names}
+        sections = self.sections()
+        shape = ([f.name for f in self.shop.families()], sections)
+        if shape != self.shape:
+            self.shape = shape
+            self.rebuild(shape[0], sections)
         self.animate(advance=False)
 
-    def make_card(self, fam):
-        card = PetCard(fam)
-        card.clicked.connect(lambda: self.shop.toggle(fam))
-        card.on_open = lambda: self.open_variants(fam)
+    def rebuild(self, families, sections):
+        while self.grid.count():
+            w = self.grid.takeAt(0).widget()
+            if w not in (self.new_slot, self.new_family):
+                w.deleteLater()
+        self.family_cards = {f: self.make_family_card(f) for f in families}
+        self.cards = {}
+        row = 0
+
+        def shelf(title, cards):
+            nonlocal row
+            self.grid.addWidget(QLabel(title.upper(), objectName="section"), row, 0, 1, PER_ROW)
+            row += 1
+            for i, w in enumerate(cards):
+                self.grid.addWidget(w, row + i // PER_ROW, i % PER_ROW, Qt.AlignTop)
+            row += (len(cards) + PER_ROW - 1) // PER_ROW
+
+        shelf("Families", list(self.family_cards.values()) + [self.new_family])
+        for i, (title, pets) in enumerate(sections):
+            for p in pets:
+                self.cards[p] = self.make_card(p)
+            shelf(title, [self.cards[p] for p in pets] + [self.new_slot] * (i == len(sections) - 1))
+        self.adjustSize()
+        self.update()
+
+    def make_card(self, pet):
+        card = PetCard(pet)
+        card.clicked.connect(lambda: self.shop.toggle(pet))
         card.setContextMenuPolicy(Qt.CustomContextMenu)
-        card.customContextMenuRequested.connect(lambda pos: self.pet_menu(fam, card.mapToGlobal(pos)))
+        card.customContextMenuRequested.connect(lambda pos: self.pet_menu(pet, card.mapToGlobal(pos)))
         return card
 
-    def open_variants(self, fam):
-        card = self.cards[fam]
-        VariantPicker(self, fam).show_at(card.mapToGlobal(QPoint(card.width() // 2, card.height() + 4))
-                                         - QPoint(150, 0))
+    def make_family_card(self, name):
+        card = FamilyCard(name)
+        card.clicked.connect(lambda: self.shop.let_out_family(name) if self.shop.family(name).pets
+                             else self.to_window("families"))
+        card.setContextMenuPolicy(Qt.CustomContextMenu)
+        card.customContextMenuRequested.connect(lambda _: self.to_window("families"))
+        return card
 
-    def to_window(self):
+    def to_window(self, page="pets"):
         self.hide()
         if self.open_window:
-            self.open_window()
+            self.open_window(page)
 
     # managing pets
-    def pet_menu(self, fam, pos, variant=None):
-        self.menu = PetMenu(self, fam, variant)
+    def pet_menu(self, pet, pos):
+        self.menu = PetMenu(self, pet)
         self.menu.show_at(pos)
         self.menu.edit.setFocus()
 
@@ -1096,11 +1044,16 @@ class PetsPanel(QWidget):
     def animate(self, advance=True):
         if advance:
             self.frame_i = (self.frame_i + 1) % 6
-        for f in self.families:
-            card = self.cards[f.name]
-            card.variants, card.out = len(f.variants), len(f.out)
-            walk, still = self.sprites(f.shown)
-            card.frame = walk[self.frame_i] if f.out else still
+        for pet, card in self.cards.items():
+            card.out = self.shop.is_out(pet)
+            walk, still = self.sprites(pet)
+            card.frame = walk[self.frame_i] if card.out else still
+            card.update()
+        for name, card in self.family_cards.items():
+            fam = self.shop.family(name)
+            card.out = self.shop.family_is_out(name)
+            card.frames = [self.small_sprites(p)[0][self.frame_i] if self.shop.is_out(p) else self.small_sprites(p)[1]
+                           for p in fam.pets[:3]]
             card.update()
 
     def paintEvent(self, _):
@@ -1232,7 +1185,7 @@ class QtStage:
 def build_tray(app, root=None):
     stock = Catalogue(root or pets_root(), lambda p: QFile.moveToTrash(str(p)))
     # QSettings: scope from the app's organization/application names (set in main)
-    shop = Shop([(e.name, e.family) for e in stock.pets()], QSettings(), QtStage(stock))
+    shop = Shop([(e.name, e.species) for e in stock.pets()], QSettings(), QtStage(stock))
     panel = PetsPanel(shop, stock)
 
     face = (shop.out() or shop.names())[:1]  # an empty shop still gets an icon
@@ -1242,7 +1195,11 @@ def build_tray(app, root=None):
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
               autostart=(autostart_enabled, set_autostart) if IS_WIN else None)
     panel.hub = hub
-    panel.open_window = hub.present
+
+    def open_window(page="pets"):
+        hub.go(page)
+        hub.present()
+    panel.open_window = open_window
 
     def open_panel(reason):
         if IS_WIN:  # Windows: the window, steadier than a pop-up; right-click gets the tray menu
@@ -1261,6 +1218,18 @@ def build_tray(app, root=None):
         menu.addSeparator()
         menu.addAction("Everyone out", lambda: shop.set_all(True))
         menu.addAction("All home", lambda: shop.set_all(False))
+        families = menu.addMenu("Let a family out")
+
+        def list_families():
+            families.clear()
+            for f in shop.families():
+                a = families.addAction(f.name, lambda name=f.name: shop.let_out_family(name))
+                a.setCheckable(True)
+                a.setChecked(shop.family_is_out(f.name))
+                a.setEnabled(bool(f.pets))
+            if families.isEmpty():
+                families.addAction("Build one…", lambda: open_window("families"))
+        families.aboutToShow.connect(list_families)
         menu.addSeparator()
         menu.addAction("Quit", app.quit)
         tray.setContextMenu(menu)

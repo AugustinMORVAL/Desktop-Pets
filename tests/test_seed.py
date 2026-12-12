@@ -4,7 +4,7 @@ from catalogue import seed
 
 
 def bundle_of(tmp_path, *names):
-    """Each name is its own family; "dog/rex" puts rex in the dog family."""
+    """Each name is its own species; "dog/rex" puts rex in the dog species."""
     bundle = tmp_path / "bundle"
     for n in names:
         folder = bundle / (n if "/" in n else f"{n}/{n}")
@@ -40,13 +40,13 @@ def test_seed_adds_a_pet_new_to_the_bundle(tmp_path):
 
 def test_seed_keeps_a_user_pet_with_a_bundled_name(tmp_path):
     bundle, target = bundle_of(tmp_path, "fox"), tmp_path / "pets"
-    (target / "mine" / "fox").mkdir(parents=True)  # same name, another family
+    (target / "mine" / "fox").mkdir(parents=True)  # same name, another species
     (target / "mine" / "fox" / "sheet.png").write_bytes(b"mine")
     seed(bundle, target)
     assert (target / "mine" / "fox" / "sheet.png").read_bytes() == b"mine" and not (target / "fox").exists()
 
 
-def test_seed_moves_a_flat_target_into_family_folders_first(tmp_path):
+def test_seed_moves_a_flat_target_into_species_folders_first(tmp_path):
     bundle, target = bundle_of(tmp_path, "cat"), tmp_path / "pets"
     seed(bundle, target)
     shutil.move(target / "cat" / "cat", tmp_path / "old")  # as an older version left it: pets/cat/
