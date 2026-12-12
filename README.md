@@ -48,8 +48,11 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   picks the rest. **Let out** brings exactly that family onto the screen and sends the
   others home. A pet can be in several families.
 - **Add a pet:** choose a sprite sheet, watch it walk, name it, optionally pick a species.
-  No sheet? Describe your pet, **Copy the prompt**, paste it into ChatGPT or Gemini (with a
-  photo of your own animal if you like), and choose the image it makes.
+  No sheet? **Make your own**: name or describe an animal or a character, and add a reference
+  photo if you have one (without, the AI draws from your words). Then **Copy** the ready-made
+  prompt or click **ChatGPT ↗** (opens with the prompt typed in, the photo ready to paste),
+  **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
+  the image the AI makes.
 - **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
 - **Settings:** start with Windows, open the pets folder, **Quit**.
 
@@ -106,7 +109,8 @@ drawn facing left.
     and the pets folder, all without Qt (see `docs/adr/0001-qt-free-core-behind-qt-adapters.md`)
   - `hub.py`: the Desktop Pets window (sidebar and pages), on the same shop as the pop-up
   - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
-  - `sheet_prompt.py`: the prompt that asks an AI image tool for a sprite sheet
+  - `sheet_prompt.py`: fills in the prompt that asks an AI image tool for a sprite sheet
+    (the prompt itself: `assets/prompts/sprite-sheet.md`, edit it there; `{{pet}}` is what the user typed)
 - `tests/`, `tools/smoke.py`: `pip install -r requirements-dev.txt`, then `python -m pytest`;
   `python tools/smoke.py` starts the whole app for a few seconds (CI runs both on Linux,
   macOS and Windows)

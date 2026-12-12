@@ -13,12 +13,12 @@ from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, QSize, Qt, QT
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QLinearGradient,
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
-                               QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
-                               QToolButton, QVBoxLayout, QWidget)
+                               QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
+                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
 from pet_life import SCREEN_FPS
-from sheet_prompt import AI_TOOLS, sheet_prompt
+from sheet_prompt import AI_TOOLS, prefills, sheet_prompt, tool_url
 from shop import FamilyError
 
 
@@ -104,6 +104,7 @@ QPushButton#ghost:pressed, QPushButton#danger:pressed, QToolButton#icon:pressed 
     background: rgba(255, 255, 255, 8); color: #c5c5c5;
 }
 QPushButton#danger { color: #ff99a4; }
+QPushButton#ghost:disabled { color: rgba(255, 255, 255, 93); }
 QToolButton#icon[armed="true"] { background: #c42b1c; border-color: #c42b1c; color: #ffffff; }
 QPushButton#play {
     background: rgba(255, 255, 255, 13); border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px;
@@ -967,7 +968,8 @@ class AddPage(QWidget):
         body, lay = page_body()
         hero = Hero("Add a pet", "A sprite sheet is one image of 6 columns × 8 rows: idle, walk, run, sit, sleep, "
                                  "jump, play, stretch, with the pet facing right. A plain background is removed.")
-        hero.add_action(button("Choose a sprite sheet…", "primary", self.choose))
+        hero.add_action(button("Choose a sprite sheet", "primary", self.choose))
+        hero.add_action(button("Make your own", "ghost", self.toggle_make))
         hero.finish_actions()
         self.example = ExampleSheet()
         self.example_of = None
@@ -975,19 +977,57 @@ class AddPage(QWidget):
         self.hero = hero
         lay.addWidget(hero)
 
-        lay.addWidget(label("No sprite sheet yet? Make one with AI", "section"))
+        self.make_box = QWidget()
+        mk = QVBoxLayout(self.make_box)
+        mk.setContentsMargins(0, 0, 0, 0)
+        mk.setSpacing(12)
+        mk.addWidget(label("Make your own with AI", "section"))
         make = group()
-        self.describe = QLineEdit(placeholderText="e.g. a ginger corgi with a blue bandana")
-        self.describe.setMinimumWidth(260)
-        self.describe.returnPressed.connect(self.copy_prompt)
-        add_row(make, setting("Describe your pet", "In your own words, any language. A photo of your own animal "
-                                                   "can go along with the prompt.", self.describe))
-        self.copy_btn = button("Copy the prompt", "primary", self.copy_prompt)
-        tools = [button(f"Open {name} ↗", "ghost", lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u)))
-                 for name, url in AI_TOOLS]
-        add_row(make, setting("Get the image", "Paste the prompt into an AI image tool, then choose the image it "
-                                               "makes above. Not right? Ask it to fix the grid.", self.copy_btn, *tools))
-        lay.addWidget(make)
+        row = QFrame(objectName="row")
+        rl = QVBoxLayout(row)
+        rl.setContentsMargins(16, 12, 16, 12)
+        rl.setSpacing(8)
+        line = QHBoxLayout()
+        line.setSpacing(8)
+        self.describe = QLineEdit(placeholderText="Name or describe it: a ginger corgi, Totoro, my black cat with white socks…")
+        self.describe.textChanged.connect(self.goal_changed)
+        self.describe.returnPressed.connect(lambda: self.tool_buttons[0].click())
+        line.addWidget(self.describe, 1)
+        self.copy_btn = button("Copy", "ghost", self.copy_prompt)
+        self.copy_btn.setToolTip("Copy the prompt, to paste in any AI image tool")
+        self.tool_buttons = [self.copy_btn]
+        line.addWidget(self.copy_btn)
+        for name, page in AI_TOOLS:
+            b = button(f"{name} ↗", "ghost", lambda _=False, nm=name, pg=page: self.open_tool(nm, pg))
+            b.setToolTip(f"Open {name} with the prompt" if prefills(page) else f"Copy the prompt and open {name}")
+            line.addWidget(b)
+            self.tool_buttons.append(b)
+        self.tool_buttons.append(self.tool_buttons.pop(0))  # Enter opens the first AI tool
+        rl.addLayout(line)
+        ref = QHBoxLayout()
+        ref.setSpacing(8)
+        self.photo = None
+        self.photo_pic = QLabel()
+        self.photo_pic.setFixedSize(36, 36)
+        self.photo_pic.hide()
+        ref.addWidget(self.photo_pic)
+        self.photo_btn = button("Add a reference photo", "ghost", self.pick_photo)
+        self.photo_copy = button("Copy the photo", "ghost", self.copy_photo)
+        self.photo_drop = button("Remove", "ghost", lambda: self.set_photo(None))
+        for b in (self.photo_btn, self.photo_copy, self.photo_drop):
+            ref.addWidget(b)
+        self.photo_note = label("Optional: a photo of your pet or the character. Without one, the AI draws "
+                                "from your words.", "rowSub", wordWrap=True)
+        ref.addWidget(self.photo_note, 1)
+        rl.addLayout(ref)
+        self.tool_hint = label("It goes into a ready-made prompt. Then choose the image the AI makes with "
+                               "Choose a sprite sheet above.", "rowSub", wordWrap=True)
+        rl.addWidget(self.tool_hint)
+        add_row(make, row)
+        mk.addWidget(make)
+        self.make_box.hide()
+        lay.addWidget(self.make_box)
+        self.set_photo(None)
 
         lay.addWidget(label("New pet", "section"))
         box = group()
@@ -1086,10 +1126,75 @@ class AddPage(QWidget):
     def picked_families(self):
         return [name for name, chip in self.fam_chips.items() if chip.isChecked()]
 
+    def toggle_make(self):
+        self.make_box.setVisible(not self.make_box.isVisible())
+        if self.make_box.isVisible():
+            self.describe.setFocus()
+
+    def goal_changed(self):
+        ready = bool(self.describe.text().strip()) or self.photo is not None
+        for b in self.tool_buttons:
+            b.setEnabled(ready)
+
+    def pick_photo(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choose a reference photo", str(Path.home()),
+                                              "Images (*.png *.jpg *.jpeg *.webp *.heic *.bmp)")
+        if path:
+            self.set_photo(path)
+
+    def set_photo(self, path):
+        pm = QPixmap(path) if path else QPixmap()
+        self.photo = None if pm.isNull() else pm
+        has = self.photo is not None
+        if has:
+            dpr = self.devicePixelRatioF()
+            side = round(36 * dpr)
+            thumb = pm.scaled(side, side, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            thumb = thumb.copy((thumb.width() - side) // 2, (thumb.height() - side) // 2, side, side)  # centre square
+            thumb.setDevicePixelRatio(dpr)
+            self.photo_pic.setPixmap(thumb)
+            self.photo_note.setText(Path(path).name)
+        else:
+            self.photo_note.setText("Optional: a photo of your pet or the character. Without one, the AI draws "
+                                    "from your words.")
+        self.photo_pic.setVisible(has)
+        self.photo_btn.setText("Change photo" if has else "Add a reference photo")
+        self.photo_copy.setVisible(has)
+        self.photo_drop.setVisible(has)
+        self.goal_changed()
+
+    def prompt_text(self):
+        return sheet_prompt(self.describe.text(), photo=self.photo is not None)
+
+    def copy_photo(self):
+        QGuiApplication.clipboard().setPixmap(self.photo)
+        self.photo_copy.setText("Copied ✓")
+        QTimer.singleShot(2000, lambda: self.photo_copy.setText("Copy the photo"))
+
     def copy_prompt(self):
-        QGuiApplication.clipboard().setText(sheet_prompt(self.describe.text()))
+        QGuiApplication.clipboard().setText(self.prompt_text())
         self.copy_btn.setText("Copied ✓")
-        QTimer.singleShot(2000, lambda: self.copy_btn.setText("Copy the prompt"))
+        QTimer.singleShot(2000, lambda: self.copy_btn.setText("Copy"))
+
+    def open_tool(self, name, page):
+        """Opens the tool with the prompt typed in when it can take one from its address, the photo then on the
+        clipboard; otherwise the prompt goes on the clipboard, and Copy the photo follows."""
+        if not (self.describe.text().strip() or self.photo):
+            return
+        text = self.prompt_text()
+        typed_in = prefills(page)
+        if typed_in and self.photo:
+            QGuiApplication.clipboard().setPixmap(self.photo)
+        else:
+            QGuiApplication.clipboard().setText(text)
+        QDesktopServices.openUrl(QUrl(tool_url(page, text), QUrl.TolerantMode))
+        paste = "⌘V" if sys.platform == "darwin" else "Ctrl+V"
+        if typed_in:
+            self.tool_hint.setText(f"{name} is open with the prompt typed in: " +
+                                   (f"paste your photo ({paste}), then press Enter." if self.photo else "press Enter."))
+        else:
+            self.tool_hint.setText(f"Prompt copied: paste it into {name} ({paste})" +
+                                   (", then Copy the photo and paste it too." if self.photo else "."))
 
     def choose(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose a sprite sheet (6 columns × 8 rows)", str(Path.home()),
