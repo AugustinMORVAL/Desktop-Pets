@@ -2,14 +2,16 @@
 
     python tools/smoke.py            (real display: Windows, macOS)
     QT_QPA_PLATFORM=offscreen python tools/smoke.py   (Linux CI)
-Uses a throwaway settings scope so it never touches your own pets' settings.
+Uses a throwaway settings scope and a copy of pets/, so it never touches your own pets or their settings.
 """
+import shutil
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import QCoreApplication, QTimer  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QPoint, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 errors = []
@@ -19,21 +21,59 @@ QCoreApplication.setOrganizationName("DesktopPetsSmoke")
 app = QApplication(sys.argv)
 import pets  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
+work = Path(tempfile.mkdtemp(prefix="pets-smoke-"))
+shutil.copytree(ROOT / "pets", work / "pets")
 pets.hide_dock_icon()
-tray, panel = pets.build_tray(app)
+tray, panel = pets.build_tray(app, work / "pets")
+panel.catalogue.trash = lambda p: shutil.rmtree(p) or True  # never the real Trash
+
+
+def check(ok, what):
+    if not ok:
+        errors.append(f"failed: {what}")
 
 
 def poke():
-    panel.set_all(True)
+    shop = panel.shop
+    shop.set_all(True)
     for action in ("call", "treat", "play", "nap"):
-        panel.everyone(lambda p, a=action: p.perform(a))
+        shop.interact(action)
+    shop.set_size(pets.SIZES["Large"])
+    shop.set_chase(False)
     panel.popup_at(tray.geometry())
+    panel.open_variants("dog")
+    shop.toggle("dog", "puppy")
+    shop.set_family("dog", False)
+    # rename, remove and a new arrival, through the shop's own cards
+    panel.pet_menu("cat", QPoint(10, 10))
+    panel.menu.edit.setText("Tom")
+    panel.menu.rename()
+    check("tom" in shop.out() and (work / "pets" / "tom").is_dir(), "rename keeps the pet out")
+    panel.remove_pet("pony")
+    check("pony" not in shop.names() and not (work / "pets" / "pony").exists(), "remove")
+    sheet = work / "Smokey.webp"
+    shutil.copy(ROOT / "pets" / "raccoon" / "sheet.webp", sheet)
+    global arrival
+    arrival = pets.NewPetCard(panel, str(sheet))  # not shown: a popup may be closed by focus changes here
+
+
+def adopt():
+    arrival.step()
+    check(arrival.edit.text() == "Smokey", "new arrival's suggested name")
+    arrival.family.setEditText("Dog")
+    arrival.add()
+    shop = panel.shop
+    check(shop.family("dog") and "smokey" in shop.family("dog").variants and shop.is_out("smokey"), "adopt")
+    check(not any((work / "pets" / ".incoming").iterdir()), "no draft left behind")
 
 
 QTimer.singleShot(500, poke)
-QTimer.singleShot(4000, app.quit)
+QTimer.singleShot(3000, adopt)
+QTimer.singleShot(4500, app.quit)
 app.exec()
-print(f"pets out: {sorted(panel.pets)}")
+print(f"pets out: {panel.shop.out()}")
+shutil.rmtree(work, ignore_errors=True)
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
