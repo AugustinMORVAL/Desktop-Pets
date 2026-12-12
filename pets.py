@@ -1042,21 +1042,40 @@ QToolButton#danger[armed="true"] {
 CARD_CSS = CARD_CSS.replace("CHEVRON", os.path.join(BASE, "chevron.svg").replace(os.sep, "/"))
 
 
+def nsapp_send(selector, arg, argtype, restype=None):
+    """[NSApp selector arg] through libobjc (macOS only); argtype/restype are the ctypes of the arg and result."""
+    import ctypes
+    import ctypes.util
+    objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+    objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
+    objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    send = objc.objc_msgSend
+    send.restype = ctypes.c_void_p
+    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    nsapp = send(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
+    send.restype = restype
+    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, argtype]
+    return send(nsapp, objc.sel_registerName(selector), arg)
+
+
 def activate_app():
     """A click on the menu-bar icon doesn't make the app active on macOS, so typing and Esc would go to
     whatever app was in front. Make it active (NSApp activateIgnoringOtherApps:YES)."""
     if sys.platform != "darwin":
         return
     import ctypes
-    import ctypes.util
-    objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
-    objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
-    send = objc.objc_msgSend
-    send.restype = ctypes.c_void_p
-    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    nsapp = send(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
-    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_bool]
-    send(nsapp, objc.sel_registerName(b"activateIgnoringOtherApps:"), True)
+    nsapp_send(b"activateIgnoringOtherApps:", True, ctypes.c_bool)
+
+
+def hide_dock_icon():
+    """Menu-bar app: no Dock icon or Cmd-Tab entry on macOS (NSApplicationActivationPolicyAccessory = 1)."""
+    if sys.platform != "darwin":
+        return
+    try:
+        import ctypes
+        nsapp_send(b"setActivationPolicy:", 1, ctypes.c_long, ctypes.c_bool)
+    except Exception:
+        pass
 
 
 class ShopCard(QWidget):
@@ -1772,6 +1791,7 @@ def main():
         except Exception:
             pass
     app = QApplication(sys.argv)
+    hide_dock_icon()
     app.setQuitOnLastWindowClosed(False)
     keep = build_tray(app)  # keep references alive
     sys.exit(app.exec())
