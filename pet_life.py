@@ -1,6 +1,6 @@
 """A pet's life on screen, without Qt (see docs/adr/0001-qt-free-core-behind-qt-adapters.md)."""
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Literal
 
 Posture = Literal["stand", "sit", "lie"]
@@ -12,39 +12,81 @@ RUN = 430
 GRAVITY = 2600
 
 
-class Step:
-    """One piece of animation: a frame sequence of `anim`, optionally moving the pet.
+# ---------------------------------------------------------------- steps: what a pet can be doing
+@dataclass(frozen=True)
+class Pose:
+    """Frames of `anim` played once, or looped for `hold` seconds. A firm pose is never cut by curiosity."""
+    anim: str
+    frames: tuple[int, ...]
+    fps: float
+    hold: float | None = None
+    posture: Posture | None = None  # set once played
+    firm: bool = False
 
-    Without duration/until the frames play once; otherwise they loop until the
-    duration passes or `until()` is true.
-    """
 
-    def __init__(self, anim, frames, fps=8, duration=None, speed=0.0,
-                 until=None, on_start=None, on_tick=None,
-                 posture=None, interruptible=True, on_wall="stop", max_time=20.0):
-        self.anim = anim
-        self.frames = list(frames)
-        self.fps = fps
-        self.duration = duration
-        self.speed = speed
-        self.until = until
-        self.on_start = on_start
-        self.on_tick = on_tick
-        self.posture = posture
-        self.interruptible = interruptible
-        self.on_wall = on_wall
-        self.max_time = max_time
-        self.elapsed = 0.0
+@dataclass(frozen=True)
+class Move:
+    """Walk or run until x reaches `to`, or for `for_` seconds."""
+    gait: Literal["walk", "run"]
+    fps: float
+    speed: float
+    to: float | None = None
+    for_: float | None = None
+    face: Literal["target", "random", "away"] = "target"  # away: from the cursor
+    at_wall: Literal["stop", "turn"] = "stop"
+
+
+@dataclass(frozen=True)
+class Airborne:
+    """In the air until landing; launched with velocity (vx, vy) if given."""
+    launch: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
+class Chase:
+    """Run after the cursor until within reach, at a wall, or after max_time."""
+    max_time: float = 9.0
+
+
+@dataclass(frozen=True)
+class Sleep:
+    """Sleep `length` seconds, restoring energy, z's floating up."""
+    length: float
+
+
+Kind = Pose | Move | Airborne | Chase | Sleep
+MAX_STEP = 20.0  # safety net: no step lasts longer
+
+
+def posture_of(kind):
+    match kind:
+        case Pose():
+            return kind.posture
+        case Sleep():
+            return "lie"
+        case Move() | Airborne() | Chase():
+            return "stand"
+
+
+def distractible(kind) -> bool:
+    """Whether curiosity may cut this step short to chase the cursor."""
+    match kind:
+        case Pose():
+            return not kind.firm
+        case Move():
+            return True
+        case Airborne() | Chase() | Sleep():
+            return False
 
 
 # (from, to) -> the transition's (anim, frames, fps); only its last step sets the target posture
 TRANSITIONS = {
-    ("sit", "stand"): [("sit", [5, 4, 3, 2, 1, 0], 11)],
-    ("lie", "stand"): [("sleep", [5, 4, 3, 2, 1, 0], 8), ("sit", [2, 1, 0], 9)],
-    ("stand", "sit"): [("sit", [0, 1, 2, 3, 4, 5], 9)],
-    ("lie", "sit"): [("sleep", [3, 2, 1, 0], 7), ("sit", [3, 4, 5], 8)],
-    ("stand", "lie"): [("sit", [0, 1, 2], 8), ("sleep", [0, 1, 2, 3, 4, 5], 4)],
-    ("sit", "lie"): [("sit", [5, 4, 3], 8), ("sleep", [0, 1, 2, 3, 4, 5], 4)],
+    ("sit", "stand"): [("sit", (5, 4, 3, 2, 1, 0), 11)],
+    ("lie", "stand"): [("sleep", (5, 4, 3, 2, 1, 0), 8), ("sit", (2, 1, 0), 9)],
+    ("stand", "sit"): [("sit", (0, 1, 2, 3, 4, 5), 9)],
+    ("lie", "sit"): [("sleep", (3, 2, 1, 0), 7), ("sit", (3, 4, 5), 8)],
+    ("stand", "lie"): [("sit", (0, 1, 2), 8), ("sleep", (0, 1, 2, 3, 4, 5), 4)],
+    ("sit", "lie"): [("sit", (5, 4, 3), 8), ("sleep", (0, 1, 2, 3, 4, 5), 4)],
 }
 
 
@@ -81,7 +123,7 @@ class Routine:
             raise RoutineClosed
         seq = TRANSITIONS.get((self._end, p), [])
         for i, (anim, frames, fps) in enumerate(seq):
-            self._steps.append(Step(anim, frames, fps=fps, posture=p if i == len(seq) - 1 else None))
+            self._steps.append(Pose(anim, frames, fps, posture=p if i == len(seq) - 1 else None))
         self._end = p
         return self
 
@@ -89,10 +131,10 @@ class Routine:
         """Go to posture p, then perform the steps in it."""
         self.to(p)
         for s in steps:
-            if s.posture is None:
-                s.posture = p
-            elif s.posture != p:
-                raise ValueError(f"step in posture {s.posture!r} planned while {p!r}")
+            if isinstance(s, Pose) and s.posture is None:
+                s = replace(s, posture=p)
+            elif posture_of(s) != p:
+                raise ValueError(f"{s} planned while {p!r}")
             self._steps.append(s)
         return self
 
@@ -168,6 +210,7 @@ class Frame:
     particles: tuple[Particle, ...]
 
 
+RANGE6 = (0, 1, 2, 3, 4, 5)
 RED, ORANGE, PINK, PURPLE, BLUE = (230, 80, 60), (240, 170, 40), (240, 90, 130), (160, 110, 220), (120, 150, 230)
 
 
@@ -197,6 +240,7 @@ class PetLife:
         self.hit_wall = False
 
         self.step = None
+        self.step_t = 0.0
         self.frame_t = 0.0
         self.fi = 0
         self.cur = ("jump", 3)
@@ -278,7 +322,8 @@ class PetLife:
         """Whether the next ticks need the full rate: the pet moves, is in the air or held, or animates
         quickly. Drifting particles (a sleeper's z's) look fine at the slow rate."""
         s = self.step
-        return self.held or self.airborne or s is None or bool(s.speed) or s.fps >= 8
+        return (self.held or self.airborne or s is None or isinstance(s, (Move, Chase))
+                or (isinstance(s, Pose) and s.fps >= 8))
 
     def set_size(self, size):
         self.scale = size * REF_H / self.src_h
@@ -328,7 +373,7 @@ class PetLife:
             seq += [2, 3, 3, 2] + [0] * self.rng.randint(4, 12)
         if self.rng.random() < 0.4:
             seq += [4, 5, 5, 5, 4] + [0] * self.rng.randint(3, 8)
-        return r.do("stand", Step("idle", seq, fps=7))
+        return r.do("stand", Pose("idle", tuple(seq), 7))
 
     def wander_steps(self, r, fast=False):
         lo, hi = self.x_bounds()
@@ -337,51 +382,33 @@ class PetLife:
         if self.x + direction * dist > hi or self.x + direction * dist < lo:
             direction = -direction
         target = min(hi, max(lo, self.x + direction * dist))
-
-        def start():
-            self.facing = 1 if target > self.x else -1
-        anim, fps, speed = ("run", 14, RUN) if fast else ("walk", 10, WALK)
-        r.do("stand", Step(anim, range(6), fps=fps, speed=speed, on_start=start,
-                           until=lambda: abs(self.x - target) < self.k(6) or self.hit_wall))
+        r.do("stand", Move("run", 14, RUN, to=target) if fast else Move("walk", 10, WALK, to=target))
         if fast and self.rng.random() < 0.5:
             r = self.jump_steps(r, self.facing * self.k(260), -self.k(900))
         return r
 
     def zoomies_steps(self, r):
-        def start():
-            self.facing = self.rng.choice((-1, 1))
-        return r.do("stand",
-                    Step("run", range(6), fps=15, speed=RUN * 1.15, on_start=start,
-                         duration=self.rng.uniform(2.0, 4.5), on_wall="turn"),
-                    Step("idle", [0] * 6, fps=7))
+        return r.do("stand", Move("run", 15, RUN * 1.15, for_=self.rng.uniform(2.0, 4.5), face="random",
+                                  at_wall="turn"),
+                    Pose("idle", (0,) * 6, 7))
 
     def sit_steps(self, r):
-        r.do("sit", Step("sit", [5], fps=2, duration=self.rng.uniform(3, 9)))
+        r.do("sit", Pose("sit", (5,), 2, hold=self.rng.uniform(3, 9)))
         if self.rng.random() < 0.45:
-            self.play_steps(r).do("sit", Step("sit", [5], fps=2, duration=self.rng.uniform(1.5, 4)))
+            self.play_steps(r).do("sit", Pose("sit", (5,), 2, hold=self.rng.uniform(1.5, 4)))
         return r
 
     def play_steps(self, r, rounds=None):
         for _ in range(rounds or self.rng.randint(1, 3)):
-            r.do("sit", Step("play", [0, 1, 2, 3, 4, 3, 4, 5], fps=9),
-                 Step("play", [5], fps=2, duration=self.rng.uniform(0.2, 0.9)))
+            r.do("sit", Pose("play", (0, 1, 2, 3, 4, 3, 4, 5), 9),
+                 Pose("play", (5,), 2, hold=self.rng.uniform(0.2, 0.9)))
         return r
 
     def stretch_steps(self, r):
-        seq = [0, 1, 2, 3, 3, 4, 4, 4, 3, 3, 4, 4, 2, 5, 5, 0]
-        return r.do("stand", Step("stretch", seq, fps=6))
+        return r.do("stand", Pose("stretch", (0, 1, 2, 3, 3, 4, 4, 4, 3, 3, 4, 4, 2, 5, 5, 0), 6))
 
     def nap_steps(self, r, length=None):
-        length = length or self.rng.uniform(25, 70)
-
-        def snooze(dt):
-            self.energy = min(100, self.energy + dt * 100 / max(20, length))
-            self.zzz_t += dt
-            if self.zzz_t > 1.6:
-                self.zzz_t = 0
-                self.emit(self.rng.choice("zZ"), BLUE, size=0.11)
-        sleep = Step("sleep", [3, 4, 5, 4], fps=0.9, duration=length, on_tick=snooze, interruptible=False)
-        r.do("lie", sleep).to("stand")
+        r.do("lie", Sleep(length or self.rng.uniform(25, 70))).to("stand")
         if self.rng.random() < 0.7:
             self.stretch_steps(r)
         return r
@@ -391,48 +418,15 @@ class PetLife:
                                -self.k(self.rng.uniform(650, 950)))
 
     def jump_steps(self, r, vx, vy):
-        def launch():
-            self.vx, self.vy = vx, vy
-            if vx:
-                self.facing = 1 if vx > 0 else -1
-            self.airborne = True
-            self.posture = "stand"
-        r.do("stand", Step("jump", [0, 1], fps=10),
-             Step("jump", [2], fps=10, on_start=launch, on_tick=self.air_frame,
-                  until=lambda: not self.airborne, interruptible=False))
+        r.do("stand", Pose("jump", (0, 1), 10), Airborne(launch=(vx, vy)))
         return self.land_steps(r, air=False)
 
     def land_steps(self, r, air=True):
         if air:
-            r.do("stand", Step("jump", [3], fps=10, on_tick=self.air_frame,
-                               until=lambda: not self.airborne, interruptible=False))
-        return r.do("stand", Step("jump", [4, 5], fps=10, interruptible=False))
+            r.do("stand", Airborne())
+        return r.do("stand", Pose("jump", (4, 5), 10, firm=True))
 
-    def air_frame(self, dt):
-        s = self.step
-        near = self.ground_at(self.x) - self.y < self.k(45)
-        if self.vy < -self.k(150):
-            s.frames = [2]
-        elif self.vy > 0 and near:
-            s.frames = [4]
-        else:
-            s.frames = [3]
-
-    # chase ---------------------------------------------------------------
     def chase_steps(self, r):
-        def tick(dt):
-            c = self.world.cursor
-            dx = c[0] - self.x
-            self.facing = 1 if dx > 0 else -1
-            s = self.step
-            if abs(dx) > self.k(320):
-                s.anim, s.fps, s.speed = "run", 15, RUN
-            else:
-                s.anim, s.fps, s.speed = "walk", 11, WALK * 1.3
-
-        def reached():
-            return abs(self.world.cursor[0] - self.x) < self.k(30) or self.hit_wall
-
         def after(r):
             self.chase_cooldown = self.rng.uniform(5, 12)
             self.energy -= 4
@@ -444,18 +438,11 @@ class PetLife:
                 vx = (c[0] - self.x) / max(0.25, t_up)
                 return self.idle_steps(self.jump_steps(r, vx, vy))
             return self.sit_steps(self.play_steps(r, rounds=self.rng.randint(1, 2)))
-        # not interruptible: curiosity must not restart a chase that is under way
-        return r.do("stand", Step("run", range(6), fps=15, speed=RUN, on_tick=tick, until=reached,
-                                  max_time=9, interruptible=False)).defer(after)
+        return r.do("stand", Chase()).defer(after)
 
     def run_away_steps(self, r):
-        def start():
-            self.facing = -1 if self.world.cursor[0] > self.x else 1
-            self.emit("!", RED, size=0.16)
-        r.do("stand",
-             Step("run", range(6), fps=16, speed=RUN * 1.3, on_start=start,
-                  duration=self.rng.uniform(1.2, 2.2), on_wall="turn"),
-             Step("idle", [0] * 8, fps=7))
+        r.do("stand", Move("run", 16, RUN * 1.3, for_=self.rng.uniform(1.2, 2.2), face="away", at_wall="turn"),
+             Pose("idle", (0,) * 8, 7))
         return self.sit_steps(r)
 
     # ------------------------------------------------------------ brain
@@ -485,6 +472,7 @@ class PetLife:
         self.step = None
         self.queue = builder(Routine(self.posture)).steps
 
+    # ------------------------------------------------------------ performing steps
     def start_next(self):
         while True:
             if not self.queue:
@@ -494,51 +482,103 @@ class PetLife:
                 break
             self.queue[0:0] = s.fn(Routine(self.posture)).steps
         self.step = s
-        self.step.elapsed = 0.0
+        self.step_t = 0.0
         self.fi = 0
         self.frame_t = 0.0
         self.hit_wall = False
-        if self.step.on_start:
-            self.step.on_start()
+        match s:
+            case Move(face="target", to=to) if to is not None:
+                self.facing = 1 if to > self.x else -1
+            case Move(face="random"):
+                self.facing = self.rng.choice((-1, 1))
+            case Move(face="away"):
+                self.facing = -1 if self.world.cursor[0] > self.x else 1
+                self.emit("!", RED, size=0.16)
+            case Airborne(launch=(vx, vy)):
+                self.vx, self.vy = vx, vy
+                if vx:
+                    self.facing = 1 if vx > 0 else -1
+                self.airborne = True
+                self.posture = "stand"
+
+    def look(self, s):
+        """The step's (anim, frames, fps, speed) right now."""
+        match s:
+            case Pose():
+                return s.anim, s.frames, s.fps, 0.0
+            case Move():
+                return s.gait, RANGE6, s.fps, s.speed
+            case Chase():
+                if abs(self.world.cursor[0] - self.x) > self.k(320):
+                    return "run", RANGE6, 15, RUN
+                return "walk", RANGE6, 11, WALK * 1.3
+            case Sleep():
+                return "sleep", (3, 4, 5, 4), 0.9, 0.0
+            case Airborne():
+                if self.vy < -self.k(150):
+                    return "jump", (2,), 10, 0.0
+                near = self.ground_at(self.x) - self.y < self.k(45)
+                return "jump", (4 if self.vy > 0 and near else 3,), 10, 0.0
+
+    def ended(self, s):
+        """Whether a looping step is over."""
+        match s:
+            case Pose():
+                return self.step_t >= s.hold
+            case Move():
+                return ((s.to is not None and abs(self.x - s.to) < self.k(6)) or self.hit_wall
+                        or (s.for_ is not None and self.step_t >= s.for_))
+            case Airborne():
+                return not self.airborne
+            case Chase():
+                return abs(self.world.cursor[0] - self.x) < self.k(30) or self.hit_wall
+            case Sleep():
+                return self.step_t >= s.length
 
     def run_step(self, dt):
         if self.step is None:
             self.start_next()
         s = self.step
-        s.elapsed += dt
-        if s.on_tick:
-            s.on_tick(dt)
+        self.step_t += dt
+        match s:
+            case Sleep():
+                self.energy = min(100, self.energy + dt * 100 / max(20, s.length))
+                self.zzz_t += dt
+                if self.zzz_t > 1.6:
+                    self.zzz_t = 0
+                    self.emit(self.rng.choice("zZ"), BLUE, size=0.11)
+            case Chase():
+                self.facing = 1 if self.world.cursor[0] - self.x > 0 else -1
+        anim, frames, fps, speed = self.look(s)
 
-        if s.speed and not self.airborne:
+        if speed and not self.airborne:
             lo, hi = self.x_bounds()
-            nx = self.x + self.facing * self.k(s.speed) * dt
+            nx = self.x + self.facing * self.k(speed) * dt
             if nx <= lo or nx >= hi:
                 nx = min(hi, max(lo, nx))
-                if s.on_wall == "turn":
+                if isinstance(s, Move) and s.at_wall == "turn":
                     self.facing = -self.facing
                 else:
                     self.hit_wall = True
             self.x = nx
 
         self.frame_t += dt
-        period = 1.0 / s.fps
+        period = 1.0 / fps
         while self.frame_t >= period:
             self.frame_t -= period
             self.fi += 1
-        n = len(s.frames)
-        if s.duration is not None or s.until is not None:
-            idx = self.fi % n
-            done = ((s.duration is not None and s.elapsed >= s.duration)
-                    or (s.until is not None and s.until()))
-        else:
+        n = len(frames)
+        if isinstance(s, Pose) and s.hold is None:  # played once
             done = self.fi >= n
             idx = n - 1 if done else self.fi % n
-        done = done or s.elapsed > s.max_time
-        self.cur = (s.anim, s.frames[idx])
+        else:
+            idx = self.fi % n
+            done = self.ended(s)
+        done = done or self.step_t > (s.max_time if isinstance(s, Chase) else MAX_STEP)
+        self.cur = (anim, frames[idx])
 
         if done:
-            if s.posture:
-                self.posture = s.posture
+            self.posture = posture_of(s) or self.posture
             self.step = None
 
     def physics(self, dt):
@@ -572,8 +612,7 @@ class PetLife:
             self.interest += dt * (2.0 if dist < self.k(400) else 1.0)
         else:
             self.interest = max(0.0, self.interest - dt * 0.6)
-        s = self.step
-        busy = s is not None and not s.interruptible
+        busy = self.step is not None and not distractible(self.step)
         if self.interest > 0.9 and not busy and not self.airborne and self.posture != "lie":
             self.interest = 0
             self.emit("!", ORANGE, size=0.14)

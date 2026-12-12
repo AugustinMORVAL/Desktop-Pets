@@ -1,6 +1,6 @@
 import pytest
 
-from pet_life import Routine, RoutineClosed, Step
+from pet_life import Pose, Routine, RoutineClosed, Sleep
 
 POSTURES = ("stand", "sit", "lie")
 
@@ -22,7 +22,7 @@ def test_same_posture_adds_nothing(p):
 
 
 def test_do_transitions_once():
-    r = Routine("stand").do("sit", Step("play", [0]), Step("play", [1]))
+    r = Routine("stand").do("sit", Pose("play", (0,), 9), Pose("play", (1,), 9))
     assert [s.anim for s in r.steps] == ["sit", "play", "play"]
 
 
@@ -35,15 +35,14 @@ def test_only_last_transition_step_sets_posture(a, b):
 
 
 def test_do_stamps_body_posture():
-    s = Step("idle", [0])
-    Routine("stand").do("stand", s)
-    assert s.posture == "stand"
+    r = Routine("stand").do("stand", Pose("idle", (0,), 7))
+    assert r.steps == [Pose("idle", (0,), 7, posture="stand")]
 
 
 def test_chained_plan_uses_previous_end():
-    r = Routine("lie").do("sit", Step("play", [0])).to("stand")
+    r = Routine("lie").do("sit", Pose("play", (0,), 9)).to("stand")
     assert r.end == "stand"
-    assert r.steps[-1].anim == "sit" and r.steps[-1].frames == [5, 4, 3, 2, 1, 0]
+    assert r.steps[-1].anim == "sit" and r.steps[-1].frames == (5, 4, 3, 2, 1, 0)
 
 
 def test_defer_closes_routine():
@@ -51,9 +50,11 @@ def test_defer_closes_routine():
     with pytest.raises(RoutineClosed):
         r.to("sit")
     with pytest.raises(RoutineClosed):
-        r.do("stand", Step("idle", [0]))
+        r.do("stand", Pose("idle", (0,), 7))
 
 
 def test_conflicting_explicit_posture_raises():
     with pytest.raises(ValueError):
-        Routine("stand").do("stand", Step("sleep", [0], posture="lie"))
+        Routine("stand").do("stand", Pose("sleep", (0,), 4, posture="lie"))
+    with pytest.raises(ValueError):
+        Routine("stand").do("stand", Sleep(30))
