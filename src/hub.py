@@ -114,6 +114,7 @@ QPushButton#danger { color: #ff99a4; }
 QPushButton#ghost:disabled { color: rgba(255, 255, 255, 93); }
 QToolButton#icon[quiet="true"] { background: transparent; border-color: transparent; }
 QToolButton#icon[armed="true"] { background: #c42b1c; border-color: #c42b1c; color: #ffffff; }
+QPushButton#play:disabled { background: rgba(255, 255, 255, 6); }
 QPushButton#play {
     background: rgba(255, 255, 255, 13); border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px;
     padding: 16px 6px; font-size: 14px;
@@ -1544,8 +1545,66 @@ class AddPage(QWidget):
 
 
 # ---------------------------------------------------------------- Play page
+class PlayTile(QPushButton):
+    """Call, Treat, Play or Nap for every pet out, shown by one of them acting it: still, and moving under the
+    mouse. With no pet out there is nobody to play with: a dimmed paw, and the tile is off."""
+
+    def __init__(self, hub, text, action, anim):
+        super().__init__(objectName="play")
+        self.hub, self.text_, self.anim, self.pet = hub, text, anim, None
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(116)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.clicked.connect(lambda: hub.shop.interact(action))
+        self.still = {"sleep": 5, "sit": 5, "play": 2}.get(anim, 0)  # the frame that best says what it does
+        self.frame = self.still
+
+    def set_pet(self, pet):
+        self.pet = pet
+        self.setEnabled(pet is not None)
+        self.setToolTip("" if pet else "Let a pet out first")
+        self.update()
+
+    def tick(self, i):
+        frame = i if self.underMouse() else self.still
+        if frame != self.frame:
+            self.frame = frame
+            self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        qp = QPainter(self)
+        art = QRectF(0, 8, self.width(), self.height() - 44)
+        if self.pet:
+            pm = self.hub.look(self.pet, self.anim, self.frame, 56)
+            dpr = pm.devicePixelRatio()
+            w, h = pm.width() / dpr, pm.height() / dpr
+            qp.drawPixmap(QRectF(art.center().x() - w / 2, art.bottom() - h, w, h), pm, QRectF(pm.rect()))
+        else:
+            qp.setOpacity(0.35)
+            pm = paw_pixmap(28, "#ffffff")
+            qp.drawPixmap(QPointF(art.center().x() - 14, art.center().y() - 14), pm)
+            qp.setOpacity(1)
+        qp.setPen(QColor("#ffffff") if self.isEnabled() else QColor(255, 255, 255, 110))
+        qp.drawText(QRectF(0, self.height() - 32, self.width(), 22), Qt.AlignCenter, self.text_)
+
+
+def play_tiles(hub):
+    return [PlayTile(hub, text, action, anim) for text, action, anim in PlayPage.INTERACTIONS]
+
+
+def cast_tiles(hub, tiles):
+    """Each tile gets a pet that's out, a different one where there are enough."""
+    out = hub.shop.out()
+    for k, t in enumerate(tiles):
+        pet = out[k % len(out)] if out else None
+        if pet != t.pet:
+            t.set_pet(pet)
+
+
 class PlayPage(QWidget):
-    INTERACTIONS = (("🔔", "Call", "call"), ("🍪", "Treat", "treat"), ("🧶", "Play", "play"), ("🛏️", "Nap", "nap"))
+    # what each tile says, what it asks every pet out to do, and the animation its pet shows
+    INTERACTIONS = (("Call", "call", "run"), ("Treat", "treat", "sit"), ("Play", "play", "play"), ("Nap", "nap", "sleep"))
 
     def __init__(self, hub, sizes):
         super().__init__()
@@ -1556,8 +1615,9 @@ class PlayPage(QWidget):
         lay.addWidget(label("Interactions", "section"))
         grid = QGridLayout()
         grid.setSpacing(10)
-        for i, (emoji, text, action) in enumerate(self.INTERACTIONS):
-            grid.addWidget(button(f"{emoji}\n{text}", "play", lambda _=False, a=action: hub.shop.interact(a)), 0, i)
+        self.tiles = play_tiles(hub)
+        for i, t in enumerate(self.tiles):
+            grid.addWidget(t, 0, i)
         lay.addLayout(grid)
 
         lay.addWidget(label("Behaviour", "section"))
@@ -1590,6 +1650,11 @@ class PlayPage(QWidget):
         self.chase.blockSignals(False)
         for b in self.sizes.buttons():
             b.setChecked(abs(b.scale - shop.size) < 1e-3)
+        cast_tiles(self.hub, self.tiles)
+
+    def tick(self, i):
+        for t in self.tiles:
+            t.tick(i)
 
 
 # ---------------------------------------------------------------- Settings page
@@ -2001,8 +2066,9 @@ class HomePage(QWidget):
         lay.addWidget(play_head)
         grid = QHBoxLayout()
         grid.setSpacing(10)
-        for emoji, text, action in PlayPage.INTERACTIONS:
-            grid.addWidget(button(f"{emoji}\n{text}", "play", lambda _=False, a=action: hub.shop.interact(a)))
+        self.tiles = play_tiles(hub)
+        for t in self.tiles:
+            grid.addWidget(t)
         lay.addLayout(grid)
         lay.addStretch()
         outer = QVBoxLayout(self)
@@ -2035,6 +2101,7 @@ class HomePage(QWidget):
         out = len(shop.out())
         self.hero.sub.setText(f"{pets_line(len(shop.names()))}  ·  "
                               + (f"{out} out on screen." if out else "all at home. Let someone out?"))
+        cast_tiles(self.hub, self.tiles)
         names = [f.name for f in shop.families()]
         if names != self.fam_names:
             self.fam_names = names
@@ -2066,6 +2133,8 @@ class HomePage(QWidget):
         self.hero.set_walkers([self.hub.look(p, "walk", i, 56) for p in self.hub.shop.out()[:6]])
         for c in self.cards.values():
             c.tick(i)
+        for t in self.tiles:
+            t.tick(i)
 
     def showEvent(self, e):
         self.hero.lay.itemAt(0).widget().setText(greeting(QTime.currentTime().hour()))
