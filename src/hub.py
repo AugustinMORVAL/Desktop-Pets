@@ -1154,7 +1154,7 @@ class AddPage(QWidget):
 
     def refresh(self):
         names = self.hub.shop.names()
-        pet = "golden" if "golden" in names else next(iter(sorted(names)), None)
+        pet = "honey" if "honey" in names else next(iter(sorted(names)), None)
         if pet != self.example_of:  # the example pet: a bundled one if it is still here
             self.example_of = pet
             self.example.set_sheet(self.hub.catalogue.sheet(pet) if pet else None, pet or "")

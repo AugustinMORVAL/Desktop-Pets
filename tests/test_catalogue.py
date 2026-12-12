@@ -55,7 +55,7 @@ def test_frame_uses_the_extract_frames_name(tmp_path, sheet):
 
 def test_the_bundled_pets_are_sorted_by_species():
     entries = {p.name: p.parent.name for p in extract_frames.pet_folders(extract_frames.PETS)}
-    assert entries["puppy"] == "dog" and entries["cat"] == "cat"
+    assert entries["biscuit"] == "dog" and entries["olive"] == "cat"
 
 
 def test_unpack_then_adopt_with_species(tmp_path, sheet):

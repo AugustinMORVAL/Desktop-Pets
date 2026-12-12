@@ -49,22 +49,22 @@ def poke():
     shop.set_size(pets.SIZES["Large"])
     shop.set_chase(False)
     panel.popup_at(tray.geometry())
-    shop.toggle("puppy")
+    shop.toggle("biscuit")
     # a family: let out from its spot on the shelf, it sends everyone else home
-    shop.create_family("Pack", ["golden", "chow", "cat"])
+    shop.create_family("Pack", ["honey", "kuma", "olive"])
     check("Pack" in panel.family_cards, "a new family gets a spot on the shelf")
     panel.family_cards["Pack"].click()
-    check(set(shop.out()) == {"cat", "golden", "chow"}, "letting a family out brings exactly its pets out")
+    check(set(shop.out()) == {"olive", "honey", "kuma"}, "letting a family out brings exactly its pets out")
     # rename, remove and a new arrival, through the shop's own cards
-    panel.pet_menu("cat", QPoint(10, 10))
+    panel.pet_menu("olive", QPoint(10, 10))
     panel.menu.edit.setText("Tom")
     panel.menu.rename()
-    check("tom" in shop.out() and (work / "pets" / "tom" / "tom").is_dir(), "rename keeps the pet out")
+    check("tom" in shop.out() and (work / "pets" / "cat" / "tom").is_dir(), "rename keeps the pet out, in its species")
     check("tom" in shop.family("Pack").pets, "a renamed pet stays in its family")
-    panel.remove_pet("pony")
-    check("pony" not in shop.names() and not (work / "pets" / "pony").exists(), "remove")
+    panel.remove_pet("pinky_pie")
+    check("pinky_pie" not in shop.names() and not (work / "pets" / "pony").exists(), "remove")
     sheet = work / "Smokey.webp"
-    shutil.copy(ROOT / "assets" / "pets" / "raccoon" / "raccoon" / "sheet.webp", sheet)
+    shutil.copy(ROOT / "assets" / "pets" / "raccoon" / "rascal" / "sheet.webp", sheet)
     global arrival
     arrival = pets.NewPetCard(panel, str(sheet))  # not shown: a popup may be closed by focus changes here
 
@@ -114,17 +114,17 @@ def window():
           "settings: back to the page it was opened from")
     hub.go("pets")
     pets_page = hub.page["pets"]
-    was = shop.is_out("giraffe")
-    pets_page.rows["giraffe"].switch.click()
-    check(shop.is_out("giraffe") != was, "window: a switch lets a pet out or home")
-    row = pets_page.rows["giraffe"]
+    was = shop.is_out("noodle")
+    pets_page.rows["noodle"].switch.click()
+    check(shop.is_out("noodle") != was, "window: a switch lets a pet out or home")
+    row = pets_page.rows["noodle"]
     row.looks_btn.click()
     hub.tick()
     check(row.looks.isVisibleTo(row), "window: a pet row opens its animations")
     row.rename_btn.click()
     row.edit.setText("Gigi")
     row.rename_btn.click()
-    check("gigi" in shop.names() and (work / "pets" / "gigi" / "gigi").is_dir(), "window: rename")
+    check("gigi" in shop.names() and (work / "pets" / "giraffe" / "gigi").is_dir(), "window: rename")
     row = pets_page.rows["gigi"]
     row.remove_btn.click()
     row.remove_btn.click()  # the second click removes
@@ -156,8 +156,8 @@ def window():
     before = set(shop.family("Night owls").pets)
     check(before == set(shop.out()), "window: a new family starts with the pets out")
     box.chips["bandit"].click()
-    box.chips["chow"].click()
-    check(set(shop.family("Night owls").pets) == before ^ {"bandit", "chow"},
+    box.chips["kuma"].click()
+    check(set(shop.family("Night owls").pets) == before ^ {"bandit", "kuma"},
           "window: chips put pets in a family or take them out")
     box.let_btn.click()
     check(shop.family_is_out("Night owls"), "window: let a family out")
