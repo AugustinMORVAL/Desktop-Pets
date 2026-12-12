@@ -1,27 +1,28 @@
 import json
+import shutil
 
 import pytest
 
 import extract_frames
-from catalogue import ANIMS, FRAMES, INCOMING, BadSheet, Catalogue, NameMissing, NameTaken, PetEntry, TrashFailed
+from catalogue import (ANIMS, FRAMES, INCOMING, BadSheet, Catalogue, NameMissing, NameTaken, PetEntry, TrashFailed,
+                       migrate_flat)
 
 
 def make_pet(root, name, sheet, family=None, **paint):
-    sheet(root / name / "sheet.png", **paint)
-    if family:
-        (root / name / "pet.json").write_text(json.dumps({"family": family}))
-    return root / name
+    folder = root / (family or name) / name
+    sheet(folder / "sheet.png", **paint)
+    return folder
 
 
 def catalogue(tmp_path, trash=lambda p: False):
     return Catalogue(tmp_path, trash)
 
 
-def test_pets_lists_family_from_pet_json(tmp_path, sheet):
+def test_pets_lists_family_from_its_folder(tmp_path, sheet):
     make_pet(tmp_path, "rex", sheet, family="dog")
     make_pet(tmp_path, "cat", sheet)
-    (tmp_path / ".hidden").mkdir()
-    (tmp_path / "empty").mkdir()
+    (tmp_path / ".hidden" / "ghost").mkdir(parents=True)
+    (tmp_path / "empty" / "nobody").mkdir(parents=True)
     pets = catalogue(tmp_path).pets()
     assert pets == [PetEntry("cat", "cat"), PetEntry("rex", "dog")]
     c = catalogue(tmp_path)
@@ -30,8 +31,8 @@ def test_pets_lists_family_from_pet_json(tmp_path, sheet):
 
 def test_pets_skips_uncuttable_sheet(tmp_path, sheet, capsys):
     make_pet(tmp_path, "cat", sheet)
-    (tmp_path / "junk").mkdir()
-    (tmp_path / "junk" / "sheet.png").write_bytes(b"not an image")
+    (tmp_path / "junk" / "junk").mkdir(parents=True)
+    (tmp_path / "junk" / "junk" / "sheet.png").write_bytes(b"not an image")
     assert [p.name for p in catalogue(tmp_path).pets()] == ["cat"]
     assert "skipping junk" in capsys.readouterr().err
 
@@ -41,15 +42,20 @@ def test_pets_recuts_when_sheet_changes(tmp_path, sheet):
     c = catalogue(tmp_path)
     c.pets()
     before = c.frame("cat", "idle", 0).read_bytes()
-    sheet(tmp_path / "cat" / "sheet.png", hue=40)
+    sheet(tmp_path / "cat" / "cat" / "sheet.png", hue=40)
     c.pets()
     assert c.frame("cat", "idle", 0).read_bytes() != before
 
 
-def test_frame_uses_the_extract_frames_name():
-    c = Catalogue.__new__(Catalogue)
-    c.root = extract_frames.PETS
-    assert c.frame("cat", "sit", 5) == extract_frames.PETS / "cat" / "frames" / extract_frames.frame_name("sit", 5)
+def test_frame_uses_the_extract_frames_name(tmp_path, sheet):
+    make_pet(tmp_path, "rex", sheet, family="dog")
+    c = catalogue(tmp_path)
+    assert c.frame("rex", "sit", 5) == tmp_path / "dog" / "rex" / "frames" / extract_frames.frame_name("sit", 5)
+
+
+def test_the_bundled_pets_are_sorted_by_family():
+    entries = {p.name: p.parent.name for p in extract_frames.pet_folders(extract_frames.PETS)}
+    assert entries["puppy"] == "dog" and entries["cat"] == "cat"
 
 
 def test_unpack_then_adopt_with_family(tmp_path, sheet):
@@ -62,13 +68,15 @@ def test_unpack_then_adopt_with_family(tmp_path, sheet):
     entry = c.adopt(draft, "Fido", "dog")
     assert entry == PetEntry("fido", "dog")
     assert c.pets() == [PetEntry("fido", "dog"), PetEntry("rex", "dog")]
-    assert not draft.folder.exists()
+    assert (tmp_path / "dog" / "fido").is_dir() and not draft.folder.exists()
 
 
 def test_unpack_suggests_a_free_name(tmp_path, sheet):
     make_pet(tmp_path, "cat", sheet)
-    draft = catalogue(tmp_path).unpack(sheet(tmp_path.parent / "src" / "cat.png"))
-    assert draft.suggested_name == "cat_2"
+    make_pet(tmp_path, "rex", sheet, family="dog")
+    c = catalogue(tmp_path)
+    assert c.unpack(sheet(tmp_path.parent / "src" / "cat.png")).suggested_name == "cat_2"
+    assert c.unpack(sheet(tmp_path.parent / "src" / "rex.png")).suggested_name == "rex_2"  # taken in another family
 
 
 def test_adopt_name_taken_keeps_draft(tmp_path, sheet):
@@ -114,12 +122,14 @@ def test_rename_family_founder_keeps_family(tmp_path, sheet):
     assert c.rename("dog", "Rex") == PetEntry("rex", "dog")
     assert c.pets() == [PetEntry("puppy", "dog"), PetEntry("rex", "dog")]
     assert c.frame("rex", "idle", 0).exists()
+    assert c.rename("puppy", "Pup") == PetEntry("pup", "dog")  # a variant stays in its family too
 
 
 def test_rename_lone_pet_takes_family_along(tmp_path, sheet):
     make_pet(tmp_path, "cat", sheet)
     c = catalogue(tmp_path)
     assert c.rename("cat", "Kitty") == PetEntry("kitty", "kitty")
+    assert (tmp_path / "kitty" / "kitty").is_dir() and not (tmp_path / "cat").exists()
     assert c.rename("kitty", "kitty") == PetEntry("kitty", "kitty")  # same name: nothing to do
 
 
@@ -147,4 +157,27 @@ def test_remove_sends_the_folder_to_the_trash(tmp_path, sheet):
     trashed = []
     c = catalogue(tmp_path, trash=lambda p: trashed.append(p) or True)
     c.remove("cat")
-    assert trashed == [tmp_path / "cat"]
+    assert trashed == [tmp_path / "cat" / "cat"]
+
+
+def test_remove_drops_the_emptied_family_folder(tmp_path, sheet):
+    make_pet(tmp_path, "rex", sheet, family="dog")
+    make_pet(tmp_path, "fido", sheet, family="dog")
+    c = catalogue(tmp_path, trash=lambda p: shutil.rmtree(p) or True)
+    c.remove("rex")
+    assert (tmp_path / "dog").is_dir()
+    c.remove("fido")
+    assert not (tmp_path / "dog").exists()
+
+
+def test_flat_pets_move_into_family_folders(tmp_path, sheet):
+    """Pets from before family folders: <root>/<name>/ with the family in pet.json."""
+    for name, conf in [("aa", {"family": "zz", "flip": "all"}), ("zz", {}), ("cat", None)]:
+        sheet(tmp_path / name / "sheet.png")
+        if conf is not None:
+            (tmp_path / name / "pet.json").write_text(json.dumps(conf))
+    migrate_flat(tmp_path)
+    assert (json.loads((tmp_path / "zz" / "aa" / "pet.json").read_text()) == {"flip": "all"})
+    assert not (tmp_path / "zz" / "zz" / "pet.json").exists()  # nothing left in it
+    assert catalogue(tmp_path).pets() == [PetEntry("aa", "zz"), PetEntry("cat", "cat"), PetEntry("zz", "zz")]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["cat", "zz"]

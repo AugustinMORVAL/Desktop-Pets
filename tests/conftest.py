@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-# make the repo root's modules (extract_frames...) importable
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# make the app's modules in src/ (extract_frames...) importable
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 
 def paint_sheet(path, hue=200, cell=24):

@@ -7,5 +7,5 @@ if [ ! -x .venv/bin/python ]; then
   .venv/bin/python -m pip install --upgrade pip >/dev/null
   .venv/bin/python -m pip install -r requirements.txt || { echo "Install failed, see above."; read -r; exit 1; }
 fi
-nohup .venv/bin/python pets.py >/dev/null 2>&1 &
+nohup .venv/bin/python src/pets.py >/dev/null 2>&1 &
 echo "Desktop Pets is running: look for the pet icon in the menu bar. You can close this window."

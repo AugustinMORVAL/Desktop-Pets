@@ -3,10 +3,10 @@
 Each pet walks, runs, jumps, sits, plays, stretches, naps on the taskbar and chases
 your mouse. Click it, pet it (hover), or pick it up and drop it.
 Click the menu-bar (tray) icon for the pet shop: let pets out, add, rename or remove them.
-To add a pet by hand, put a 6x8 sprite sheet at pets/<name>/sheet.webp (see extract_frames.py).
+To add a pet by hand, put a 6x8 sprite sheet at assets/pets/<family>/<name>/sheet.webp (see extract_frames.py).
 
-Run:  pythonw pets.py      (Windows, no console)
-      python  pets.py      (any OS)
+Run:  pythonw src/pets.py      (Windows, no console)
+      python  src/pets.py      (any OS)
 """
 import os
 import random
@@ -28,7 +28,8 @@ from pet_life import Command, Configure, PetLife, PointerDown, PointerMove, Poin
 from shop import Shop
 
 FROZEN = getattr(sys, "frozen", False)
-BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # bundled files (read-only when frozen)
+BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))  # repo root, or bundled files (read-only when frozen)
+ASSETS = BASE / "assets"
 IS_WIN = sys.platform.startswith("win")
 
 SIZES = {"Tiny": 0.35, "Small": 0.45, "Medium": 0.6, "Large": 0.8}
@@ -564,7 +565,7 @@ QToolButton#danger[armed="true"] {
 """
 
 
-CARD_CSS = CARD_CSS.replace("CHEVRON", (BASE / "chevron.svg").as_posix())
+CARD_CSS = CARD_CSS.replace("CHEVRON", (ASSETS / "chevron.svg").as_posix())
 
 
 def nsapp_send(selector, arg, argtype, restype=None):
@@ -1184,12 +1185,12 @@ class PetsPanel(QWidget):
 
 
 def pets_root():
-    """The repo's pets/ from source. Frozen, the bundle is read-only and replaced by every rebuild, so pets live
+    """The repo's assets/pets/ from source. Frozen, the bundle is read-only and replaced by every rebuild, so pets live
     in the user's app-data folder, seeded from the bundle (needs the app's organization/application names)."""
     if not FROZEN:
-        return BASE / "pets"
+        return ASSETS / "pets"
     root = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)) / "pets"
-    catalogue.seed(BASE / "pets", root)
+    catalogue.seed(ASSETS / "pets", root)
     return root
 
 
@@ -1261,6 +1262,8 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DesktopPets")
         except Exception:
             pass
+        if autostart_enabled():
+            set_autostart(True)  # keep the login entry pointing at this copy, wherever it now lives
     QApplication.setOrganizationName("DesktopPets")
     QApplication.setApplicationName("DesktopPets")
     app = QApplication(sys.argv)

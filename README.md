@@ -60,23 +60,26 @@ sit, sleep, jump, play, stretch, with the pet facing right. The background can b
 transparent or a plain colour (white, black…): it is removed automatically.
 
 Adding one through the cardboard box is easiest. By hand: make a folder
-`pets/<name>/` (in the `.exe`'s pets folder above when you use the `.exe`), put the image
-in it as `sheet.png` (or `.webp` / `.jpg`), and restart.
-Optional `pets/<name>/pet.json`:
-
-- `{"family": "dog"}`: put it in a family;
-- `{"flip": ["idle"]}` or `{"flip": "all"}`: mirror rows drawn facing left.
+`assets/pets/<family>/<name>/` (in the `.exe`'s pets folder above, without `assets/`, when
+you use the `.exe`), put the image in it as `sheet.png` (or `.webp` / `.jpg`), and restart.
+The family folder groups variants (`assets/pets/dog/puppy/`); a pet with no family gets a
+folder of its own (`assets/pets/cat/cat/`). Pet names must be unique across families.
+Optional `pet.json` next to the sheet: `{"flip": ["idle"]}` or `{"flip": "all"}` mirrors rows
+drawn facing left.
 
 ## Files
 
-- `pets.py`: the app's windows, pet shop and tray (Python + PySide6)
-- `pet_life.py`, `shop.py`, `catalogue.py`: what a pet does on screen, the shop's rules, and
-  the pets folder, all without Qt (see `docs/adr/0001-qt-free-core-behind-qt-adapters.md`)
-- `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
+- `src/`: the app's code
+  - `pets.py`: the app's windows, pet shop and tray (Python + PySide6); start it with
+    `python src/pets.py`
+  - `pet_life.py`, `shop.py`, `catalogue.py`: what a pet does on screen, the shop's rules,
+    and the pets folder, all without Qt (see `docs/adr/0001-qt-free-core-behind-qt-adapters.md`)
+  - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
 - `tests/`, `tools/smoke.py`: `pip install -r requirements-dev.txt`, then `python -m pytest`;
   `python tools/smoke.py` starts the whole app for a few seconds (CI runs both on Linux,
   macOS and Windows)
-- `pets/<name>/`: each pet's sheet, optional `pet.json`, and `frames/` cut from the sheet on
-  first launch (not in git; the `.exe` keeps its own copy in app data, see above)
+- `assets/pets/<family>/<name>/`: each pet's sheet, optional `pet.json`, and `frames/` cut
+  from the sheet on first launch (not in git; the `.exe` keeps its own copy in app data, see
+  above); `assets/chevron.svg`: the shop's drop-down arrow
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build
   (`dist\DesktopPets\`: the built app folder, with `DesktopPets.exe` inside)

@@ -17,7 +17,7 @@ One cell cut from a sprite sheet: a given animation at a given index.
 _Avoid_: sprite, tile
 
 **Family**:
-A group of pets of the same kind that share one spot on the shelf (e.g. the Dog family). A pet with no family is its own family.
+A group of pets of the same kind that share one spot on the shelf (e.g. the Dog family). A pet with no family is its own family. On disk, the folder its pets sit in: `assets/pets/<family>/<name>/`.
 _Avoid_: group, species, category
 
 **Variant**:

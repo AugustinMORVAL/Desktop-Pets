@@ -7,4 +7,4 @@ if not exist .venv\Scripts\pythonw.exe (
   .venv\Scripts\python -m pip install --upgrade pip >nul
   .venv\Scripts\python -m pip install -r requirements.txt || (pause & exit /b 1)
 )
-start "" .venv\Scripts\pythonw.exe pets.py
+start "" .venv\Scripts\pythonw.exe src\pets.py

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import extract_frames
 
-ROOT = Path(__file__).resolve().parents[1]
+SRC = Path(__file__).resolve().parents[1] / "src"
 LAST = f"{extract_frames.ROWS[-1]}_{extract_frames.COLS - 1}.png"
 
 
@@ -23,7 +23,7 @@ def test_ensure_on_up_to_date_pet_does_not_import_numpy_or_pil(tmp_path):
     pet.mkdir()
     (pet / "sheet.png").write_bytes(b"not decoded")
     fake_cut(pet)
-    code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import extract_frames; "
+    code = (f"import sys; sys.path.insert(0, {str(SRC)!r}); import extract_frames; "
             f"extract_frames.ensure(__import__('pathlib').Path({str(pet)!r})); "
             "assert 'numpy' not in sys.modules and 'PIL' not in sys.modules, "
             "[m for m in ('numpy', 'PIL') if m in sys.modules]")

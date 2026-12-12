@@ -1,4 +1,9 @@
-"""The pets folder on disk: every pet's sprite sheet, frames and family. No Qt here (docs/adr/0001)."""
+"""The pets folder on disk: every pet's sprite sheet, frames and family. No Qt here (docs/adr/0001).
+
+    <root>/<family>/<name>/   sheet.*, optional pet.json (flip) and frames/ cut from the sheet
+
+A pet's family is the folder it sits in; a pet with no family of its own lives in <root>/<name>/<name>/.
+Pet names are unique across families: the shop knows a pet by its name alone."""
 import json
 import re
 import shutil
@@ -18,15 +23,38 @@ def seed(bundle: Path, target: Path) -> None:
     """Copy each pet bundled with the app into target once: a pet the user removed never comes back,
     a pet new to the bundle still shows up, and a pet the user already has is left alone."""
     target.mkdir(parents=True, exist_ok=True)
+    migrate_flat(target)
     marker = target / SEEDED
     done = set(marker.read_text().split()) if marker.exists() else set()
-    new = [p for p in sorted(bundle.iterdir()) if p.is_dir() and not p.name.startswith(".")
-           and p.name not in done] if bundle.is_dir() else []
+    new = [p for p in extract_frames.pet_folders(bundle) if p.name not in done]
+    have = {p.name for p in extract_frames.pet_folders(target)}
     for p in new:
-        if not (target / p.name).exists():
-            shutil.copytree(p, target / p.name)
+        if p.name not in have:
+            shutil.copytree(p, target / p.parent.name / p.name)
     if new:
         marker.write_text("".join(f"{n}\n" for n in sorted(done | {p.name for p in new})))
+
+
+def migrate_flat(root: Path) -> None:
+    """Pets from before family folders sat in <root>/<name>/, their family in pet.json:
+    move each one to <root>/<family>/<name>/ and drop "family" from its pet.json."""
+    flat = [d for d in extract_frames.subdirs(root) if extract_frames.sheet_of(d)]
+    if not flat:
+        return
+    staging = Path(tempfile.mkdtemp(dir=root, prefix=".moving-"))  # all out first: a family may share a pet's name
+    for d in flat:
+        d.rename(staging / d.name)
+    for d in sorted(staging.iterdir()):
+        f = d / "pet.json"
+        conf = json.loads(f.read_text()) if f.exists() else {}
+        family = conf.pop("family", None) or d.name
+        if conf:
+            f.write_text(json.dumps(conf))
+        elif f.exists():
+            f.unlink()
+        (root / family).mkdir(exist_ok=True)
+        d.rename(root / family / d.name)
+    staging.rmdir()
 
 
 ANIMS = extract_frames.ROWS
@@ -63,7 +91,7 @@ class TrashFailed(CatalogueError):
 @dataclass(frozen=True)
 class PetEntry:
     name: str
-    family: str  # its own name when pet.json gives none
+    family: str  # the folder it sits in
 
 
 @dataclass(frozen=True)
@@ -79,12 +107,15 @@ def clean_name(text):
 
 
 class Catalogue:
-    """Every pet in a pets root: pets/<name>/ with sheet.*, optional pet.json and cut frames/.
+    """Every pet in a pets root (see the module docstring).
     Only unpack() may run off the GUI thread; it writes only inside its own draft folder."""
 
     def __init__(self, root: Path, trash: Callable[[Path], bool]):
         self.root, self.trash = root, trash
+        self._where = {}  # name -> folder, refreshed when a name is missing or moved
         shutil.rmtree(root / INCOMING, ignore_errors=True)  # arrivals left by a crash
+        if root.is_dir():
+            migrate_flat(root)
 
     def pets(self) -> list[PetEntry]:
         """Sorted; cuts missing or stale frames; skips (and logs) a sheet that can't be cut."""
@@ -95,11 +126,11 @@ class Catalogue:
             except Exception as e:  # a sheet that can't be cut shouldn't stop the others
                 print(f"skipping {d.name}: {e}", file=sys.stderr)
                 continue
-            out.append(PetEntry(d.name, self._family(d)))
-        return out
+            out.append(PetEntry(d.name, d.parent.name))
+        return sorted(out, key=lambda e: e.name)
 
     def frame(self, pet: "str | Draft", anim, i) -> Path:
-        folder = pet.folder if isinstance(pet, Draft) else self.root / pet
+        folder = pet.folder if isinstance(pet, Draft) else self._folder(pet)
         return folder / "frames" / extract_frames.frame_name(anim, i)
 
     def unpack(self, sheet: Path) -> Draft:
@@ -114,59 +145,71 @@ class Catalogue:
             shutil.rmtree(folder, ignore_errors=True)
             raise BadSheet(str(e)) from e
         name = clean_name(sheet.stem) or "pet"
-        while (self.root / name).exists():
+        taken = self._names()
+        while name in taken:
             name += "_2"
         return Draft(folder, name)
 
     def adopt(self, draft: Draft, text, family=None) -> PetEntry:
         """Name a new arrival and put it in the catalogue. Raises NameMissing or NameTaken (the draft stays)."""
         name = self._free_name(text)
-        if family:
-            self._write_conf(draft.folder, family=family)
-        draft.folder.rename(self.root / name)
-        return PetEntry(name, family or name)
+        family = family or name
+        (self.root / family).mkdir(exist_ok=True)
+        draft.folder.rename(self.root / family / name)
+        return PetEntry(name, family)
 
     def discard(self, draft: Draft) -> None:
         shutil.rmtree(draft.folder, ignore_errors=True)
 
     def rename(self, name, text) -> PetEntry:
-        """Raises NameMissing or NameTaken. A pet that gives its name to a family with other variants
-        keeps the family together: its pet.json pins family=<old name>."""
+        """Raises NameMissing or NameTaken. A pet stays in its family, except a lone pet named
+        like its family (a family of its own): the family takes the new name too."""
+        old = self._folder(name)
         if clean_name(text) == name:
-            return PetEntry(name, self._family(self.root / name))
+            return PetEntry(name, old.parent.name)
         new = self._free_name(text)
-        founder = self._family(self.root / name) == name and any(
-            d.name != name and self._family(d) == name for d in self._folders())
-        (self.root / name).rename(self.root / new)
-        if founder:
-            self._write_conf(self.root / new, family=name)
-        return PetEntry(new, self._family(self.root / new))
+        family = old.parent.name
+        if family == name and extract_frames.subdirs(old.parent) == [old]:
+            family = new
+        (self.root / family).mkdir(exist_ok=True)
+        old.rename(self.root / family / new)
+        self._drop_if_empty(old.parent)
+        return PetEntry(new, family)
 
     def remove(self, name) -> None:
         """Send a pet's folder to the Trash. Raises TrashFailed; the pet then stays listed."""
-        if not self.trash(self.root / name):
+        folder = self._folder(name)
+        if not self.trash(folder):
             raise TrashFailed(name)
+        self._drop_if_empty(folder.parent)
 
     # inside
     def _folders(self):
-        return [d for d in sorted(self.root.iterdir() if self.root.is_dir() else [])
-                if d.is_dir() and not d.name.startswith(".") and extract_frames.sheet_of(d)]
+        return extract_frames.pet_folders(self.root)
+
+    def _names(self):
+        return {d.name for d in self._folders()}
+
+    def _folder(self, name) -> Path:
+        d = self._where.get(name)
+        if d is None or not d.is_dir():
+            self._where = {d.name: d for d in self._folders()}
+            d = self._where.get(name)
+        if d is None:
+            raise KeyError(name)
+        return d
 
     def _free_name(self, text):
         name = clean_name(text)
         if not name:
             raise NameMissing()
-        if (self.root / name).exists():
+        if name in self._names():
             raise NameTaken(name)
         return name
 
     @staticmethod
-    def _conf(folder):
-        f = folder / "pet.json"
-        return json.loads(f.read_text()) if f.exists() else {}
-
-    def _family(self, folder):
-        return self._conf(folder).get("family") or folder.name
-
-    def _write_conf(self, folder, **values):
-        (folder / "pet.json").write_text(json.dumps({**self._conf(folder), **values}))
+    def _drop_if_empty(family_folder):
+        try:
+            family_folder.rmdir()
+        except OSError:
+            pass  # still has pets (or the user's own files)

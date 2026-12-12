@@ -1,24 +1,24 @@
 """Cut each pet's sprite sheet into aligned, transparent PNG frames.
 
-    pets/<name>/sheet.webp (or .png)  ->  pets/<name>/frames/<anim>_<i>.png
+    assets/pets/<family>/<name>/sheet.webp (or .png)  ->  .../<name>/frames/<anim>_<i>.png
 
 A sheet is 6 columns x 8 rows on a transparent or plain (white, black...) background, rows top to bottom:
 idle, walk, run, sit, sleep, jump, play, stretch. Pets should face right; rows drawn
-facing left are mirrored via an optional pets/<name>/pet.json:
+facing left are mirrored via an optional pet.json next to the sheet:
     {"flip": ["idle"]}   or   {"flip": "all"}
 
 Every frame of a pet lands on the same canvas. Within a row, frames share the row's
 ground line, so a jump keeps its height and the pet does not bob between frames.
 frames/stamp fingerprints the sheet and flip setting the frames were cut from: frames are
 re-cut only when it no longer matches (content, not mtimes: a fresh checkout dates every file alike).
-Run: python extract_frames.py   (pets.py also runs it for any pet whose frames are missing or stale)
+Run: python src/extract_frames.py   (pets.py also runs it for any pet whose frames are missing or stale)
 """
 import hashlib
 import json
 from pathlib import Path
 
 # numpy and Pillow are imported where used: launching with frames already cut needs neither.
-PETS = Path(__file__).parent / "pets"
+PETS = Path(__file__).resolve().parents[1] / "assets" / "pets"
 ROWS = ["idle", "walk", "run", "sit", "sleep", "jump", "play", "stretch"]
 COLS = 6
 ALPHA_CUT = 110  # pixels fainter than this are halo, not pet
@@ -27,6 +27,16 @@ STAMP = "stamp"  # in frames/: what the frames were cut from
 
 def sheet_of(pet):
     return next(iter(sorted(pet.glob("sheet.*"))), None)
+
+
+def subdirs(d):
+    """Visible subfolders, sorted ("." ones like .incoming are the app's own)."""
+    return [c for c in sorted(d.iterdir()) if c.is_dir() and not c.name.startswith(".")] if d.is_dir() else []
+
+
+def pet_folders(root):
+    """Every pet under a pets root: root/<family>/<name>/ holding a sheet."""
+    return [p for f in subdirs(root) for p in subdirs(f) if sheet_of(p)]
 
 
 def frame_name(anim, i):
@@ -128,6 +138,6 @@ def ensure(pet):
 
 
 if __name__ == "__main__":
-    for pet in sorted(p for p in PETS.iterdir() if sheet_of(p)):
+    for pet in pet_folders(PETS):
         w, h = extract(pet)
-        print(f"{pet.name}: {len(ROWS) * COLS} frames, canvas {w}x{h}")
+        print(f"{pet.parent.name}/{pet.name}: {len(ROWS) * COLS} frames, canvas {w}x{h}")
