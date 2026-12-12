@@ -71,7 +71,8 @@ Optional `pets/<name>/pet.json`:
 
 - `pets.py`: the app (Python + PySide6)
 - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
-- `catalogue.py`: the pets folder (no Qt)
+- `shop.py`, `catalogue.py`: the shop's rules and the pets folder, without Qt (tested by
+  `python -m pytest`)
 - `pets/<name>/`: each pet's sheet, `pet.json` and cut `frames/` (the `.exe` keeps its own
   copy in app data, see above)
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build

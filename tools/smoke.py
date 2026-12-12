@@ -11,7 +11,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import QCoreApplication, QTimer  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QPoint, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 errors = []
@@ -26,6 +26,12 @@ work = Path(tempfile.mkdtemp(prefix="pets-smoke-"))
 shutil.copytree(ROOT / "pets", work / "pets")
 pets.hide_dock_icon()
 tray, panel = pets.build_tray(app, work / "pets")
+panel.catalogue.trash = lambda p: shutil.rmtree(p) or True  # never the real Trash
+
+
+def check(ok, what):
+    if not ok:
+        errors.append(f"failed: {what}")
 
 
 def poke():
@@ -39,10 +45,32 @@ def poke():
     panel.open_variants("dog")
     shop.toggle("dog", "puppy")
     shop.set_family("dog", False)
+    # rename, remove and a new arrival, through the shop's own cards
+    panel.pet_menu("cat", QPoint(10, 10))
+    panel.menu.edit.setText("Tom")
+    panel.menu.rename()
+    check("tom" in shop.out() and (work / "pets" / "tom").is_dir(), "rename keeps the pet out")
+    panel.remove_pet("pony")
+    check("pony" not in shop.names() and not (work / "pets" / "pony").exists(), "remove")
+    sheet = work / "Smokey.webp"
+    shutil.copy(ROOT / "pets" / "raccoon" / "sheet.webp", sheet)
+    global arrival
+    arrival = pets.NewPetCard(panel, str(sheet))  # not shown: a popup may be closed by focus changes here
+
+
+def adopt():
+    arrival.step()
+    check(arrival.edit.text() == "Smokey", "new arrival's suggested name")
+    arrival.family.setEditText("Dog")
+    arrival.add()
+    shop = panel.shop
+    check(shop.family("dog") and "smokey" in shop.family("dog").variants and shop.is_out("smokey"), "adopt")
+    check(not any((work / "pets" / ".incoming").iterdir()), "no draft left behind")
 
 
 QTimer.singleShot(500, poke)
-QTimer.singleShot(4000, app.quit)
+QTimer.singleShot(3000, adopt)
+QTimer.singleShot(4500, app.quit)
 app.exec()
 print(f"pets out: {panel.shop.out()}")
 shutil.rmtree(work, ignore_errors=True)
