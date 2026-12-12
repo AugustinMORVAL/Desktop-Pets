@@ -92,6 +92,8 @@ class Pet(QWidget):
         self.src_w = self.raw[("idle", 0)].width()
         self.src_h = self.raw[("idle", 0)].height()
         self.cache = {}
+        self.cache_dpr = None  # pixel density the cached sprites were scaled for
+        self.pfont = QFont("Segoe UI Symbol" if IS_WIN else "Helvetica", -1, QFont.Bold)  # particle glyphs
         self.build_sizes()
 
         # world state (x = centre of the cat, y = where its feet touch)
@@ -146,10 +148,13 @@ class Pet(QWidget):
         self.setFixedSize(self.sw, self.sh + self.margin)
 
     def pixmap(self, key, facing):
+        dpr = self.devicePixelRatioF() or 1.0
+        if dpr != self.cache_dpr:  # moved to a screen of another density: re-scale from the sources
+            self.cache.clear()
+            self.cache_dpr = dpr
         ck = (key, facing)
         pm = self.cache.get(ck)
         if pm is None:
-            dpr = self.devicePixelRatioF() or 1.0
             pm = self.raw[key].scaled(round(self.sw * dpr), round(self.sh * dpr),
                                       Qt.KeepAspectRatio, Qt.SmoothTransformation)
             if facing < 0:
@@ -598,9 +603,8 @@ class Pet(QWidget):
                 a = max(0.0, 1 - p["age"] / p["life"])
                 col = QColor(p["color"])
                 col.setAlphaF(a)
-                font = QFont("Segoe UI Symbol" if IS_WIN else "Helvetica", -1, QFont.Bold)
-                font.setPixelSize(p["size"])
-                qp.setFont(font)
+                self.pfont.setPixelSize(p["size"])
+                qp.setFont(self.pfont)
                 qp.setPen(col)
                 px = self.sw / 2 + p["x"]
                 py = self.margin + self.sh + p["y"]
