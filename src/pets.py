@@ -15,14 +15,15 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import (QElapsedTimer, QEvent, QFile, QPoint, QPointF, QRectF, QSettings, QSize, QStandardPaths,
-                            Qt, QTimer)
-from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter,
+from PySide6.QtCore import (QDateTime, QElapsedTimer, QEvent, QFile, QObject, QPoint, QPointF, QRectF, QSettings, QSize,
+                            QStandardPaths, Qt, QTimer, QUrl)
+from PySide6.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter,
                            QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMenu, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
 
 import catalogue
+import updater
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
 from hub import Hub, chosen_species, remove_pet, rename_pet
 from pet_life import Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
@@ -1188,6 +1189,128 @@ class QtStage:
         self.windows[new] = self.windows.pop(old)
 
 
+class Updates(QObject):
+    """Looks for a newer release in a background thread, a few seconds after launch and then once a day (unless
+    the user turned that off), and installs it when asked: the built Windows app downloads the installer and runs
+    it silently, which closes and reopens the app; elsewhere the release page opens in the browser.
+    Its listeners (subscribe) run on the Qt thread whenever what it knows changes; announce(release) runs once
+    per new version, for the tray's notification."""
+    FIRST, EVERY = 5_000, 24 * 3600 * 1000  # ms
+
+    def __init__(self, prefs, quit, fetch=updater.http_get, opener=updater.open_download):
+        super().__init__()
+        self.prefs, self.quit, self.fetch, self.opener = prefs, quit, fetch, opener
+        self.release = None  # the newer release, once one is found
+        self.busy = False
+        self.status = "Desktop Pets looks for a new version once a day." if self.auto() else \
+            "Press Check now to look for a new version."
+        self.listeners = []
+        self.announce = None
+        self.daily = QTimer(self, interval=self.EVERY)
+        self.daily.timeout.connect(self.tick)
+        self.poll = QTimer(self, interval=150)  # the worker's answer is picked up here, on the Qt thread
+        self.poll.timeout.connect(self.collect)
+        self.answer, self.got = [], None
+
+    def start(self):
+        QTimer.singleShot(self.FIRST, self, self.tick)
+        self.daily.start()
+
+    def subscribe(self, listener):
+        self.listeners.append(listener)
+
+    def changed(self, status=None):
+        if status is not None:
+            self.status = status
+        for listener in self.listeners:
+            listener()
+
+    def auto(self):
+        return self.prefs.value("updates/auto", True, type=bool)
+
+    def set_auto(self, on):
+        self.prefs.setValue("updates/auto", bool(on))
+        if on:
+            self.check()
+
+    def tick(self):
+        if self.auto():
+            self.check()
+
+    # the background work
+    def run(self, job, done):
+        self.busy, self.answer, self.got, self.done = True, [], None, done
+
+        def work():
+            try:
+                self.answer.append(job())
+            except Exception:
+                self.answer.append(None)
+        threading.Thread(target=work, daemon=True).start()
+        self.poll.start()
+        self.changed()
+
+    def collect(self):
+        if self.got:  # a download's progress
+            done, total = self.got
+            self.got = None
+            self.changed(f"Downloading version {self.release.version}… "
+                         + (f"{done * 100 // total}%" if total else f"{done // 1_000_000} MB"))
+        if not self.answer:
+            return
+        self.poll.stop()
+        self.busy = False
+        self.done(self.answer[0])
+
+    # looking for a new version
+    def check(self, by_hand=False):
+        if self.busy:
+            return
+        if by_hand:
+            self.status = "Looking for a new version…"
+        self.run(lambda: updater.latest_release(fetch=self.fetch), lambda latest: self.checked(latest, by_hand))
+
+    def checked(self, latest, by_hand):
+        if latest is None:
+            self.changed("Couldn't reach GitHub to look for a new version. Check your connection, then try again."
+                         if by_hand or not self.release else None)
+            return
+        if not updater.is_newer(latest.version):
+            self.release = None
+            when = QDateTime.currentDateTime().toString("d MMM, hh:mm")
+            self.changed(f"You have the newest version (looked {when}).")
+            return
+        self.release = latest
+        self.changed(f"Version {latest.version} is out. "
+                     + ("Update now installs it; Desktop Pets reopens by itself." if updater.can_self_install(latest)
+                        else "Update now opens its download page."))
+        if self.prefs.value("updates/announced") != latest.version:
+            self.prefs.setValue("updates/announced", latest.version)
+            if self.announce:
+                self.announce(latest)
+
+    # installing it
+    def install(self):
+        r = self.release
+        if not r or self.busy:
+            return
+        if not updater.can_self_install(r):
+            QDesktopServices.openUrl(QUrl(r.page))
+            return
+
+        def progress(done, total):
+            self.got = (done, total)
+        self.run(lambda: updater.download(r, progress, self.opener), self.downloaded)
+        self.changed(f"Downloading version {r.version}…")
+
+    def downloaded(self, path):
+        if path and updater.launch_installer(path):
+            self.changed("Installing… Desktop Pets closes now and reopens by itself in a moment.")
+            QTimer.singleShot(500, self, self.quit)
+        else:
+            self.changed("Couldn't download the update. Try again later, or get it from the website.")
+
+
 def build_tray(app, root=None):
     stock = Catalogue(root or pets_root(), lambda p: QFile.moveToTrash(str(p)))
     # QSettings: scope from the app's organization/application names (set in main)
@@ -1197,8 +1320,9 @@ def build_tray(app, root=None):
     icon = QIcon(str(APP_ICON))
     tray = QSystemTrayIcon(icon, app)
     tray.setToolTip("Desktop Pets")
+    updates = Updates(QSettings(), app.quit)
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
-              autostart=(autostart_enabled, set_autostart) if IS_WIN else None)
+              autostart=(autostart_enabled, set_autostart) if IS_WIN else None, updates=updates)
     panel.hub = hub
 
     def open_window(page="home"):
@@ -1219,6 +1343,17 @@ def build_tray(app, root=None):
     tray.activated.connect(open_panel)
     if IS_WIN:
         menu = QMenu()
+        update_action = menu.addAction("", updates.install)  # shown once a newer version is out
+        update_line = menu.addSeparator()
+
+        def show_update():
+            r = updates.release
+            update_action.setText(f"Update to v{r.version}" if r else "")
+            update_action.setEnabled(not updates.busy)
+            update_action.setVisible(r is not None)
+            update_line.setVisible(r is not None)
+        updates.subscribe(show_update)
+        show_update()
         menu.addAction("Open Desktop Pets", hub.present)
         menu.addSeparator()
         menu.addAction("Everyone out", lambda: shop.set_all(True))
@@ -1240,6 +1375,17 @@ def build_tray(app, root=None):
         tray.setContextMenu(menu)
         hub.tray_menu = menu  # keep it alive
     tray.show()
+
+    def announce(release):  # once per version; clicking it opens Settings, where Update now is
+        tray.showMessage("A new Desktop Pets is out", f"Version {release.version} is ready. Click here to update.",
+                         icon, 10_000)
+
+    def to_updates():
+        open_window("settings")
+        hub.page["settings"].show_section("general")
+    updates.announce = announce
+    tray.messageClicked.connect(to_updates)
+    updates.start()
 
     def app_state(state):  # clicking another app (or Cmd-Tab) closes the shop like any menu
         if state != Qt.ApplicationActive:

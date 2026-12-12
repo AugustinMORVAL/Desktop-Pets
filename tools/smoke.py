@@ -28,6 +28,12 @@ shutil.copytree(ROOT / "assets" / "pets", work / "pets")
 pets.hide_dock_icon()
 tray, panel = pets.build_tray(app, work / "pets")
 panel.catalogue.trash = lambda p: shutil.rmtree(p) or True  # never the real Trash
+updates = panel.hub.updates
+NEWER = (b'{"tag_name": "v99.0.0", "html_url": "https://example.invalid/r", "draft": false, "prerelease": false, '
+         b'"assets": []}')
+updates.fetch = lambda url: NEWER  # never GitHub: a pretend release, newer than any
+announced = []
+updates.announce = announced.append
 
 
 def check(ok, what):
@@ -168,7 +174,30 @@ def window():
 QTimer.singleShot(500, poke)
 QTimer.singleShot(3000, adopt)
 QTimer.singleShot(4000, window)
-QTimer.singleShot(5500, app.quit)
+
+
+def look_for_update():
+    updates.check(by_hand=True)
+    check(updates.busy, "updates: Check now looks in the background")
+
+
+def update_found():
+    settings = panel.hub.page["settings"]
+    check(updates.release is not None and updates.release.version == "99.0.0", "updates: a newer release is found")
+    check(not settings.update_btn.isHidden() and "99.0.0" in settings.update_line.text(),
+          "updates: Settings offers Update now")
+    check([r.version for r in announced] == ["99.0.0"], "updates: the tray announces it")
+    updates.check()
+
+
+def announced_once():
+    check(len(announced) == 1, "updates: a version is announced only once")
+
+
+QTimer.singleShot(4600, look_for_update)
+QTimer.singleShot(5000, update_found)
+QTimer.singleShot(5400, announced_once)
+QTimer.singleShot(5700, app.quit)
 app.exec()
 print(f"pets out: {panel.shop.out()}")
 shutil.rmtree(work, ignore_errors=True)

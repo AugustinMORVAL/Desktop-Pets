@@ -23,6 +23,7 @@ from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, 
 from pet_life import SCREEN_FPS
 from sheet_prompt import AI_TOOLS, prefills, sheet_prompt, tool_url
 from shop import FamilyError
+from version import __version__
 
 
 # ---------------------------------------------------------------- shop work shared with the pop-up
@@ -1532,7 +1533,7 @@ def system_info(hub):
     from PySide6.QtCore import qVersion
     shop = hub.shop
     return "\n".join((
-        "Desktop Pets" + (" (built app)" if getattr(sys, "frozen", False) else ""),
+        f"Desktop Pets {__version__}" + (" (built app)" if getattr(sys, "frozen", False) else ""),
         f"System: {platform.platform()}",
         f"Python {platform.python_version()} · Qt {qVersion()} · PySide6 {pyside}",
         f"Pets: {len(shop.names())}, {len(shop.out())} out · families: {len(shop.families())}",
@@ -1606,11 +1607,35 @@ class SettingsPage(QWidget):
         add_row(box, setting("Location", str(root), button("Open folder", "ghost",
                 lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(root))))))
 
+        if hub.updates:
+            self.updates_group(lay, hub.updates)
 
         box = settings_group(lay, "System")
         add_row(box, setting("Quit Desktop Pets", "Every pet goes home and the tray icon goes away.",
                              button("Quit", "danger", quit)))
         lay.addWidget(note("Closing this window keeps your pets out: reopen it from the tray icon."))
+
+    def updates_group(self, lay, updates):
+        """The version you have, whether a newer one is out, and the buttons to look for it and install it."""
+        box = settings_group(lay, "Updates")
+        self.update_btn = button("Update now", "primary", updates.install)
+        self.check_btn = button("Check now", "ghost", lambda: updates.check(by_hand=True))
+        row = setting(f"Desktop Pets {__version__}", "…", self.update_btn, self.check_btn)
+        self.update_line = row.findChild(QLabel, "rowSub")
+        add_row(box, row)
+        sw = Switch(updates.auto())
+        sw.toggled.connect(updates.set_auto)
+        add_row(box, setting("Check for updates automatically",
+                             "A few seconds after Desktop Pets starts, then once a day.", sw))
+        updates.subscribe(self.show_update)
+        self.show_update()
+
+    def show_update(self):
+        updates = self.hub.updates
+        self.update_line.setText(updates.status)
+        self.update_btn.setVisible(updates.release is not None)
+        self.update_btn.setEnabled(not updates.busy)
+        self.check_btn.setEnabled(not updates.busy)
 
     def appearance(self, lay):
         hub = self.hub
@@ -1911,9 +1936,10 @@ def native_frame(w, mica):
 class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
-    def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None):
+    def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None):
         super().__init__(objectName="hub")
         self.shop, self.catalogue = shop, catalogue
+        self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.setWindowTitle("Desktop Pets")
         if icon is not None:
             self.setWindowIcon(icon)
