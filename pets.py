@@ -8,7 +8,6 @@ To add a pet by hand, put a 6x8 sprite sheet at pets/<name>/sheet.webp (see extr
 Run:  pythonw pets.py      (Windows, no console)
       python  pets.py      (any OS)
 """
-import math
 import os
 import random
 import sys
@@ -25,57 +24,96 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCom
 
 import catalogue
 from catalogue import BadSheet, Catalogue, CatalogueError, NameMissing, NameTaken, TrashFailed, clean_name
+from pet_life import Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from shop import Shop
 
 FROZEN = getattr(sys, "frozen", False)
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # bundled files (read-only when frozen)
-PETS_DIR = BASE / "pets"  # the pets root in use: build_tray moves it to app data in the frozen build
-ANIMS = catalogue.ANIMS
 IS_WIN = sys.platform.startswith("win")
 
 SIZES = {"Tiny": 0.35, "Small": 0.45, "Medium": 0.6, "Large": 0.8}
-REF_H = 200  # sheets differ in resolution; sizes are relative to a frame this tall
-
-# Speeds are in source-sprite pixels per second; multiplied by the display scale.
-WALK = 120
-RUN = 430
-GRAVITY = 2600
-TICK_MS = 16
 
 
-class Step:
-    """One piece of animation: a frame sequence, optionally moving the cat.
+def qt_rect(g):
+    return Rect(g.left(), g.top(), g.right(), g.bottom() + 1)
 
-    frames: ints (indexes into `anim`) or (anim, index) tuples to mix rows.
-    Without duration/until the sequence plays `loops` times; otherwise it loops
-    until the duration passes or `until()` is true.
-    """
 
-    def __init__(self, anim, frames, fps=8, loops=1, duration=None, speed=0.0,
-                 until=None, on_start=None, on_tick=None, on_end=None,
-                 posture=None, interruptible=True, on_wall="stop", max_time=20.0):
-        self.anim = anim
-        self.frames = list(frames)
-        self.fps = fps
-        self.loops = loops
-        self.duration = duration
-        self.speed = speed
-        self.until = until
-        self.on_start = on_start
-        self.on_tick = on_tick
-        self.on_end = on_end
-        self.posture = posture
-        self.interruptible = interruptible
-        self.on_wall = on_wall
-        self.max_time = max_time
-        self.elapsed = 0.0
+class Ticker:
+    """One clock for every pet window. One World snapshot per tick; full rate while the cursor or any
+    pet moves, a slow rate otherwise. Pets repaint only when their Frame changes."""
+
+    FAST_MS, SLOW_MS = 16, 66
+    CURSOR_GRACE = 1.0  # s at full rate after the cursor stops: curiosity's speed estimate settles
+
+    def __init__(self):
+        self.pets = []
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.tick)
+        self.clock = QElapsedTimer()
+        self.screens = None  # cached; dropped when screens come, go or change
+        self.cursor = None
+        self.still = 0.0
+        app = QGuiApplication.instance()
+        app.screenAdded.connect(self.watch)
+        app.screenRemoved.connect(self.forget_screens)
+        app.primaryScreenChanged.connect(self.forget_screens)
+        for screen in app.screens():
+            self.watch(screen, forget=False)
+
+    def watch(self, screen, forget=True):
+        screen.availableGeometryChanged.connect(self.forget_screens)
+        if forget:
+            self.forget_screens()
+
+    def forget_screens(self, *_):
+        self.screens = None
+
+    def world(self):
+        if self.screens is None:
+            self.screens = (tuple(qt_rect(s.availableGeometry()) for s in QGuiApplication.screens()),
+                            qt_rect(QGuiApplication.primaryScreen().availableGeometry()))
+        c = QCursor.pos()
+        return World((c.x(), c.y()), *self.screens)
+
+    def add(self, pet):
+        self.pets.append(pet)
+        if not self.timer.isActive():
+            self.clock.start()
+            self.timer.start(self.FAST_MS)
+
+    def remove(self, pet):
+        self.pets.remove(pet)
+        if not self.pets:
+            self.timer.stop()
+
+    def tick(self):
+        dt = self.clock.restart() / 1000.0
+        w = self.world()
+        self.still = 0.0 if w.cursor != self.cursor else self.still + dt
+        self.cursor = w.cursor
+        fast = self.still < self.CURSOR_GRACE
+        for p in list(self.pets):
+            fast = p.tick(dt, w) or fast
+        self.timer.setInterval(self.FAST_MS if fast else self.SLOW_MS)
+
+
+TICKER = None
+
+
+def ticker():
+    global TICKER
+    if TICKER is None:
+        TICKER = Ticker()
+    return TICKER
 
 
 class Pet(QWidget):
-    """A pet's window on screen. Interface used by the shop: Pet(name, size, chase), set_size, set_chase,
-    perform(action) with an INTERACTIONS action, dispose(). Preferences are saved by the shop, never here."""
+    """A pet's window on screen: draws what its PetLife decides. Interface used by the shop: Pet(name, size,
+    chase, frame) where frame(anim, i) gives a frame's path, set_size, set_chase, perform(action) with an
+    INTERACTIONS action, place, dispose.
+    Preferences are saved by the shop, never here."""
 
-    def __init__(self, name, size, chase):
+    def __init__(self, name, size, chase, frame):
         super().__init__(None)
         flags = (Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
                  | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
@@ -86,486 +124,59 @@ class Pet(QWidget):
         self.setFocusPolicy(Qt.NoFocus)
         self.setWindowTitle(f"Desktop Pet - {name}")
 
-        self.size_scale = size  # not `size`: that would hide QWidget.size()
-        self.chase_enabled = chase
-
-        self.raw = {}
-        for a in ANIMS:
-            for i in range(6):
-                self.raw[(a, i)] = QPixmap(str(PETS_DIR / name / "frames" / f"{a}_{i}.png"))
-        self.src_w = self.raw[("idle", 0)].width()
-        self.src_h = self.raw[("idle", 0)].height()
+        self.raw = {(a, i): QPixmap(str(frame(a, i)))  # frame(anim, i) -> path, from the catalogue
+                    for a in catalogue.ANIMS for i in range(catalogue.FRAMES)}
         self.cache = {}
-        self.cache_dpr = None  # pixel density the cached sprites were scaled for
+        self.cache_key = None  # (size, pixel density) the cached sprites were scaled for
         self.pfont = QFont("Segoe UI Symbol" if IS_WIN else "Helvetica", -1, QFont.Bold)  # particle glyphs
-        self.build_sizes()
-
-        # world state (x = centre of the cat, y = where its feet touch)
-        geo = QGuiApplication.primaryScreen().availableGeometry()
-        self.x = random.uniform(geo.left() + 200, geo.right() - 200)
-        self.y = geo.top() + self.sh + self.margin
-        self.vx = self.vy = 0.0
-        self.airborne = True  # drops in from the top on launch
-        self.facing = random.choice((-1, 1))
-        self.posture = "stand"
-        self.plan = "stand"  # posture the cat will be in once the steps planned so far have run
-        self.energy = random.uniform(70, 100)
-        self.hit_wall = False
-
-        self.queue = []
-        self.step = None
-        self.frame_t = 0.0
-        self.fi = 0
-        self.cur = ("jump", 3)
-        self.override = None
-
-        self.held = False
-        self.press_pos = None
-        self.grab_offset = QPoint()
-        self.drag_v = [0.0, 0.0]
-        self.clicks = []
-
-        self.last_cursor = QCursor.pos()
-        self.cursor_speed = 0.0
-        self.interest = 0.0
-        self.chase_cooldown = 3.0
-        self.pet_t = 0.0
-        self.pet_emit = 0.0
-        self.particles = []
-        self.zzz_t = 0.0
+        idle = self.raw[("idle", 0)]
+        w = ticker().world()
+        self.life = PetLife((idle.width(), idle.height()), w, size=size, chase=chase, rng=random.Random())
+        self.frame = None
+        self.apply(self.life.advance(0.0, w))
         self.topmost_t = 0.0
+        ticker().add(self)
 
-        self.queue = self.land_steps()
-        self.clock = QElapsedTimer()
-        self.clock.start()
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.tick)
-        self.timer.start(TICK_MS)
+    # ------------------------------------------------------------ the shop's interface
+    def set_size(self, scale):
+        self.apply(self.life.handle(Configure(size=scale), ticker().world()))
 
-    # ------------------------------------------------------------ sprites
-    def build_sizes(self):
-        self.scale = self.size_scale * REF_H / self.src_h
-        self.sw = max(1, round(self.src_w * self.scale))
-        self.sh = max(1, round(self.src_h * self.scale))
-        self.margin = round(self.sh * 0.45)  # room above the head for hearts and z's
-        self.cache.clear()
-        self.setFixedSize(self.sw, self.sh + self.margin)
+    def set_chase(self, on):
+        self.life.handle(Configure(chase=on), ticker().world())
 
-    def pixmap(self, key, facing):
-        dpr = self.devicePixelRatioF() or 1.0
-        if dpr != self.cache_dpr:  # moved to a screen of another density: re-scale from the sources
-            self.cache.clear()
-            self.cache_dpr = dpr
-        ck = (key, facing)
-        pm = self.cache.get(ck)
-        if pm is None:
-            pm = self.raw[key].scaled(round(self.sw * dpr), round(self.sh * dpr),
-                                      Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            if facing < 0:
-                pm = pm.transformed(QTransform().scale(-1, 1))
-            pm.setDevicePixelRatio(dpr)
-            self.cache[ck] = pm
-        return pm
-
-    # ------------------------------------------------------------ geometry
-    def x_bounds(self):
-        rects = [s.availableGeometry() for s in QGuiApplication.screens()]
-        half = self.sw * 0.35
-        return min(r.left() for r in rects) + half, max(r.right() for r in rects) - half
-
-    def ground_at(self, x):
-        best = None
-        for s in QGuiApplication.screens():
-            g = s.availableGeometry()
-            if g.left() <= x <= g.right():
-                bottom = g.bottom() + 1
-                if g.top() <= self.y <= bottom + 5:
-                    return bottom
-                if best is None:
-                    best = bottom
-        if best is None:
-            best = QGuiApplication.primaryScreen().availableGeometry().bottom() + 1
-        return best
-
-    def sprite_rect_global(self):
-        p = self.pos()
-        return QRectF(p.x() + self.sw * 0.2, p.y() + self.margin + self.sh * 0.3,
-                      self.sw * 0.6, self.sh * 0.7)
-
-    def k(self, v):
-        return v * self.scale
-
-    # ------------------------------------------------------------ posture
-    def infer_posture(self):
-        a = self.cur[0]
-        if a == "sleep":
-            return "lie"
-        if a in ("sit", "play"):
-            return "sit" if self.cur[1] >= 3 or a == "play" else "stand"
-        return "stand"
-
-    def set_posture(self, p):
-        def f():
-            self.posture = p
-        return f
-
-    def begin_plan(self):
-        self.plan = self.posture
-
-    def to_stand(self):
-        p, self.plan = self.plan, "stand"
-        if p == "sit":
-            return [Step("sit", [5, 4, 3, 2, 1, 0], fps=11, posture="stand")]
-        if p == "lie":
-            return [Step("sleep", [5, 4, 3, 2, 1, 0], fps=8),
-                    Step("sit", [2, 1, 0], fps=9, posture="stand")]
-        return []
-
-    def to_sit(self):
-        p, self.plan = self.plan, "sit"
-        if p == "stand":
-            return [Step("sit", [0, 1, 2, 3, 4, 5], fps=9, posture="sit")]
-        if p == "lie":
-            return [Step("sleep", [3, 2, 1, 0], fps=7),
-                    Step("sit", [3, 4, 5], fps=8, posture="sit")]
-        return []
-
-    def to_lie(self):
-        p, self.plan = self.plan, "lie"
-        if p == "stand":
-            return [Step("sit", [0, 1, 2], fps=8),
-                    Step("sleep", [0, 1, 2, 3, 4, 5], fps=4, posture="lie")]
-        if p == "sit":
-            return [Step("sit", [5, 4, 3], fps=8),
-                    Step("sleep", [0, 1, 2, 3, 4, 5], fps=4, posture="lie")]
-        return []
-
-    # ------------------------------------------------------------ behaviours
-    def idle_steps(self):
-        seq = [0] * random.randint(10, 26)
-        if random.random() < 0.8:
-            seq += [2, 3, 3, 2] + [0] * random.randint(4, 12)
-        if random.random() < 0.4:
-            seq += [4, 5, 5, 5, 4] + [0] * random.randint(3, 8)
-        return self.to_stand() + [Step("idle", seq, fps=7)]
-
-    def wander_steps(self, fast=False):
-        lo, hi = self.x_bounds()
-        dist = random.uniform(self.k(250), self.k(1100)) * (1.8 if fast else 1)
-        direction = random.choice((-1, 1))
-        if self.x + direction * dist > hi or self.x + direction * dist < lo:
-            direction = -direction
-        target = min(hi, max(lo, self.x + direction * dist))
-
-        def start():
-            self.facing = 1 if target > self.x else -1
-        anim, fps, speed = ("run", 14, RUN) if fast else ("walk", 10, WALK)
-        steps = self.to_stand()
-        steps.append(Step(anim, range(6), fps=fps, speed=speed, on_start=start,
-                          until=lambda: abs(self.x - target) < self.k(6) or self.hit_wall))
-        if fast and random.random() < 0.5:
-            steps += self.jump_steps(self.facing * self.k(260), -self.k(900))
-        return steps
-
-    def zoomies_steps(self):
-        def start():
-            self.facing = random.choice((-1, 1))
-        return self.to_stand() + [
-            Step("run", range(6), fps=15, speed=RUN * 1.15, on_start=start,
-                 duration=random.uniform(2.0, 4.5), on_wall="turn"),
-            Step("idle", [0] * 6, fps=7),
-        ]
-
-    def sit_steps(self):
-        steps = self.to_sit() + [Step("sit", [5], fps=2, duration=random.uniform(3, 9), posture="sit")]
-        if random.random() < 0.45:
-            steps += self.play_steps()
-            steps.append(Step("sit", [5], fps=2, duration=random.uniform(1.5, 4), posture="sit"))
-        return steps
-
-    def play_steps(self, rounds=None):
-        steps = self.to_sit()
-        for _ in range(rounds or random.randint(1, 3)):
-            steps.append(Step("play", [0, 1, 2, 3, 4, 3, 4, 5], fps=9, posture="sit"))
-            steps.append(Step("play", [5], fps=2, duration=random.uniform(0.2, 0.9), posture="sit"))
-        return steps
-
-    def stretch_steps(self):
-        seq = [0, 1, 2, 3, 3, 4, 4, 4, 3, 3, 4, 4, 2, 5, 5, 0]
-        return self.to_stand() + [Step("stretch", seq, fps=6, posture="stand")]
-
-    def nap_steps(self, length=None):
-        length = length or random.uniform(25, 70)
-
-        def snooze(dt):
-            self.energy = min(100, self.energy + dt * 100 / max(20, length))
-            self.zzz_t += dt
-            if self.zzz_t > 1.6:
-                self.zzz_t = 0
-                self.emit(random.choice("zZ"), QColor(120, 150, 230), size=0.11)
-        sleep = Step("sleep", [3, 4, 5, 4], fps=0.9, duration=length, on_tick=snooze,
-                     posture="lie", interruptible=False)
-        steps = self.to_lie() + [sleep] + self.to_stand()
-        if random.random() < 0.7:
-            steps += self.stretch_steps()
-        return steps
-
-    def hop_steps(self):
-        return self.to_stand() + self.jump_steps(self.facing * self.k(random.uniform(0, 260)),
-                                                 -self.k(random.uniform(650, 950)))
-
-    def jump_steps(self, vx, vy):
-        def launch():
-            self.vx, self.vy = vx, vy
-            if vx:
-                self.facing = 1 if vx > 0 else -1
-            self.airborne = True
-            self.posture = "stand"
-        self.plan = "stand"
-        return [Step("jump", [0, 1], fps=10),
-                Step("jump", [2], fps=10, on_start=launch, on_tick=self.air_frame,
-                     until=lambda: not self.airborne, interruptible=False)] + self.land_steps(air=False)
-
-    def land_steps(self, air=True):
-        steps = []
-        if air:
-            steps.append(Step("jump", [3], fps=10, on_tick=self.air_frame,
-                              until=lambda: not self.airborne, interruptible=False))
-        steps.append(Step("jump", [4, 5], fps=10, posture="stand", interruptible=False))
-        return steps
-
-    def air_frame(self, dt):
-        s = self.step
-        near = self.ground_at(self.x) - self.y < self.k(45)
-        if self.vy < -self.k(150):
-            s.frames = [2]
-        elif self.vy > 0 and near:
-            s.frames = [4]
-        else:
-            s.frames = [3]
-
-    # chase ---------------------------------------------------------------
-    def chase_steps(self):
-        def tick(dt):
-            c = QCursor.pos()
-            dx = c.x() - self.x
-            self.facing = 1 if dx > 0 else -1
-            s = self.step
-            if abs(dx) > self.k(320):
-                s.anim, s.fps, s.speed = "run", 15, RUN
-            else:
-                s.anim, s.fps, s.speed = "walk", 11, WALK * 1.3
-
-        def reached():
-            return abs(QCursor.pos().x() - self.x) < self.k(30) or self.hit_wall
-
-        def done():
-            self.begin_plan()
-            self.chase_cooldown = random.uniform(5, 12)
-            self.energy -= 4
-            c = QCursor.pos()
-            above = self.ground_at(self.x) - c.y()
-            if self.k(90) < above < self.k(900) and abs(c.x() - self.x) < self.k(200):
-                vy = -math.sqrt(2 * GRAVITY * self.scale * min(above, self.k(700)))
-                t_up = -vy / (GRAVITY * self.scale)
-                vx = (c.x() - self.x) / max(0.25, t_up)
-                self.push_front(self.jump_steps(vx, vy) + self.idle_steps())
-            else:
-                self.push_front(self.play_steps(rounds=random.randint(1, 2)) + self.sit_steps())
-        return self.to_stand() + [Step("run", range(6), fps=15, speed=RUN, on_tick=tick,
-                                       until=reached, on_end=done, max_time=9)]
-
-    def run_away_steps(self):
-        def start():
-            self.facing = -1 if QCursor.pos().x() > self.x else 1
-            self.emit("!", QColor(230, 80, 60), size=0.16)
-        return self.to_stand() + [
-            Step("run", range(6), fps=16, speed=RUN * 1.3, on_start=start,
-                 duration=random.uniform(1.2, 2.2), on_wall="turn"),
-            Step("idle", [0] * 8, fps=7),
-        ] + self.sit_steps()
-
-    # ------------------------------------------------------------ brain
-    def decide(self):
-        self.begin_plan()
-        if self.energy < 25 and random.random() < 0.75:
-            self.queue = self.nap_steps()
-            return
-        options = [
-            (self.idle_steps, 22),
-            (lambda: self.wander_steps(), 30),
-            (lambda: self.wander_steps(fast=True), 7 if self.energy > 40 else 2),
-            (self.zoomies_steps, 4 if self.energy > 60 else 0),
-            (self.sit_steps, 16),
-            (lambda: self.play_steps() + self.sit_steps(), 7),
-            (self.stretch_steps, 6),
-            (self.hop_steps, 5 if self.energy > 30 else 1),
-            (self.nap_steps, 3 if self.energy < 70 else 0),
-        ]
-        total = sum(w for _, w in options)
-        r = random.uniform(0, total)
-        for fn, w in options:
-            r -= w
-            if r <= 0:
-                self.queue = fn()
-                return
-        self.queue = self.idle_steps()
-
-    def push_front(self, steps):
-        self.queue[0:0] = steps
-
-    def interrupt(self, builder):
-        self.posture = self.infer_posture()
-        self.begin_plan()
-        self.step = None
-        self.queue = builder()
-
-    def start_next(self):
-        if not self.queue:
-            self.decide()
-        self.step = self.queue.pop(0)
-        self.step.elapsed = 0.0
-        self.fi = 0
-        self.frame_t = 0.0
-        self.hit_wall = False
-        if self.step.on_start:
-            self.step.on_start()
-
-    def run_step(self, dt):
-        if self.step is None:
-            self.start_next()
-        s = self.step
-        s.elapsed += dt
-        if s.on_tick:
-            s.on_tick(dt)
-
-        if s.speed and not self.airborne:
-            lo, hi = self.x_bounds()
-            nx = self.x + self.facing * self.k(s.speed) * dt
-            if nx <= lo or nx >= hi:
-                nx = min(hi, max(lo, nx))
-                if s.on_wall == "turn":
-                    self.facing = -self.facing
-                else:
-                    self.hit_wall = True
-            self.x = nx
-
-        self.frame_t += dt
-        period = 1.0 / s.fps
-        while self.frame_t >= period:
-            self.frame_t -= period
-            self.fi += 1
-        n = len(s.frames)
-        looping = s.duration is not None or s.until is not None
-        if looping:
-            idx = self.fi % n
-            done = ((s.duration is not None and s.elapsed >= s.duration)
-                    or (s.until is not None and s.until()))
-        else:
-            done = self.fi >= n * s.loops
-            idx = n - 1 if done else self.fi % n
-        done = done or s.elapsed > s.max_time
-        f = s.frames[idx]
-        self.cur = f if isinstance(f, tuple) else (s.anim, f)
-
-        if done:
-            if s.posture:
-                self.posture = s.posture
-            self.step = None
-            if s.on_end:
-                s.on_end()
-
-    # ------------------------------------------------------------ loop
-    def tick(self):
-        dt = min(0.1, self.clock.restart() / 1000.0)
-        c = QCursor.pos()
-        d = math.hypot(c.x() - self.last_cursor.x(), c.y() - self.last_cursor.y())
-        self.cursor_speed = self.cursor_speed * 0.8 + (d / max(dt, 1e-3)) * 0.2
-        self.last_cursor = c
-
-        if self.isVisible():
-            if self.held:
-                self.update_held(c, dt)
-            else:
-                self.physics(dt)
-                self.curiosity(c, dt)
-                self.petting(c, dt)
-                self.run_step(dt)
-                drain = 1.6 if self.cur[0] == "run" else 0.5
-                if self.posture != "lie":
-                    self.energy = max(0, self.energy - drain * dt)
-            self.update_particles(dt)
-            self.place()
-            self.update()
-            self.keep_on_top(dt)
-
-    def physics(self, dt):
-        ground = self.ground_at(self.x)
-        if not self.airborne and ground > self.y + 2:
-            self.airborne = True  # walked off a ledge (e.g. onto a lower monitor)
-            self.vx, self.vy = 0.0, 0.0
-        if not self.airborne:
-            self.y = ground
-            return
-        self.vy += GRAVITY * self.scale * dt
-        self.x += self.vx * dt
-        self.y += self.vy * dt
-        lo, hi = self.x_bounds()
-        if self.x < lo or self.x > hi:
-            self.x = min(hi, max(lo, self.x))
-            self.vx = -self.vx * 0.3
-        ground = self.ground_at(self.x)
-        if self.y >= ground:
-            self.y = ground
-            self.airborne = False
-            self.vx = self.vy = 0.0
-
-    def curiosity(self, c, dt):
-        self.chase_cooldown = max(0.0, self.chase_cooldown - dt)
-        if not self.chase_enabled or self.chase_cooldown > 0:
-            self.interest = 0
-            return
-        dist = math.hypot(c.x() - self.x, c.y() - (self.y - self.k(80)))
-        if self.cursor_speed > 700 and dist < self.k(900):
-            self.interest += dt * (2.0 if dist < self.k(400) else 1.0)
-        else:
-            self.interest = max(0.0, self.interest - dt * 0.6)
-        s = self.step
-        busy = s is not None and (not s.interruptible or s.on_end is not None)
-        if self.interest > 0.9 and not busy and not self.airborne and self.posture != "lie":
-            self.interest = 0
-            self.emit("!", QColor(240, 170, 40), size=0.14)
-            self.interrupt(self.chase_steps)
-
-    def petting(self, c, dt):
-        r = self.sprite_rect_global()
-        still = self.cursor_speed < 400
-        if r.contains(c.x(), c.y()) and not self.airborne and self.cur[0] in ("idle", "sit", "sleep", "play") and still:
-            self.pet_t += dt
-        else:
-            self.pet_t = max(0.0, self.pet_t - dt * 2)
-        self.override = None
-        if self.pet_t > 0.8:
-            if self.cur[0] == "idle":
-                self.override = ("idle", 3)  # eyes closed, enjoying it
-            self.pet_emit += dt
-            if self.pet_emit > 0.7:
-                self.pet_emit = 0
-                self.emit("♥", QColor(240, 90, 130), size=0.13)
-                self.energy = min(100, self.energy + 1)
-
-    def update_held(self, c, dt):
-        nx = c.x() - self.grab_offset.x()
-        ny = c.y() - self.grab_offset.y()
-        if dt > 0:
-            self.drag_v[0] = self.drag_v[0] * 0.6 + ((nx - self.x) / dt) * 0.4
-            self.drag_v[1] = self.drag_v[1] * 0.6 + ((ny - self.y) / dt) * 0.4
-        self.x, self.y = nx, ny
-        self.cur = ("jump", 2)
+    def perform(self, action):
+        """One of the shop's interactions: "call", "treat", "play" or "nap"."""
+        self.apply(self.life.handle(Command(action), ticker().world()))
 
     def place(self):
-        pad = round(2 * self.scale)
-        self.move(round(self.x - self.sw / 2), round(self.y - self.sh - self.margin + pad))
+        self.move(*self.frame.window[:2])
+
+    def dispose(self):
+        ticker().remove(self)
+        self.close()
+        self.deleteLater()
+
+    # ------------------------------------------------------------ loop
+    def tick(self, dt, world):
+        """Called by the ticker; returns whether this pet wants the full rate."""
+        if not self.isVisible():
+            return False
+        self.apply(self.life.advance(dt, world))
+        self.keep_on_top(dt)
+        return self.life.wants_fast()
+
+    def apply(self, frame):
+        old, self.frame = self.frame, frame
+        if frame == old:
+            return
+        x, y, w, h = frame.window
+        if old is None or old.window[2:] != (w, h):
+            self.setFixedSize(w, h)
+        if old is None or old.window[:2] != (x, y):
+            self.move(x, y)
+        if old is None or (old.sprite, old.facing, old.particles, old.window[2:]) != \
+                (frame.sprite, frame.facing, frame.particles, (w, h)):
+            self.update()
 
     def keep_on_top(self, dt):
         # Windows sometimes drops a topmost tool window behind the taskbar; re-assert it.
@@ -579,135 +190,56 @@ class Pet(QWidget):
         except Exception:
             pass
 
-    # ------------------------------------------------------------ particles
-    def emit(self, text, color, size=0.12):
-        hx = self.facing * self.sw * 0.18
-        self.particles.append({
-            "text": text, "color": color, "size": max(9, round(self.sh * size)),
-            "x": hx + random.uniform(-6, 6), "y": -self.sh * 0.78,
-            "vx": random.uniform(-8, 8), "vy": -random.uniform(18, 30), "life": 1.8, "age": 0.0,
-        })
-
-    def update_particles(self, dt):
-        for p in self.particles:
-            p["age"] += dt
-            p["x"] += p["vx"] * dt
-            p["y"] += p["vy"] * dt
-        self.particles = [p for p in self.particles if p["age"] < p["life"]]
-
     # ------------------------------------------------------------ painting
+    def pixmap(self, key, facing):
+        sw, sh = self.life.sw, self.life.sh
+        ck = (sw, sh, self.devicePixelRatioF() or 1.0)
+        if ck != self.cache_key:  # resized, or moved to a screen of another density: re-scale from the sources
+            self.cache.clear()
+            self.cache_key = ck
+        dpr = ck[2]
+        pm = self.cache.get((key, facing))
+        if pm is None:
+            pm = self.raw[key].scaled(round(sw * dpr), round(sh * dpr), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            if facing < 0:
+                pm = pm.transformed(QTransform().scale(-1, 1))
+            pm.setDevicePixelRatio(dpr)
+            self.cache[(key, facing)] = pm
+        return pm
+
     def paintEvent(self, _):
+        f = self.frame
         qp = QPainter(self)
         qp.setRenderHint(QPainter.SmoothPixmapTransform)
-        key = self.override or self.cur
-        qp.drawPixmap(0, self.margin, self.pixmap(key, self.facing))
-        if self.particles:
+        qp.drawPixmap(0, self.life.margin, self.pixmap(f.sprite, f.facing))
+        if f.particles:
             qp.setRenderHint(QPainter.Antialiasing)
-            for p in self.particles:
-                a = max(0.0, 1 - p["age"] / p["life"])
-                col = QColor(p["color"])
-                col.setAlphaF(a)
-                self.pfont.setPixelSize(p["size"])
+            for p in f.particles:
+                col = QColor(*p.rgb)
+                col.setAlphaF(p.alpha)
+                self.pfont.setPixelSize(p.px)
                 qp.setFont(self.pfont)
                 qp.setPen(col)
-                px = self.sw / 2 + p["x"]
-                py = self.margin + self.sh + p["y"]
-                qp.drawText(QRectF(px - 20, py - 20, 40, 40), Qt.AlignCenter, p["text"])
+                qp.drawText(QRectF(p.x - 20, p.y - 20, 40, 40), Qt.AlignCenter, p.text)
         qp.end()
 
     # ------------------------------------------------------------ mouse
+    def mouse(self, event):
+        self.apply(self.life.handle(event, ticker().world()))
+
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
-            self.press_pos = e.globalPosition().toPoint()
-            self.grab_offset = QPoint(round(self.press_pos.x() - self.x), round(self.press_pos.y() - self.y))
+            g = e.globalPosition().toPoint()
+            self.mouse(PointerDown(g.x(), g.y()))
 
     def mouseMoveEvent(self, e):
-        if self.press_pos is None or self.held:
-            return
         g = e.globalPosition().toPoint()
-        if (g - self.press_pos).manhattanLength() > 6:
-            self.held = True
-            self.step = None
-            self.queue = []
-            self.airborne = False
-            self.drag_v = [0.0, 0.0]
-            # hold it by the scruff, not by whichever pixel was clicked
-            self.grab_offset = QPoint(0, -round(self.sh * 0.75))
+        self.mouse(PointerMove(g.x(), g.y()))
 
     def mouseReleaseEvent(self, e):
-        if e.button() != Qt.LeftButton:
-            return
-        if self.held:
-            self.held = False
-            self.posture = "stand"
-            self.airborne = True
-            cap = self.k(1800)
-            self.vx = max(-cap, min(cap, self.drag_v[0]))
-            self.vy = max(-cap, min(cap, self.drag_v[1]))
-            if abs(self.vx) > 30:
-                self.facing = 1 if self.vx > 0 else -1
-            self.step = None
-            self.begin_plan()
-            self.queue = self.land_steps() + self.idle_steps()
-        elif self.press_pos is not None:
-            self.on_click()
-        self.press_pos = None
-
-    def on_click(self):
-        now = self.clock.msecsSinceReference() / 1000.0
-        self.clicks = [t for t in self.clicks if now - t < 1.6] + [now]
-        if self.airborne:
-            return
-        if len(self.clicks) >= 4:
-            self.clicks = []
-            self.interrupt(self.run_away_steps)
-        elif self.cur[0] == "sleep":
-            self.emit("!", QColor(230, 80, 60), size=0.16)
-            self.energy = max(self.energy, 45)
-            self.interrupt(lambda: self.to_stand() + self.stretch_steps() + self.idle_steps())
-        else:
-            self.emit("♥", QColor(240, 90, 130), size=0.14)
-            choice = random.random()
-            if choice < 0.4:
-                self.interrupt(lambda: self.hop_steps() + self.idle_steps())
-            elif choice < 0.75:
-                self.interrupt(lambda: self.play_steps(rounds=1) + self.sit_steps())
-            else:
-                self.emit("♪", QColor(160, 110, 220), size=0.12)
-                self.interrupt(self.idle_steps)
-
-    # ------------------------------------------------------------ commands
-    def set_size(self, scale):
-        self.size_scale = scale
-        self.build_sizes()
-
-    def set_chase(self, on):
-        self.chase_enabled = on
-
-    def perform(self, action):
-        """One of the shop's interactions: "call", "treat", "play" or "nap"."""
-        {"call": self.come_here, "treat": self.on_click, "play": self.play, "nap": self.force_nap}[action]()
-
-    def dispose(self):
-        self.timer.stop()
-        self.close()
-        self.deleteLater()
-
-    def force_nap(self):
-        if not self.airborne and not self.held:
-            self.interrupt(lambda: self.nap_steps(random.uniform(40, 90)))
-
-    def wake(self):
-        if self.cur[0] == "sleep":
-            self.interrupt(lambda: self.to_stand() + self.stretch_steps())
-
-    def play(self):
-        if not self.airborne and not self.held:
-            self.interrupt(lambda: self.play_steps(rounds=2) + self.sit_steps())
-
-    def come_here(self):
-        if not self.airborne and not self.held:
-            self.interrupt(self.chase_steps)
+        if e.button() == Qt.LeftButton:
+            g = e.globalPosition().toPoint()
+            self.mouse(PointerUp(g.x(), g.y()))
 
 
 # ---------------------------------------------------------------- Windows autostart
@@ -1665,11 +1197,12 @@ def pets_root():
 class QtStage:
     """The Shop's Stage: a Pet window for each pet that is out."""
 
-    def __init__(self):
+    def __init__(self, stock):
+        self.stock = stock
         self.windows = {}  # pet -> (window, size, chase)
 
     def let_out(self, pet, size, chase):
-        w = Pet(pet, size, chase)
+        w = Pet(pet, size, chase, lambda a, i: self.stock.frame(pet, a, i))
         w.place()
         w.show()
         self.windows[pet] = (w, size, chase)
@@ -1693,11 +1226,9 @@ class QtStage:
 
 
 def build_tray(app, root=None):
-    global PETS_DIR
-    PETS_DIR = root or pets_root()
-    stock = Catalogue(PETS_DIR, lambda p: QFile.moveToTrash(str(p)))
+    stock = Catalogue(root or pets_root(), lambda p: QFile.moveToTrash(str(p)))
     # QSettings: scope from the app's organization/application names (set in main)
-    shop = Shop([(e.name, e.family) for e in stock.pets()], QSettings(), QtStage())
+    shop = Shop([(e.name, e.family) for e in stock.pets()], QSettings(), QtStage(stock))
     panel = PetsPanel(shop, stock)
 
     face = (shop.out() or shop.names())[:1]  # an empty shop still gets an icon
