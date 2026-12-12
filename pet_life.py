@@ -468,8 +468,15 @@ class PetLife:
         return self.idle_steps
 
     def interrupt(self, builder):
-        self.posture = self.infer_posture()
+        s = self.step
         self.step = None
+        if isinstance(s, Pose) and s.posture is None:
+            # halfway through a posture change (only its last step sets a posture): finish it from here
+            # rather than guess the posture from the frame and play the change again
+            last = self.queue[0]
+            self.queue = [replace(s, frames=s.frames[self.fi:]), last] + builder(Routine(last.posture)).steps
+            return
+        self.posture = self.infer_posture()
         self.queue = builder(Routine(self.posture)).steps
 
     # ------------------------------------------------------------ performing steps

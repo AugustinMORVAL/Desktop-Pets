@@ -215,3 +215,17 @@ def test_treats_make_a_pet_happy_and_never_run_away():
         life.advance(0.05, w)
     life.handle(Command("treat"), w)
     assert not has(run(life, 3, w), "!", RED)
+
+
+def test_interrupting_the_stand_up_does_not_replay_it():
+    life = make(seed=5)
+    w = world()
+    settle(life, w)
+    life.handle(Command("nap"), w)
+    run(life, 5, w)
+    click(life, w)  # wakes: stands up from lying
+    while life.cur != ("sleep", 0):
+        life.advance(DT, w)
+    click(life, w)
+    shown = [f.sprite for f in run(life, 3, w)]
+    assert ("sleep", 5) not in shown and ("sit", 0) in shown
