@@ -174,12 +174,13 @@ PALETTES = {
         "$edge": "rgba(255, 255, 255, 46)", "$line": "rgba(255, 255, 255, 40)", "$sub": "#ececec"},
         ("#080808", "#1f1f1f", "#7a7a7a", "#2c2c2c")),
 }
+DEFAULT_PALETTE = "warm"  # matches the shop-front banners; used until someone picks one in Settings
 ZOOMS = (0.9, 1.0, 1.1, 1.25)  # text size, Settings → Appearance; Ctrl + / Ctrl - / Ctrl 0 in the window
 
 
-def hub_css(palette="neutral", zoom=1.0):
+def hub_css(palette=DEFAULT_PALETTE, zoom=1.0):
     css = HUB_CSS
-    for token, value in PALETTES.get(palette, PALETTES["neutral"])[2].items():
+    for token, value in PALETTES.get(palette, PALETTES[DEFAULT_PALETTE])[2].items():
         css = css.replace(token, value)
     return re.sub(r"font-size: (\d+)px", lambda m: f"font-size: {round(int(m.group(1)) * zoom)}px", css)
 
@@ -1998,9 +1999,9 @@ class Hub(QWidget):
         self.setProperty("mica", self.mica)
         # the window's own preferences (Settings), in the app's settings scope beside the shop's
         self.prefs = QSettings()
-        self.palette = str(self.prefs.value("window/palette", "neutral"))
+        self.palette = str(self.prefs.value("window/palette", DEFAULT_PALETTE))
         if self.palette not in PALETTES:
-            self.palette = "neutral"
+            self.palette = DEFAULT_PALETTE
         try:
             self.zoom = min(ZOOMS, key=lambda z: abs(z - float(self.prefs.value("window/zoom", 1.0))))
         except (TypeError, ValueError):

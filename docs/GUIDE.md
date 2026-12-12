@@ -46,7 +46,7 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 - **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
 - **Settings:** the sidebar turns into its sections (**Back** returns to where you were):
   - **General:** start with Windows; open the pets folder; **Quit**.
-  - **Appearance:** the window's palette, picked from previews (Neutral, Warm, High contrast), and zoom
+  - **Appearance:** the window's palette, picked from previews (Warm, the default, Neutral or High contrast), and zoom
     (also **Ctrl +**, **Ctrl −**, **Ctrl 0**).
   - **About:** links to the project, reporting an issue and the changelog; **Copy** system
     information for a bug report (versions and pet counts, no names or files).
