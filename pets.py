@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCom
                                QLabel, QLineEdit, QSizePolicy, QSystemTrayIcon, QToolButton, QToolTip,
                                QVBoxLayout, QWidget)
 
+from pet_life import Deferred, Routine, Step
+
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 PETS_DIR = Path(BASE) / "pets"
 ANIMS = ["idle", "walk", "run", "sit", "sleep", "jump", "play", "stretch"]
@@ -39,34 +41,6 @@ WALK = 120
 RUN = 430
 GRAVITY = 2600
 TICK_MS = 16
-
-
-class Step:
-    """One piece of animation: a frame sequence, optionally moving the cat.
-
-    frames: ints (indexes into `anim`) or (anim, index) tuples to mix rows.
-    Without duration/until the sequence plays `loops` times; otherwise it loops
-    until the duration passes or `until()` is true.
-    """
-
-    def __init__(self, anim, frames, fps=8, loops=1, duration=None, speed=0.0,
-                 until=None, on_start=None, on_tick=None, on_end=None,
-                 posture=None, interruptible=True, on_wall="stop", max_time=20.0):
-        self.anim = anim
-        self.frames = list(frames)
-        self.fps = fps
-        self.loops = loops
-        self.duration = duration
-        self.speed = speed
-        self.until = until
-        self.on_start = on_start
-        self.on_tick = on_tick
-        self.on_end = on_end
-        self.posture = posture
-        self.interruptible = interruptible
-        self.on_wall = on_wall
-        self.max_time = max_time
-        self.elapsed = 0.0
 
 
 class Pet(QWidget):
@@ -106,7 +80,6 @@ class Pet(QWidget):
         self.airborne = True  # drops in from the top on launch
         self.facing = random.choice((-1, 1))
         self.posture = "stand"
-        self.plan = "stand"  # posture the cat will be in once the steps planned so far have run
         self.energy = random.uniform(70, 100)
         self.hit_wall = False
 
@@ -133,7 +106,7 @@ class Pet(QWidget):
         self.zzz_t = 0.0
         self.topmost_t = 0.0
 
-        self.queue = self.land_steps()
+        self.queue = self.land_steps(Routine("stand")).steps
         self.clock = QElapsedTimer()
         self.clock.start()
         self.timer = QTimer(self)
@@ -202,52 +175,16 @@ class Pet(QWidget):
             return "sit" if self.cur[1] >= 3 or a == "play" else "stand"
         return "stand"
 
-    def set_posture(self, p):
-        def f():
-            self.posture = p
-        return f
-
-    def begin_plan(self):
-        self.plan = self.posture
-
-    def to_stand(self):
-        p, self.plan = self.plan, "stand"
-        if p == "sit":
-            return [Step("sit", [5, 4, 3, 2, 1, 0], fps=11, posture="stand")]
-        if p == "lie":
-            return [Step("sleep", [5, 4, 3, 2, 1, 0], fps=8),
-                    Step("sit", [2, 1, 0], fps=9, posture="stand")]
-        return []
-
-    def to_sit(self):
-        p, self.plan = self.plan, "sit"
-        if p == "stand":
-            return [Step("sit", [0, 1, 2, 3, 4, 5], fps=9, posture="sit")]
-        if p == "lie":
-            return [Step("sleep", [3, 2, 1, 0], fps=7),
-                    Step("sit", [3, 4, 5], fps=8, posture="sit")]
-        return []
-
-    def to_lie(self):
-        p, self.plan = self.plan, "lie"
-        if p == "stand":
-            return [Step("sit", [0, 1, 2], fps=8),
-                    Step("sleep", [0, 1, 2, 3, 4, 5], fps=4, posture="lie")]
-        if p == "sit":
-            return [Step("sit", [5, 4, 3], fps=8),
-                    Step("sleep", [0, 1, 2, 3, 4, 5], fps=4, posture="lie")]
-        return []
-
     # ------------------------------------------------------------ behaviours
-    def idle_steps(self):
+    def idle_steps(self, r):
         seq = [0] * random.randint(10, 26)
         if random.random() < 0.8:
             seq += [2, 3, 3, 2] + [0] * random.randint(4, 12)
         if random.random() < 0.4:
             seq += [4, 5, 5, 5, 4] + [0] * random.randint(3, 8)
-        return self.to_stand() + [Step("idle", seq, fps=7)]
+        return r.do("stand", Step("idle", seq, fps=7))
 
-    def wander_steps(self, fast=False):
+    def wander_steps(self, r, fast=False):
         lo, hi = self.x_bounds()
         dist = random.uniform(self.k(250), self.k(1100)) * (1.8 if fast else 1)
         direction = random.choice((-1, 1))
@@ -258,41 +195,37 @@ class Pet(QWidget):
         def start():
             self.facing = 1 if target > self.x else -1
         anim, fps, speed = ("run", 14, RUN) if fast else ("walk", 10, WALK)
-        steps = self.to_stand()
-        steps.append(Step(anim, range(6), fps=fps, speed=speed, on_start=start,
-                          until=lambda: abs(self.x - target) < self.k(6) or self.hit_wall))
+        r.do("stand", Step(anim, range(6), fps=fps, speed=speed, on_start=start,
+                           until=lambda: abs(self.x - target) < self.k(6) or self.hit_wall))
         if fast and random.random() < 0.5:
-            steps += self.jump_steps(self.facing * self.k(260), -self.k(900))
-        return steps
+            r = self.jump_steps(r, self.facing * self.k(260), -self.k(900))
+        return r
 
-    def zoomies_steps(self):
+    def zoomies_steps(self, r):
         def start():
             self.facing = random.choice((-1, 1))
-        return self.to_stand() + [
-            Step("run", range(6), fps=15, speed=RUN * 1.15, on_start=start,
-                 duration=random.uniform(2.0, 4.5), on_wall="turn"),
-            Step("idle", [0] * 6, fps=7),
-        ]
+        return r.do("stand",
+                    Step("run", range(6), fps=15, speed=RUN * 1.15, on_start=start,
+                         duration=random.uniform(2.0, 4.5), on_wall="turn"),
+                    Step("idle", [0] * 6, fps=7))
 
-    def sit_steps(self):
-        steps = self.to_sit() + [Step("sit", [5], fps=2, duration=random.uniform(3, 9), posture="sit")]
+    def sit_steps(self, r):
+        r.do("sit", Step("sit", [5], fps=2, duration=random.uniform(3, 9)))
         if random.random() < 0.45:
-            steps += self.play_steps()
-            steps.append(Step("sit", [5], fps=2, duration=random.uniform(1.5, 4), posture="sit"))
-        return steps
+            self.play_steps(r).do("sit", Step("sit", [5], fps=2, duration=random.uniform(1.5, 4)))
+        return r
 
-    def play_steps(self, rounds=None):
-        steps = self.to_sit()
+    def play_steps(self, r, rounds=None):
         for _ in range(rounds or random.randint(1, 3)):
-            steps.append(Step("play", [0, 1, 2, 3, 4, 3, 4, 5], fps=9, posture="sit"))
-            steps.append(Step("play", [5], fps=2, duration=random.uniform(0.2, 0.9), posture="sit"))
-        return steps
+            r.do("sit", Step("play", [0, 1, 2, 3, 4, 3, 4, 5], fps=9),
+                 Step("play", [5], fps=2, duration=random.uniform(0.2, 0.9)))
+        return r
 
-    def stretch_steps(self):
+    def stretch_steps(self, r):
         seq = [0, 1, 2, 3, 3, 4, 4, 4, 3, 3, 4, 4, 2, 5, 5, 0]
-        return self.to_stand() + [Step("stretch", seq, fps=6, posture="stand")]
+        return r.do("stand", Step("stretch", seq, fps=6))
 
-    def nap_steps(self, length=None):
+    def nap_steps(self, r, length=None):
         length = length or random.uniform(25, 70)
 
         def snooze(dt):
@@ -301,36 +234,33 @@ class Pet(QWidget):
             if self.zzz_t > 1.6:
                 self.zzz_t = 0
                 self.emit(random.choice("zZ"), QColor(120, 150, 230), size=0.11)
-        sleep = Step("sleep", [3, 4, 5, 4], fps=0.9, duration=length, on_tick=snooze,
-                     posture="lie", interruptible=False)
-        steps = self.to_lie() + [sleep] + self.to_stand()
+        sleep = Step("sleep", [3, 4, 5, 4], fps=0.9, duration=length, on_tick=snooze, interruptible=False)
+        r.do("lie", sleep).to("stand")
         if random.random() < 0.7:
-            steps += self.stretch_steps()
-        return steps
+            self.stretch_steps(r)
+        return r
 
-    def hop_steps(self):
-        return self.to_stand() + self.jump_steps(self.facing * self.k(random.uniform(0, 260)),
-                                                 -self.k(random.uniform(650, 950)))
+    def hop_steps(self, r):
+        return self.jump_steps(r, self.facing * self.k(random.uniform(0, 260)),
+                               -self.k(random.uniform(650, 950)))
 
-    def jump_steps(self, vx, vy):
+    def jump_steps(self, r, vx, vy):
         def launch():
             self.vx, self.vy = vx, vy
             if vx:
                 self.facing = 1 if vx > 0 else -1
             self.airborne = True
             self.posture = "stand"
-        self.plan = "stand"
-        return [Step("jump", [0, 1], fps=10),
-                Step("jump", [2], fps=10, on_start=launch, on_tick=self.air_frame,
-                     until=lambda: not self.airborne, interruptible=False)] + self.land_steps(air=False)
+        r.do("stand", Step("jump", [0, 1], fps=10),
+             Step("jump", [2], fps=10, on_start=launch, on_tick=self.air_frame,
+                  until=lambda: not self.airborne, interruptible=False))
+        return self.land_steps(r, air=False)
 
-    def land_steps(self, air=True):
-        steps = []
+    def land_steps(self, r, air=True):
         if air:
-            steps.append(Step("jump", [3], fps=10, on_tick=self.air_frame,
-                              until=lambda: not self.airborne, interruptible=False))
-        steps.append(Step("jump", [4, 5], fps=10, posture="stand", interruptible=False))
-        return steps
+            r.do("stand", Step("jump", [3], fps=10, on_tick=self.air_frame,
+                               until=lambda: not self.airborne, interruptible=False))
+        return r.do("stand", Step("jump", [4, 5], fps=10, interruptible=False))
 
     def air_frame(self, dt):
         s = self.step
@@ -343,7 +273,7 @@ class Pet(QWidget):
             s.frames = [3]
 
     # chase ---------------------------------------------------------------
-    def chase_steps(self):
+    def chase_steps(self, r):
         def tick(dt):
             c = QCursor.pos()
             dx = c.x() - self.x
@@ -357,8 +287,7 @@ class Pet(QWidget):
         def reached():
             return abs(QCursor.pos().x() - self.x) < self.k(30) or self.hit_wall
 
-        def done():
-            self.begin_plan()
+        def after(r):
             self.chase_cooldown = random.uniform(5, 12)
             self.energy -= 4
             c = QCursor.pos()
@@ -367,61 +296,58 @@ class Pet(QWidget):
                 vy = -math.sqrt(2 * GRAVITY * self.scale * min(above, self.k(700)))
                 t_up = -vy / (GRAVITY * self.scale)
                 vx = (c.x() - self.x) / max(0.25, t_up)
-                self.push_front(self.jump_steps(vx, vy) + self.idle_steps())
-            else:
-                self.push_front(self.play_steps(rounds=random.randint(1, 2)) + self.sit_steps())
-        return self.to_stand() + [Step("run", range(6), fps=15, speed=RUN, on_tick=tick,
-                                       until=reached, on_end=done, max_time=9)]
+                return self.idle_steps(self.jump_steps(r, vx, vy))
+            return self.sit_steps(self.play_steps(r, rounds=random.randint(1, 2)))
+        # not interruptible: curiosity must not restart a chase that is under way
+        return r.do("stand", Step("run", range(6), fps=15, speed=RUN, on_tick=tick, until=reached,
+                                  max_time=9, interruptible=False)).defer(after)
 
-    def run_away_steps(self):
+    def run_away_steps(self, r):
         def start():
             self.facing = -1 if QCursor.pos().x() > self.x else 1
             self.emit("!", QColor(230, 80, 60), size=0.16)
-        return self.to_stand() + [
-            Step("run", range(6), fps=16, speed=RUN * 1.3, on_start=start,
-                 duration=random.uniform(1.2, 2.2), on_wall="turn"),
-            Step("idle", [0] * 8, fps=7),
-        ] + self.sit_steps()
+        r.do("stand",
+             Step("run", range(6), fps=16, speed=RUN * 1.3, on_start=start,
+                  duration=random.uniform(1.2, 2.2), on_wall="turn"),
+             Step("idle", [0] * 8, fps=7))
+        return self.sit_steps(r)
 
     # ------------------------------------------------------------ brain
-    def decide(self):
-        self.begin_plan()
+    def choose(self):
         if self.energy < 25 and random.random() < 0.75:
-            self.queue = self.nap_steps()
-            return
+            return self.nap_steps
         options = [
             (self.idle_steps, 22),
-            (lambda: self.wander_steps(), 30),
-            (lambda: self.wander_steps(fast=True), 7 if self.energy > 40 else 2),
+            (self.wander_steps, 30),
+            (lambda r: self.wander_steps(r, fast=True), 7 if self.energy > 40 else 2),
             (self.zoomies_steps, 4 if self.energy > 60 else 0),
             (self.sit_steps, 16),
-            (lambda: self.play_steps() + self.sit_steps(), 7),
+            (lambda r: self.sit_steps(self.play_steps(r)), 7),
             (self.stretch_steps, 6),
             (self.hop_steps, 5 if self.energy > 30 else 1),
             (self.nap_steps, 3 if self.energy < 70 else 0),
         ]
-        total = sum(w for _, w in options)
-        r = random.uniform(0, total)
+        x = random.uniform(0, sum(w for _, w in options))
         for fn, w in options:
-            r -= w
-            if r <= 0:
-                self.queue = fn()
-                return
-        self.queue = self.idle_steps()
-
-    def push_front(self, steps):
-        self.queue[0:0] = steps
+            x -= w
+            if x <= 0:
+                return fn
+        return self.idle_steps
 
     def interrupt(self, builder):
         self.posture = self.infer_posture()
-        self.begin_plan()
         self.step = None
-        self.queue = builder()
+        self.queue = builder(Routine(self.posture)).steps
 
     def start_next(self):
-        if not self.queue:
-            self.decide()
-        self.step = self.queue.pop(0)
+        while True:
+            if not self.queue:
+                self.queue = self.choose()(Routine(self.posture)).steps
+            s = self.queue.pop(0)
+            if not isinstance(s, Deferred):
+                break
+            self.queue[0:0] = s.fn(Routine(self.posture)).steps
+        self.step = s
         self.step.elapsed = 0.0
         self.fi = 0
         self.frame_t = 0.0
@@ -454,24 +380,20 @@ class Pet(QWidget):
             self.frame_t -= period
             self.fi += 1
         n = len(s.frames)
-        looping = s.duration is not None or s.until is not None
-        if looping:
+        if s.duration is not None or s.until is not None:
             idx = self.fi % n
             done = ((s.duration is not None and s.elapsed >= s.duration)
                     or (s.until is not None and s.until()))
         else:
-            done = self.fi >= n * s.loops
+            done = self.fi >= n
             idx = n - 1 if done else self.fi % n
         done = done or s.elapsed > s.max_time
-        f = s.frames[idx]
-        self.cur = f if isinstance(f, tuple) else (s.anim, f)
+        self.cur = (s.anim, s.frames[idx])
 
         if done:
             if s.posture:
                 self.posture = s.posture
             self.step = None
-            if s.on_end:
-                s.on_end()
 
     # ------------------------------------------------------------ loop
     def tick(self):
@@ -529,7 +451,7 @@ class Pet(QWidget):
         else:
             self.interest = max(0.0, self.interest - dt * 0.6)
         s = self.step
-        busy = s is not None and (not s.interruptible or s.on_end is not None)
+        busy = s is not None and not s.interruptible
         if self.interest > 0.9 and not busy and not self.airborne and self.posture != "lie":
             self.interest = 0
             self.emit("!", QColor(240, 170, 40), size=0.14)
@@ -645,8 +567,7 @@ class Pet(QWidget):
             if abs(self.vx) > 30:
                 self.facing = 1 if self.vx > 0 else -1
             self.step = None
-            self.begin_plan()
-            self.queue = self.land_steps() + self.idle_steps()
+            self.queue = self.idle_steps(self.land_steps(Routine("stand"))).steps
         elif self.press_pos is not None:
             self.on_click()
         self.press_pos = None
@@ -662,14 +583,14 @@ class Pet(QWidget):
         elif self.cur[0] == "sleep":
             self.emit("!", QColor(230, 80, 60), size=0.16)
             self.energy = max(self.energy, 45)
-            self.interrupt(lambda: self.to_stand() + self.stretch_steps() + self.idle_steps())
+            self.interrupt(lambda r: self.idle_steps(self.stretch_steps(r)))
         else:
             self.emit("♥", QColor(240, 90, 130), size=0.14)
             choice = random.random()
             if choice < 0.4:
-                self.interrupt(lambda: self.hop_steps() + self.idle_steps())
+                self.interrupt(lambda r: self.idle_steps(self.hop_steps(r)))
             elif choice < 0.75:
-                self.interrupt(lambda: self.play_steps(rounds=1) + self.sit_steps())
+                self.interrupt(lambda r: self.sit_steps(self.play_steps(r, rounds=1)))
             else:
                 self.emit("♪", QColor(160, 110, 220), size=0.12)
                 self.interrupt(self.idle_steps)
@@ -693,15 +614,15 @@ class Pet(QWidget):
 
     def force_nap(self):
         if not self.airborne and not self.held:
-            self.interrupt(lambda: self.nap_steps(random.uniform(40, 90)))
+            self.interrupt(lambda r: self.nap_steps(r, random.uniform(40, 90)))
 
     def wake(self):
         if self.cur[0] == "sleep":
-            self.interrupt(lambda: self.to_stand() + self.stretch_steps())
+            self.interrupt(self.stretch_steps)
 
     def play(self):
         if not self.airborne and not self.held:
-            self.interrupt(lambda: self.play_steps(rounds=2) + self.sit_steps())
+            self.interrupt(lambda r: self.sit_steps(self.play_steps(r, rounds=2)))
 
     def come_here(self):
         if not self.airborne and not self.held:
