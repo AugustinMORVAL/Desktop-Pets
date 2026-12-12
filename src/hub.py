@@ -5,11 +5,13 @@ stays until you close it. It drives the same Shop and Catalogue as the pop-up, s
 New pages go in Hub.PAGES. Imports nothing from pets.py: that module runs as __main__.
 """
 import random
+import sys
 import threading
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QLinearGradient, QPainter,
+                           QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
@@ -57,72 +59,85 @@ def pets_line(n):
 
 
 # ---------------------------------------------------------------- look
-ACCENT, ACCENT_INK = "#f0a35e", "#1b1208"
+ACCENT, ACCENT_INK = "#f0a35e", "#000000"
+# Windows 11 (WinUI) dark: a Mica backdrop showing through, translucent layers and cards on it, 4 px controls
 HUB_CSS = """
-* { font-family: "Segoe UI", "Helvetica Neue", Arial; font-size: 13px; color: #efe6da; }
-QWidget#hub { background: #161412; }
-QLabel#brand { font-size: 17px; font-weight: 700; }
-QLabel#navSection, QLabel#section { color: #8b8178; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; }
+* { font-family: "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial; font-size: 14px; color: #ffffff; }
+QWidget#hub { background: #202020; }
+QWidget#hub[mica="true"] { background: transparent; }
+QLabel#brand { font-size: 14px; font-weight: 600; padding-left: 6px; }
 QPushButton#nav {
-    text-align: left; border: none; border-radius: 8px; padding: 7px 10px;
-    background: transparent; color: #d9cfc4; font-size: 14px;
+    text-align: left; border: none; border-radius: 4px; padding: 9px 12px 9px 44px;
+    background: transparent; color: #ffffff; font-size: 14px;
 }
-QPushButton#nav:hover { background: #221f1c; }
-QPushButton#nav:checked { background: #2a2622; color: #ffffff; font-weight: 600; }
-QFrame#content { background: #1b1917; border: 1px solid #2c2824; border-radius: 16px; }
-QFrame#group { background: #211e1b; border: 1px solid #2f2a26; border-radius: 12px; }
+QPushButton#nav:hover { background: rgba(255, 255, 255, 15); }
+QPushButton#nav:pressed { background: rgba(255, 255, 255, 10); color: #c5c5c5; }
+QPushButton#nav:checked { background: rgba(255, 255, 255, 15); }
+QFrame#content { background: rgba(58, 58, 58, 77); border: 1px solid rgba(0, 0, 0, 25); border-radius: 8px; }
+QFrame#group { background: rgba(255, 255, 255, 13); border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px; }
 QFrame#row { background: transparent; border: none; }
-QFrame#line { background: #2f2a26; border: none; max-height: 1px; min-height: 1px; }
-QLabel#heroTitle { font-size: 26px; font-weight: 700; background: transparent; }
-QLabel#heroSub { color: #d7c7b6; font-size: 13px; background: transparent; }
-QLabel#rowTitle { font-size: 14px; font-weight: 600; }
-QLabel#rowSub { color: #9a8f84; font-size: 12px; }
-QLabel#rowSub[error="true"] { color: #ff8a70; }
-QLabel#empty { color: #9a8f84; font-size: 13px; padding: 18px; }
+QFrame#line { background: rgba(0, 0, 0, 60); border: none; max-height: 1px; min-height: 1px; }
+QLabel#heroTitle { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 28px; font-weight: 600;
+                   background: transparent; }
+QLabel#heroSub { color: #e3d6c8; font-size: 14px; background: transparent; }
+QLabel#section { font-size: 14px; font-weight: 600; padding-top: 6px; }
+QLabel#rowTitle { font-size: 14px; }
+QLabel#rowSub { color: #c5c5c5; font-size: 12px; }
+QLabel#rowSub[error="true"] { color: #ff99a4; }
+QLabel#empty { color: #c5c5c5; font-size: 14px; padding: 18px; }
 QPushButton#primary {
-    background: ACCENT; color: ACCENT_INK; border: none; border-radius: 9px; padding: 8px 16px; font-weight: 700;
+    background: ACCENT; color: ACCENT_INK; border: 1px solid rgba(255, 255, 255, 20); border-radius: 4px;
+    padding: 6px 16px; font-weight: 600;
 }
-QPushButton#primary:hover { background: #f5b479; }
-QPushButton#primary:disabled { background: #5a4a3c; color: #2a2016; }
-QPushButton#ghost {
-    background: #2a2622; border: 1px solid #3a342e; border-radius: 9px; padding: 7px 14px;
+QPushButton#primary:hover { background: #f3b37a; }
+QPushButton#primary:pressed { background: #d99556; color: rgba(0, 0, 0, 160); }
+QPushButton#primary:disabled { background: rgba(255, 255, 255, 40); color: rgba(255, 255, 255, 93); border-color: transparent; }
+QPushButton#ghost, QPushButton#danger, QToolButton#icon {
+    background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18);
+    border-bottom-color: rgba(255, 255, 255, 10); border-radius: 4px; padding: 5px 12px;
 }
-QPushButton#ghost:hover { background: #332e29; }
-QPushButton#danger {
-    background: transparent; border: 1px solid #6a3328; color: #ff8a70; border-radius: 9px; padding: 7px 14px;
+QToolButton#icon { padding: 4px 10px; font-size: 13px; }
+QPushButton#ghost:hover, QPushButton#danger:hover, QToolButton#icon:hover { background: rgba(255, 255, 255, 21); }
+QPushButton#ghost:pressed, QPushButton#danger:pressed, QToolButton#icon:pressed {
+    background: rgba(255, 255, 255, 8); color: #c5c5c5;
 }
-QPushButton#danger:hover { background: #3a1f19; }
+QPushButton#danger { color: #ff99a4; }
+QToolButton#icon[armed="true"] { background: #c42b1c; border-color: #c42b1c; color: #ffffff; }
 QPushButton#play {
-    background: #211e1b; border: 1px solid #2f2a26; border-radius: 12px; padding: 14px 6px;
-    font-size: 14px; font-weight: 600;
+    background: rgba(255, 255, 255, 13); border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px;
+    padding: 16px 6px; font-size: 14px;
 }
-QPushButton#play:hover { background: #2a2622; border-color: #4a4038; }
-QPushButton#play:pressed { background: #332e29; }
-QToolButton#icon {
-    background: #2a2622; border: 1px solid #3a342e; border-radius: 8px; padding: 4px 9px; font-size: 12px;
-}
-QToolButton#icon:hover { background: #332e29; }
-QToolButton#icon[armed="true"] { background: #c4513b; border-color: #c4513b; color: #ffffff; }
+QPushButton#play:hover { background: rgba(255, 255, 255, 21); }
+QPushButton#play:pressed { background: rgba(255, 255, 255, 8); color: #c5c5c5; }
 QToolButton#seg {
-    background: #2a2622; border: 1px solid #3a342e; padding: 6px 14px; border-radius: 0;
+    background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18); padding: 5px 14px; border-radius: 0;
 }
-QToolButton#seg:checked { background: ACCENT; color: ACCENT_INK; font-weight: 700; border-color: ACCENT; }
+QToolButton#seg:hover { background: rgba(255, 255, 255, 21); }
+QToolButton#seg:checked { background: ACCENT; color: ACCENT_INK; font-weight: 600; border-color: ACCENT; }
 QToolButton#chip {
-    background: #1b1917; border: 1px solid #3a342e; border-radius: 10px; padding: 4px 8px 4px 4px; color: #9a8f84;
+    background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18); border-radius: 4px;
+    padding: 4px 10px 4px 4px; color: #ffffff;
 }
-QToolButton#chip:hover { border-color: #5a4e44; }
-QToolButton#chip:checked { background: #3a2a1c; border-color: ACCENT; color: #ffffff; font-weight: 600; }
-QLabel#chipSpecies { color: #8b8178; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding-top: 6px; }
+QToolButton#chip:hover { background: rgba(255, 255, 255, 21); }
+QToolButton#chip:checked { background: ACCENT; border-color: ACCENT; color: ACCENT_INK; font-weight: 600; }
+QLabel#chipSpecies { color: #c5c5c5; font-size: 12px; font-weight: 600; padding-top: 6px; }
 QLineEdit, QComboBox {
-    background: #141210; border: 1px solid #3a342e; border-radius: 8px; padding: 6px 8px;
+    background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18);
+    border-bottom: 1px solid rgba(255, 255, 255, 140); border-radius: 4px; padding: 5px 10px;
     selection-background-color: ACCENT; selection-color: ACCENT_INK;
 }
-QLineEdit:focus, QComboBox:focus { border-color: ACCENT; }
-QComboBox QAbstractItemView { background: #211e1b; border: 1px solid #3a342e; selection-background-color: #332e29; }
-QLabel#status { background: #211e1b; border: 1px solid #2f2a26; border-radius: 10px; padding: 8px 10px; color: #cfc5ba; }
+QLineEdit:hover, QComboBox:hover { background: rgba(255, 255, 255, 21); }
+QLineEdit:focus, QComboBox:focus { background: #1f1f1f; border-bottom: 2px solid ACCENT; }
+QComboBox QAbstractItemView {
+    background: #2c2c2c; border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px; padding: 4px;
+    selection-background-color: rgba(255, 255, 255, 15);
+}
+QLabel#status { background: rgba(255, 255, 255, 13); border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px;
+                padding: 8px 12px; color: #c5c5c5; }
+QToolTip { background: #2c2c2c; color: #ffffff; border: 1px solid rgba(0, 0, 0, 51); padding: 4px 8px; }
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }
-QScrollBar:vertical { background: transparent; width: 8px; margin: 4px 0; }
-QScrollBar::handle:vertical { background: #3a342e; border-radius: 4px; min-height: 30px; }
+QScrollBar:vertical { background: transparent; width: 6px; margin: 4px 2px 4px 0; }
+QScrollBar::handle:vertical { background: rgba(255, 255, 255, 110); border-radius: 2px; min-height: 30px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 """.replace("ACCENT_INK", ACCENT_INK).replace("ACCENT", ACCENT)
@@ -139,6 +154,48 @@ def button(text, name, slot, kind=QPushButton):
     return b
 
 
+# Segoe Fluent Icons (Windows 11; Segoe MDL2 Assets on Windows 10): the glyphs Windows' own apps use.
+# Elsewhere, an emoji stands in.
+GLYPHS = {"pets": ("\uEB51", "🐶"), "families": ("\uE716", "🏠"), "add": ("\uE710", "＋"), "play": ("\uE7FC", "🧶"),
+          "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
+          "members": ("\uE716", "🐾"), "closed": ("\uE76C", "▸"), "open": ("\uE70D", "▾")}
+_icon_font = []
+
+
+def icon_font():
+    if not _icon_font:
+        have = set(QFontDatabase.families())
+        _icon_font.append(next((f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in have), None))
+    return _icon_font[0]
+
+
+def glyph_icon(name, size=16, color="#ffffff"):
+    dpr = 2
+    pm = QPixmap(size * dpr, size * dpr)
+    pm.fill(Qt.transparent)
+    qp = QPainter(pm)
+    font = QFont(icon_font())
+    font.setPixelSize(size * dpr)
+    qp.setFont(font)
+    qp.setPen(QColor(color))
+    qp.drawText(pm.rect(), Qt.AlignCenter, GLYPHS[name][0])
+    qp.end()
+    pm.setDevicePixelRatio(dpr)
+    return QIcon(pm)
+
+
+def show(b, icon, text=""):
+    """A tool button's icon (by GLYPHS name, or None) and text."""
+    b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+    b.setIconSize(QSize(14, 14))
+    if icon and icon_font():
+        b.setIcon(glyph_icon(icon))
+        b.setText(f" {text}" if text else "")  # a breath between icon and text
+    else:
+        b.setIcon(QIcon())
+        b.setText(f"{GLYPHS[icon][1]}  {text}".strip() if icon else text)
+
+
 def repolish(w):
     w.style().unpolish(w)
     w.style().polish(w)
@@ -150,19 +207,37 @@ class Switch(QAbstractButton):
     def __init__(self, on=False, tip=""):
         super().__init__(checkable=True, checked=on, toolTip=tip)
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedSize(42, 24)
+        self.setFixedSize(40, 20)
 
     def sizeHint(self):
-        return QSize(42, 24)
+        return QSize(40, 20)
 
     def paintEvent(self, _):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
-        qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor(ACCENT) if self.isChecked() else QColor("#3a342e"))
-        qp.drawRoundedRect(QRectF(0, 0, 42, 24), 12, 12)
-        qp.setBrush(QColor("#ffffff"))
-        qp.drawEllipse(QRectF(21 if self.isChecked() else 3, 3, 18, 18))
+        hover = self.underMouse()
+        k = 14 if hover else 12  # the knob grows a little under the mouse, as on Windows
+        if self.isChecked():
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor("#f3b37a" if hover else ACCENT))
+            qp.drawRoundedRect(QRectF(0, 0, 40, 20), 10, 10)
+            qp.setBrush(QColor("#000000"))
+            qp.drawEllipse(QRectF(40 - 4 - k + (k - 12) / 2, (20 - k) / 2, k, k))
+        else:
+            qp.setPen(QPen(QColor(255, 255, 255, 154), 1))
+            qp.setBrush(QColor(255, 255, 255, 15 if hover else 0))
+            qp.drawRoundedRect(QRectF(0.5, 0.5, 39, 19), 9.5, 9.5)
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor(255, 255, 255, 205))
+            qp.drawEllipse(QRectF(4 - (k - 12) / 2, (20 - k) / 2, k, k))
+
+    def enterEvent(self, e):
+        self.update()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.update()
+        super().leaveEvent(e)
 
 
 class Hero(QFrame):
@@ -230,7 +305,7 @@ class Hero(QFrame):
         sky.setColorAt(0.6, QColor("#2e1f13"))
         sky.setColorAt(1, QColor("#4a2e17"))
         path = QPainterPath()
-        path.addRoundedRect(r, 14, 14)
+        path.addRoundedRect(r, 8, 8)
         qp.fillPath(path, sky)
         qp.setPen(Qt.NoPen)
         for x, y, s in self.stars:
@@ -335,10 +410,10 @@ class AnimSheet(QWidget):
             col, line = n % self.COLS, n // self.COLS
             cell = QRectF(col * (w + gap), line * (self.CELL_H + self.LABEL_H + gap), w, self.CELL_H)
             qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor("#171513"))
+            qp.setBrush(QColor(0, 0, 0, 60))
             qp.drawRoundedRect(cell, 10, 10)
             ground = cell.bottom() - 14
-            qp.setPen(QColor("#3a342e"))
+            qp.setPen(QColor(255, 255, 255, 30))
             qp.drawLine(QPointF(cell.left() + 10, ground), QPointF(cell.right() - 10, ground))
             pm = self.hub.look(self.pet, anim, self.i, self.PET_H)
             if not pm.isNull():
@@ -347,7 +422,7 @@ class AnimSheet(QWidget):
                 if pw > cell.width() - 8:  # a wide pet: shrink to fit the cell
                     pw, ph = cell.width() - 8, ph * (cell.width() - 8) / pw
                 qp.drawPixmap(QRectF(cell.center().x() - pw / 2, ground - ph, pw, ph), pm, QRectF(pm.rect()))
-            qp.setPen(QColor("#9a8f84"))
+            qp.setPen(QColor("#c5c5c5"))
             qp.drawText(QRectF(cell.left(), cell.bottom() + 2, w, self.LABEL_H), Qt.AlignCenter, anim)
 
 
@@ -382,10 +457,13 @@ class PetRow(QFrame):
         col.addWidget(self.sub)
         lay.addLayout(col, 1)
 
-        self.looks_btn = button("▸  Animations", "icon", self.toggle_looks, QToolButton)
+        self.looks_btn = button("", "icon", self.toggle_looks, QToolButton)
+        show(self.looks_btn, "closed", "Animations")
         self.looks_btn.setToolTip("See every animation of this pet")
-        self.rename_btn = button("✎  Rename", "icon", self.rename, QToolButton)
-        self.remove_btn = button("🗑", "icon", self.remove, QToolButton)
+        self.rename_btn = button("", "icon", self.rename, QToolButton)
+        show(self.rename_btn, "rename", "Rename")
+        self.remove_btn = button("", "icon", self.remove, QToolButton)
+        show(self.remove_btn, "remove")
         self.remove_btn.setToolTip("Remove from the shop (its folder goes to the Trash)")
         self.disarm = QTimer(self, singleShot=True, interval=4000)
         self.disarm.timeout.connect(lambda: self.arm(False))
@@ -400,7 +478,7 @@ class PetRow(QFrame):
     def toggle_looks(self):
         on = not self.looks.isVisible()
         self.looks.setVisible(on)
-        self.looks_btn.setText(("▾" if on else "▸") + "  Animations")
+        show(self.looks_btn, "open" if on else "closed", "Animations")
         if on:
             self.looks.show_pet(self.pet, self.hub.frame_i)
 
@@ -426,7 +504,7 @@ class PetRow(QFrame):
         editing = not self.edit.isVisible()
         self.name.setVisible(not editing)
         self.edit.setVisible(editing)
-        self.rename_btn.setText("Save" if editing else "✎  Rename")
+        show(self.rename_btn, None if editing else "rename", "Save" if editing else "Rename")
         if editing:
             self.edit.setText(title_of(self.pet))
             self.edit.selectAll()
@@ -444,13 +522,13 @@ class PetRow(QFrame):
         repolish(self.sub)
         self.name.hide()
         self.edit.show()
-        self.rename_btn.setText("Save")
+        show(self.rename_btn, None, "Save")
         self.edit.setFocus()
 
     def cancel(self):
         self.edit.hide()
         self.name.show()
-        self.rename_btn.setText("✎  Rename")
+        show(self.rename_btn, "rename", "Rename")
         self.sub.setProperty("error", False)
         repolish(self.sub)
         self.hub.refresh()
@@ -464,7 +542,7 @@ class PetRow(QFrame):
     # remove: the first click arms the button, a second one within 4 s removes
     def arm(self, on):
         self.remove_btn.setProperty("armed", on)
-        self.remove_btn.setText(f"Remove {title_of(self.pet)}?" if on else "🗑")
+        show(self.remove_btn, None if on else "remove", f"Remove {title_of(self.pet)}?" if on else "")
         repolish(self.remove_btn)
 
     def remove(self):
@@ -524,7 +602,7 @@ class PetsPage(QWidget):
             self.sections.addWidget(label("No pets yet: add one from a sprite sheet.", "empty"))
             return
         for sp in species:  # one section per species, like a category
-            self.sections.addWidget(label(f"{title_of(sp.name)}  ·  {len(sp.pets)}".upper(), "section"))
+            self.sections.addWidget(label(f"{title_of(sp.name)}  ·  {len(sp.pets)}", "section"))
             box = group()
             for pet in sp.pets:
                 self.rows[pet] = PetRow(self.hub, pet)
@@ -554,7 +632,7 @@ class Strip(QWidget):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.SmoothPixmapTransform)
         if not self.pixmaps:
-            qp.setPen(QColor("#5a4e44"))
+            qp.setPen(QColor("#9d9d9d"))
             qp.drawText(self.rect(), Qt.AlignCenter, "🏠  empty")
             return
         x, more = 0.0, len(self.pixmaps)
@@ -567,7 +645,7 @@ class Strip(QWidget):
             x += w * 0.7
             more -= 1
         if more:
-            qp.setPen(QColor("#9a8f84"))
+            qp.setPen(QColor("#c5c5c5"))
             qp.drawText(QRectF(0, 0, self.width(), self.height()), Qt.AlignRight | Qt.AlignVCenter, f"+{more}")
 
 
@@ -603,11 +681,13 @@ class FamilyBox(QFrame):
         head.addLayout(col, 1)
         self.let_btn = button("Let out", "primary", lambda: shop.let_out_family(self.name))
         self.let_btn.setToolTip("Its pets come out; every other pet goes home")
-        self.pets_btn = button("🐾  Pets", "icon", self.toggle_editor, QToolButton)
+        self.pets_btn = button("", "icon", self.toggle_editor, QToolButton)
         self.pets_btn.setToolTip("Pick the pets in this family")
-        self.rename_btn = button("✎", "icon", self.rename, QToolButton)
+        self.rename_btn = button("", "icon", self.rename, QToolButton)
+        show(self.rename_btn, "rename")
         self.rename_btn.setToolTip("Rename this family")
-        self.remove_btn = button("🗑", "icon", self.remove, QToolButton)
+        self.remove_btn = button("", "icon", self.remove, QToolButton)
+        show(self.remove_btn, "remove")
         self.remove_btn.setToolTip("Delete this family (its pets stay in the shop)")
         self.disarm = QTimer(self, singleShot=True, interval=4000)
         self.disarm.timeout.connect(lambda: self.arm(False))
@@ -623,7 +703,7 @@ class FamilyBox(QFrame):
         ed.addWidget(QFrame(objectName="line"))
         self.chips = {}
         for sp in shop.species():
-            ed.addWidget(label(title_of(sp.name).upper(), "chipSpecies"))
+            ed.addWidget(label(title_of(sp.name), "chipSpecies"))
             grid = QGridLayout()
             grid.setSpacing(6)
             for i, pet in enumerate(sp.pets):
@@ -639,7 +719,7 @@ class FamilyBox(QFrame):
             ed.addLayout(grid)
         outer.addWidget(self.editor)
         self.editor.setVisible(name in page.editing)
-        self.pets_btn.setText("Done" if name in page.editing else "🐾  Pets")
+        show(self.pets_btn, None if name in page.editing else "members", "Done" if name in page.editing else "Pets")
 
     def show_state(self):
         shop = self.hub.shop
@@ -668,7 +748,7 @@ class FamilyBox(QFrame):
     def toggle_editor(self):
         on = self.editor.isHidden()
         self.editor.setVisible(on)
-        self.pets_btn.setText("Done" if on else "🐾  Pets")
+        show(self.pets_btn, None if on else "members", "Done" if on else "Pets")
         (self.page.editing.add if on else self.page.editing.discard)(self.name)
 
     # rename in place
@@ -676,7 +756,7 @@ class FamilyBox(QFrame):
         editing = self.edit.isHidden()
         self.title.setVisible(not editing)
         self.edit.setVisible(editing)
-        self.rename_btn.setText("Save" if editing else "✎")
+        show(self.rename_btn, None if editing else "rename", "Save" if editing else "")
         if editing:
             self.edit.setText(self.name)
             self.edit.selectAll()
@@ -693,7 +773,7 @@ class FamilyBox(QFrame):
             repolish(self.sub)
             self.title.hide()
             self.edit.show()
-            self.rename_btn.setText("Save")
+            show(self.rename_btn, None, "Save")
             self.edit.setFocus()
             return
         if self.name in self.page.editing:
@@ -704,7 +784,7 @@ class FamilyBox(QFrame):
     def cancel(self):
         self.edit.hide()
         self.title.show()
-        self.rename_btn.setText("✎")
+        show(self.rename_btn, "rename")
         self.sub.setProperty("error", False)
         repolish(self.sub)
         self.hub.refresh()
@@ -718,7 +798,7 @@ class FamilyBox(QFrame):
     # delete: the first click arms the button, a second one within 4 s deletes
     def arm(self, on):
         self.remove_btn.setProperty("armed", on)
-        self.remove_btn.setText(f"Delete {self.name}?" if on else "🗑")
+        show(self.remove_btn, None if on else "remove", f"Delete {self.name}?" if on else "")
         repolish(self.remove_btn)
 
     def remove(self):
@@ -741,7 +821,7 @@ class FamiliesPage(QWidget):
         lay.addWidget(Hero("Families", "Build your own families from any pets, the ones that came with the app or "
                                        "your own. A pet can be in several families. Letting a family out brings its "
                                        "pets onto the screen and sends the others home."))
-        lay.addWidget(label("NEW FAMILY", "section"))
+        lay.addWidget(label("New family", "section"))
         box = group()
         self.name = QLineEdit(placeholderText="e.g. Morning crew")
         self.name.setMinimumWidth(200)
@@ -753,7 +833,7 @@ class FamiliesPage(QWidget):
         self.error.setProperty("error", True)
         self.error.hide()
         lay.addWidget(self.error)
-        self.list_title = label("YOUR FAMILIES", "section")
+        self.list_title = label("Your families", "section")
         lay.addWidget(self.list_title)
         self.boxes_lay = QVBoxLayout()
         self.boxes_lay.setSpacing(10)
@@ -853,7 +933,7 @@ class ExampleSheet(QWidget):
         qp.setPen(QColor("#d7c7b6"))
         for r, anim in enumerate(ANIMS):
             qp.drawText(QRectF(0, r * ch, self.LABELS_W - 6, ch), Qt.AlignRight | Qt.AlignVCenter, anim)
-        qp.setPen(QColor("#9a8f84"))
+        qp.setPen(QColor("#c5c5c5"))
         qp.drawText(QRectF(sheet.left(), self.H, sheet.width(), self.CAPTION_H), Qt.AlignCenter,
                     f"Example: {title_of(self.name)}")
 
@@ -877,7 +957,7 @@ class AddPage(QWidget):
         self.hero = hero
         lay.addWidget(hero)
 
-        lay.addWidget(label("NEW PET", "section"))
+        lay.addWidget(label("New pet", "section"))
         box = group()
         self.pic = QLabel(objectName="empty", alignment=Qt.AlignCenter)
         self.pic.setMinimumHeight(90)
@@ -1075,14 +1155,14 @@ class PlayPage(QWidget):
         body, lay = page_body()
         lay.addWidget(Hero("Play", "Everything here is for every pet that is out on screen."))
 
-        lay.addWidget(label("INTERACTIONS", "section"))
+        lay.addWidget(label("Interactions", "section"))
         grid = QGridLayout()
         grid.setSpacing(10)
         for i, (emoji, text, action) in enumerate(self.INTERACTIONS):
             grid.addWidget(button(f"{emoji}\n{text}", "play", lambda _=False, a=action: hub.shop.interact(a)), 0, i)
         lay.addLayout(grid)
 
-        lay.addWidget(label("BEHAVIOUR", "section"))
+        lay.addWidget(label("Behaviour", "section"))
         box = group()
         self.chase = Switch(hub.shop.chase)
         self.chase.toggled.connect(hub.shop.set_chase)
@@ -1122,21 +1202,21 @@ class SettingsPage(QWidget):
         lay.addWidget(Hero("Settings"))
         if autostart:
             enabled, set_enabled = autostart
-            lay.addWidget(label("WINDOWS", "section"))
+            lay.addWidget(label("Windows", "section"))
             box = group()
             sw = Switch(enabled())
             sw.toggled.connect(set_enabled)
             add_row(box, setting("Start with Windows", "Your pets come out when you log in.", sw))
             lay.addWidget(box)
 
-        lay.addWidget(label("PETS", "section"))
+        lay.addWidget(label("Pets", "section"))
         box = group()
         root = hub.catalogue.root
-        add_row(box, setting("Pets folder", str(root), button("Open", "ghost",
+        add_row(box, setting("Pets folder", str(root), button("Open folder", "ghost",
                 lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(root))))))
         lay.addWidget(box)
 
-        lay.addWidget(label("APP", "section"))
+        lay.addWidget(label("App", "section"))
         box = group()
         add_row(box, setting("Quit Desktop Pets", "Every pet goes home and the tray icon goes away.",
                              button("Quit", "danger", quit)))
@@ -1151,6 +1231,62 @@ class SettingsPage(QWidget):
 
 
 # ---------------------------------------------------------------- the window
+class NavButton(QPushButton):
+    """A sidebar entry as in Windows' own apps: an icon, its page's name, and an accent pill when it is the page shown."""
+
+    def __init__(self, key, text, slot):
+        super().__init__(text, objectName="nav", checkable=True)
+        self.key = key
+        self.setCursor(Qt.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.clicked.connect(slot)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        code, emoji = GLYPHS[self.key]
+        font = QFont(icon_font()) if icon_font() else QFont(self.font())
+        font.setPixelSize(16)
+        qp.setFont(font)
+        qp.setPen(QColor("#ffffff"))
+        qp.drawText(QRectF(12, 0, 20, self.height()), Qt.AlignCenter, code if icon_font() else emoji)
+        if self.isChecked():
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor(ACCENT))
+            qp.drawRoundedRect(QRectF(0, (self.height() - 16) / 2, 3, 16), 1.5, 1.5)
+
+
+def win_build():
+    return sys.getwindowsversion().build if sys.platform == "win32" else 0
+
+
+def native_frame(w, mica):
+    """Windows: a dark title bar that blends with the window and, from Windows 11 22H2, the Mica backdrop
+    behind its translucent parts. Returns whether Mica is on."""
+    if not win_build():
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    def attr(a, v):
+        val = ctypes.c_int(v)
+        return ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(int(w.winId())), a, ctypes.byref(val),
+                                                          ctypes.sizeof(val)) == 0
+    try:
+        attr(20, 1) or attr(19, 1)  # DWMWA_USE_IMMERSIVE_DARK_MODE (19 before Windows 10 20H1)
+        if not (mica and attr(38, 2)):  # DWMWA_SYSTEMBACKDROP_TYPE: Mica
+            return False
+
+        class Margins(ctypes.Structure):
+            _fields_ = [("left", ctypes.c_int), ("right", ctypes.c_int), ("top", ctypes.c_int), ("bottom", ctypes.c_int)]
+        # Mica behind the whole window, not only its title bar
+        return ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(wintypes.HWND(int(w.winId())),
+                                                                 ctypes.byref(Margins(-1, -1, -1, -1))) == 0
+    except (OSError, AttributeError):
+        return False
+
+
 class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
@@ -1161,6 +1297,10 @@ class Hub(QWidget):
         if icon is not None:
             self.setWindowIcon(icon)
         self.setAttribute(Qt.WA_StyledBackground)
+        self.mica = win_build() >= 22621  # Windows 11 22H2: the system draws Mica behind what we leave clear
+        if self.mica:
+            self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setProperty("mica", self.mica)
         self.setStyleSheet(HUB_CSS)
         self.resize(940, 660)
         self.setMinimumSize(760, 520)
@@ -1171,32 +1311,26 @@ class Hub(QWidget):
         root.setSpacing(12)
 
         side = QVBoxLayout()
-        side.setContentsMargins(6, 14, 0, 2)
-        side.setSpacing(2)
+        side.setContentsMargins(0, 10, 0, 2)
+        side.setSpacing(4)
         side.addWidget(label("🐾  Desktop Pets", "brand"))
-        side.addSpacing(14)
+        side.addSpacing(16)
         self.nav = QButtonGroup(self)
         self.pages = QStackedWidget()
         self.page = {}
-        pages = (("SHOP", (("pets", "🐶   Pets", PetsPage(self)),
-                           ("families", "🏠   Families", FamiliesPage(self)),
-                           ("add", "＋   Add a pet", AddPage(self)),
-                           ("play", "🧶   Play", PlayPage(self, sizes)))),
-                 ("APP", (("settings", "⚙   Settings", SettingsPage(self, autostart, quit)),)))
-        for section, items in pages:
-            side.addWidget(label(section, "navSection"))
-            side.addSpacing(2)
+        top = (("pets", "Pets", PetsPage(self)), ("families", "Families", FamiliesPage(self)),
+               ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes)))
+        bottom = (("settings", "Settings", SettingsPage(self, autostart, quit)),)
+        for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
             for key, text, page in items:
-                b = button(text, "nav", lambda _=False, k=key: self.go(k))
-                b.setCheckable(True)
-                b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-                b.key = key
+                b = NavButton(key, text, lambda _=False, k=key: self.go(k))
                 self.nav.addButton(b)
                 side.addWidget(b)
                 self.page[key] = page
                 self.pages.addWidget(page)
-            side.addSpacing(12)
-        side.addStretch()
+            if items is top:
+                side.addStretch()
+        side.addSpacing(6)
         self.status = label("", "status")
         side.addWidget(self.status)
         sidebar = QWidget()
@@ -1231,7 +1365,7 @@ class Hub(QWidget):
         for p in self.page.values():
             p.refresh()
         out = len(self.shop.out())
-        self.status.setText(f"<span style='color:{'#6fd08c' if out else '#8b8178'}'>●</span>  "
+        self.status.setText(f"<span style='color:{'#6ccb5f' if out else '#9d9d9d'}'>●</span>  "
                             f"{out} pet{'s' * (out != 1)} out")
 
     def present(self):
@@ -1272,6 +1406,13 @@ class Hub(QWidget):
             page.tick(self.frame_i)
 
     def showEvent(self, e):
+        if not getattr(self, "framed", False):
+            self.framed = True
+            if not native_frame(self, self.mica) and self.mica:  # Mica refused: an opaque window then
+                self.mica = False
+                self.setAttribute(Qt.WA_TranslucentBackground, False)
+                self.setProperty("mica", False)
+                repolish(self)
         self.timer.start()
         super().showEvent(e)
 
