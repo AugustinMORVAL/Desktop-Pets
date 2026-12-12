@@ -87,6 +87,10 @@ def distractible(kind) -> bool:
             return False
 
 
+# How fast each animation runs through its frames on screen (frames a second), as the behaviours below play them:
+# for previews that should look like the real thing. Keep in step with the fps passed to Pose and Move.
+SCREEN_FPS = {"idle": 7, "walk": 10, "run": 14, "sit": 9, "sleep": 4, "jump": 10, "play": 9, "stretch": 6}
+
 # (from, to) -> the transition's (anim, frames, fps); only its last step sets the target posture
 TRANSITIONS = {
     ("sit", "stand"): [("sit", (5, 4, 3, 2, 1, 0), 11)],

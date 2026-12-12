@@ -9,7 +9,7 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
                                QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
+from pet_life import SCREEN_FPS
 from shop import FamilyError
 
 
@@ -376,14 +377,19 @@ def page_body():
 
 
 class AnimSheet(QWidget):
-    """Every animation of a pet (or a new arrival) playing side by side, 4 per line, each on a ground line:
-    to check a sprite sheet was cut well (a pet floating, sinking, clipped or facing left shows at a glance)."""
+    """Every animation of a pet (or a new arrival) playing side by side, 4 per line, each on a ground line and at
+    the speed it plays on screen: to check a sprite sheet was cut well (a pet floating, sinking, clipped or facing
+    left shows at a glance) and see how it will move. Runs its own clock while shown."""
 
     COLS, CELL_H, LABEL_H, PET_H = 4, 112, 20, 80
 
     def __init__(self, hub):
         super().__init__()
-        self.hub, self.pet, self.i = hub, None, 0
+        self.hub, self.pet = hub, None
+        self.clock = QElapsedTimer()
+        self.clock.start()
+        self.timer = QTimer(self, interval=33)
+        self.timer.timeout.connect(self.update)
         self.setMinimumHeight(self.height_for())
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
@@ -394,9 +400,19 @@ class AnimSheet(QWidget):
     def sizeHint(self):
         return QSize(4 * 150, self.height_for())
 
-    def show_pet(self, pet, i):
-        self.pet, self.i = pet, i
+    def show_pet(self, pet):
+        if pet is not self.pet:
+            self.pet = pet
+            self.clock.restart()
         self.update()
+
+    def showEvent(self, e):
+        self.timer.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        self.timer.stop()
+        super().hideEvent(e)
 
     def paintEvent(self, _):
         if self.pet is None:
@@ -405,6 +421,7 @@ class AnimSheet(QWidget):
         qp.setRenderHint(QPainter.Antialiasing)
         qp.setRenderHint(QPainter.SmoothPixmapTransform)
         gap = 8
+        t = self.clock.elapsed() / 1000
         w = (self.width() - gap * (self.COLS - 1)) / self.COLS
         for n, anim in enumerate(ANIMS):
             col, line = n % self.COLS, n // self.COLS
@@ -415,7 +432,8 @@ class AnimSheet(QWidget):
             ground = cell.bottom() - 14
             qp.setPen(QColor(255, 255, 255, 30))
             qp.drawLine(QPointF(cell.left() + 10, ground), QPointF(cell.right() - 10, ground))
-            pm = self.hub.look(self.pet, anim, self.i, self.PET_H)
+            i = int(t * SCREEN_FPS[anim]) % FRAMES
+            pm = self.hub.look(self.pet, anim, i, self.PET_H)
             if not pm.isNull():
                 dpr = pm.devicePixelRatio()
                 pw, ph = pm.width() / dpr, pm.height() / dpr
@@ -423,7 +441,8 @@ class AnimSheet(QWidget):
                     pw, ph = cell.width() - 8, ph * (cell.width() - 8) / pw
                 qp.drawPixmap(QRectF(cell.center().x() - pw / 2, ground - ph, pw, ph), pm, QRectF(pm.rect()))
             qp.setPen(QColor("#c5c5c5"))
-            qp.drawText(QRectF(cell.left(), cell.bottom() + 2, w, self.LABEL_H), Qt.AlignCenter, anim)
+            qp.drawText(QRectF(cell.left(), cell.bottom() + 2, w, self.LABEL_H), Qt.AlignCenter,
+                        f"{anim}  ·  {SCREEN_FPS[anim]} fps")
 
 
 # ---------------------------------------------------------------- Pets page
@@ -480,7 +499,7 @@ class PetRow(QFrame):
         self.looks.setVisible(on)
         show(self.looks_btn, "open" if on else "closed", "Animations")
         if on:
-            self.looks.show_pet(self.pet, self.hub.frame_i)
+            self.looks.show_pet(self.pet)
 
     def show_state(self):
         out = self.hub.shop.is_out(self.pet)
@@ -496,8 +515,6 @@ class PetRow(QFrame):
     def tick(self, i):
         out = self.hub.shop.is_out(self.pet)
         self.pic.setPixmap(self.hub.look(self.pet, "walk", i, 40) if out else self.hub.look(self.pet, "sit", 5, 40, faded=True))
-        if self.looks.isVisible():
-            self.looks.show_pet(self.pet, i)
 
     # rename in place
     def rename(self):
@@ -1087,6 +1104,7 @@ class AddPage(QWidget):
             self.say(f"Couldn't cut frames from it: {self.failure.reason}")
             return
         if self.draft:
+            self.looks.show_pet(self.draft)
             self.looks_row.show()
             self.name.setText(title_of(self.draft.suggested_name))
             self.name.selectAll()
@@ -1097,7 +1115,6 @@ class AddPage(QWidget):
     def tick(self, i):
         if self.draft and not self.worker:
             self.pic.setPixmap(self.hub.look(self.draft, "walk", i, 72))
-            self.looks.show_pet(self.draft, i)
 
     def add(self):
         if not self.draft:
@@ -1135,7 +1152,7 @@ class AddPage(QWidget):
         self.say("")
         self.pic.setPixmap(QPixmap())
         self.pic.setText("No sheet chosen yet.")
-        self.looks.show_pet(None, 0)
+        self.looks.show_pet(None)
         self.looks_row.hide()
         self.name.clear()
         self.species.setEditText("")
@@ -1232,7 +1249,7 @@ class SettingsPage(QWidget):
 
 # ---------------------------------------------------------------- the window
 class NavButton(QPushButton):
-    """A sidebar entry as in Windows' own apps: an icon, its page's name, and an accent pill when it is the page shown."""
+    """A sidebar entry as in Windows' own apps: an icon and its page's name; the page shown is highlighted."""
 
     def __init__(self, key, text, slot):
         super().__init__(text, objectName="nav", checkable=True)
@@ -1251,10 +1268,6 @@ class NavButton(QPushButton):
         qp.setFont(font)
         qp.setPen(QColor("#ffffff"))
         qp.drawText(QRectF(12, 0, 20, self.height()), Qt.AlignCenter, code if icon_font() else emoji)
-        if self.isChecked():
-            qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor(ACCENT))
-            qp.drawRoundedRect(QRectF(0, (self.height() - 16) / 2, 3, 16), 1.5, 1.5)
 
 
 def win_build():
