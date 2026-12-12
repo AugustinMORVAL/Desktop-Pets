@@ -14,7 +14,10 @@ instantly. If macOS says it can't open the file, right-click it and choose **Ope
 **Windows:** double-click **`run_pets.bat`** (Python 3.10+ installed, with "Add to PATH"
 ticked). Want an `.exe` with no Python? Double-click **`build_exe.bat`**, then run
 `dist\DesktopPets\DesktopPets.exe`. Keep the whole `DesktopPets` folder together (zip it
-to share it).
+to share it); it can live anywhere, even in Program Files. The `.exe` keeps your pets in
+`%APPDATA%\DesktopPets\DesktopPets\pets`: on first launch it copies its own pets there, and
+pets you add, rename or remove stay that way across restarts and rebuilds. A pet that a
+newer `.exe` brings along joins them; one you removed doesn't come back.
 
 There is no window: just the pets, and a pet icon in the menu bar (tray on Windows).
 The pets never take keyboard focus, clicks around them go through to the window
@@ -57,7 +60,8 @@ sit, sleep, jump, play, stretch, with the pet facing right. The background can b
 transparent or a plain colour (white, black…): it is removed automatically.
 
 Adding one through the cardboard box is easiest. By hand: make a folder
-`pets/<name>/`, put the image in it as `sheet.png` (or `.webp` / `.jpg`), and restart.
+`pets/<name>/` (in the `.exe`'s pets folder above when you use the `.exe`), put the image
+in it as `sheet.png` (or `.webp` / `.jpg`), and restart.
 Optional `pets/<name>/pet.json`:
 
 - `{"family": "dog"}`: put it in a family;
@@ -67,6 +71,8 @@ Optional `pets/<name>/pet.json`:
 
 - `pets.py`: the app (Python + PySide6)
 - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
-- `pets/<name>/`: each pet's sheet, `pet.json` and cut `frames/`
+- `catalogue.py`: the pets folder (no Qt)
+- `pets/<name>/`: each pet's sheet, `pet.json` and cut `frames/` (the `.exe` keeps its own
+  copy in app data, see above)
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build
   (`dist\DesktopPets\`: the built app folder, with `DesktopPets.exe` inside)

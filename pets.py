@@ -19,15 +19,19 @@ import threading
 import unicodedata
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QFile, QPoint, QPointF, QRectF, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import (QElapsedTimer, QEvent, QFile, QPoint, QPointF, QRectF, QSettings, QSize, QStandardPaths,
+                            Qt, QTimer)
 from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter,
                            QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QSizePolicy, QSystemTrayIcon, QToolButton, QToolTip,
                                QVBoxLayout, QWidget)
 
-BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-PETS_DIR = Path(BASE) / "pets"
+import catalogue
+
+FROZEN = getattr(sys, "frozen", False)
+BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # bundled files (read-only when frozen)
+PETS_DIR = BASE / "pets"  # the pets root in use: build_tray moves it to app data in the frozen build
 ANIMS = ["idle", "walk", "run", "sit", "sleep", "jump", "play", "stretch"]
 IS_WIN = sys.platform.startswith("win")
 
@@ -713,7 +717,7 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
 def autostart_command():
-    if getattr(sys, "frozen", False):
+    if FROZEN:
         return f'"{sys.executable}"'
     exe = sys.executable
     pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
@@ -1048,7 +1052,7 @@ QToolButton#danger[armed="true"] {
 """
 
 
-CARD_CSS = CARD_CSS.replace("CHEVRON", os.path.join(BASE, "chevron.svg").replace(os.sep, "/"))
+CARD_CSS = CARD_CSS.replace("CHEVRON", (BASE / "chevron.svg").as_posix())
 
 
 def nsapp_send(selector, arg, argtype, restype=None):
@@ -1762,7 +1766,19 @@ class PetsPanel(QWidget):
         super().hideEvent(e)
 
 
-def build_tray(app):
+def pets_root():
+    """The repo's pets/ from source. Frozen, the bundle is read-only and replaced by every rebuild, so pets live
+    in the user's app-data folder, seeded from the bundle (needs the app's organization/application names)."""
+    if not FROZEN:
+        return BASE / "pets"
+    root = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)) / "pets"
+    catalogue.seed(BASE / "pets", root)
+    return root
+
+
+def build_tray(app, root=None):
+    global PETS_DIR
+    PETS_DIR = root or pets_root()
     names = available_pets()
     settings = QSettings()  # scope from the app's organization/application names (set in main)
     active = [n for n in str(settings.value("active", names[0])).split(",") if n in names]
