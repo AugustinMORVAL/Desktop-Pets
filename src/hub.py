@@ -11,9 +11,9 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
+from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QKeySequence,
-                           QLinearGradient, QShortcut,
+                           QLinearGradient, QRadialGradient, QShortcut,
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
@@ -87,7 +87,10 @@ QLabel#heroTitle { font-family: "Segoe UI Variable Display", "Segoe UI"; font-si
                    background: transparent; }
 QLabel#heroSub { color: #e3d6c8; font-size: 14px; background: transparent; }
 QLabel#section { font-size: 14px; font-weight: 600; padding-top: 6px; }
+QLabel#species { font-size: 14px; font-weight: 600; }
 QLabel#rowTitle { font-size: 14px; }
+QLabel#pill { color: $sub; background: rgba(255, 235, 210, 20); border-radius: 8px; padding: 0 7px;
+              font-size: 11px; font-weight: 600; }
 QLabel#rowSub { color: $sub; font-size: 12px; }
 QLabel#rowSub[error="true"] { color: #ff99a4; }
 QLabel#empty { color: $sub; font-size: 14px; padding: 18px; }
@@ -109,6 +112,7 @@ QPushButton#ghost:pressed, QPushButton#danger:pressed, QToolButton#icon:pressed 
 }
 QPushButton#danger { color: #ff99a4; }
 QPushButton#ghost:disabled { color: rgba(255, 255, 255, 93); }
+QToolButton#icon[quiet="true"] { background: transparent; border-color: transparent; }
 QToolButton#icon[armed="true"] { background: #c42b1c; border-color: #c42b1c; color: #ffffff; }
 QPushButton#play {
     background: rgba(255, 255, 255, 13); border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px;
@@ -245,6 +249,80 @@ def repolish(w):
     w.style().polish(w)
 
 
+class QuietTools(QObject):
+    """Keeps a row's icon buttons flat until the mouse is over the row, so a long list doesn't read as a wall of
+    buttons. They are still there, and boxed again as soon as the row is under the mouse."""
+
+    def __init__(self, row):
+        super().__init__(row)
+        row.installEventFilter(self)
+        self.hush(row, True)
+
+    @staticmethod
+    def hush(row, on):
+        for b in row.findChildren(QToolButton, "icon"):
+            if b.property("quiet") != on:
+                b.setProperty("quiet", on)
+                repolish(b)
+
+    def eventFilter(self, row, e):
+        if e.type() in (QEvent.Enter, QEvent.Leave):
+            self.hush(row, e.type() == QEvent.Leave)
+        return False
+
+
+class Cushion(QLabel):
+    """A pet's picture sitting on a soft round cushion; the cushion dims when the pet is home."""
+
+    def __init__(self, w=56, h=48):
+        super().__init__(alignment=Qt.AlignCenter)
+        self.setFixedSize(w, h)
+        self.lit = True
+
+    def set_lit(self, on):
+        if on != self.lit:
+            self.lit = on
+            self.update()
+
+    def paintEvent(self, e):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = min(self.width(), self.height()) / 2 - 1
+        c = QPointF(self.width() / 2, self.height() / 2)
+        glow = QRadialGradient(QPointF(c.x(), c.y() + r * 0.4), r * 1.2)
+        tint = QColor(ACCENT)
+        tint.setAlpha(72 if self.lit else 22)
+        glow.setColorAt(0, tint)
+        tint.setAlpha(16 if self.lit else 10)
+        glow.setColorAt(1, tint)
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(glow)
+        qp.drawEllipse(c, r, r)
+        qp.end()
+        super().paintEvent(e)
+
+
+class Dot(QWidget):
+    """A small status dot: green when out, a quiet brown when home."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(8, 8)
+        self.on = False
+
+    def set_on(self, on):
+        if on != self.on:
+            self.on = on
+            self.update()
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(QColor("#8fd17f" if self.on else "#8a7866"))
+        qp.drawEllipse(QRectF(1, 1, 6, 6))
+
+
 class Switch(QAbstractButton):
     """An on/off switch, like a phone's."""
 
@@ -295,6 +373,37 @@ def paw(qp, c, size, angle, color):
     for x, y, r in ((-4.6, -3.0, 1.5), (-1.7, -5.2, 1.6), (1.7, -5.2, 1.6), (4.6, -3.0, 1.5)):
         qp.drawEllipse(QPointF(x, y), r, r * 1.2)
     qp.restore()
+
+
+def paw_pixmap(size=14, color=ACCENT):
+    dpr = 2
+    pm = QPixmap(size * dpr, size * dpr)
+    pm.fill(Qt.transparent)
+    qp = QPainter(pm)
+    qp.setRenderHint(QPainter.Antialiasing)
+    qp.setPen(Qt.NoPen)
+    paw(qp, QPointF(pm.width() / 2, pm.height() * 0.58), pm.width() * 0.75, 0, QColor(color))
+    qp.end()
+    pm.setDevicePixelRatio(dpr)
+    return pm
+
+
+def species_heading(title, n):
+    """A species' heading on the Pets page: a little paw, its name, and how many pets it has."""
+    head = QWidget()
+    lay = QHBoxLayout(head)
+    lay.setContentsMargins(2, 6, 0, 0)
+    lay.setSpacing(8)
+    mark = QLabel(fixedSize=QSize(14, 14))
+    mark.setPixmap(paw_pixmap())
+    lay.addWidget(mark, 0, Qt.AlignVCenter)
+    lay.addWidget(label(title, "species"), 0, Qt.AlignVCenter)
+    pill = label(str(n), "pill", alignment=Qt.AlignCenter)
+    pill.setFixedHeight(18)
+    pill.setMinimumWidth(22)
+    lay.addWidget(pill, 0, Qt.AlignVCenter)
+    lay.addStretch()
+    return head
 
 
 class Hero(QFrame):
@@ -573,9 +682,7 @@ class PetRow(QFrame):
         lay = QHBoxLayout()
         lay.setSpacing(12)
         outer.addLayout(lay)
-        self.pic = QLabel()
-        self.pic.setFixedSize(56, 48)
-        self.pic.setAlignment(Qt.AlignCenter)
+        self.pic = Cushion()
         lay.addWidget(self.pic)
 
         col = QVBoxLayout()
@@ -586,9 +693,14 @@ class PetRow(QFrame):
         self.edit.returnPressed.connect(self.save)
         self.edit.installEventFilter(self)
         self.sub = label("", "rowSub")
+        self.dot = Dot()
+        status = QHBoxLayout()
+        status.setSpacing(6)
+        status.addWidget(self.dot, 0, Qt.AlignVCenter)
+        status.addWidget(self.sub, 1)
         col.addWidget(self.name)
         col.addWidget(self.edit)
-        col.addWidget(self.sub)
+        col.addLayout(status)
         lay.addLayout(col, 1)
 
         self.looks_btn = button("", "icon", self.toggle_looks, QToolButton)
@@ -608,6 +720,7 @@ class PetRow(QFrame):
         self.looks = AnimSheet(hub)
         self.looks.hide()
         outer.addWidget(self.looks)
+        QuietTools(self)
 
     def toggle_looks(self):
         on = not self.looks.isVisible()
@@ -621,9 +734,12 @@ class PetRow(QFrame):
         self.switch.blockSignals(True)
         self.switch.setChecked(out)
         self.switch.blockSignals(False)
+        self.dot.set_on(out)
+        self.dot.setVisible(not self.sub.property("error"))
+        self.pic.set_lit(out)
         if self.sub.property("error"):
             return
-        where = "Out on screen" if out else "At home"
+        where = "Out on screen" if out else "Napping at home"
         fams = self.hub.shop.families_of(self.pet)
         self.sub.setText(where + (f"  ·  in {', '.join(fams)}" if fams else ""))
 
@@ -650,6 +766,7 @@ class PetRow(QFrame):
             self.cancel()
             return
         self.sub.setProperty("error", True)  # this row stays: show why, keep editing
+        self.dot.hide()
         self.sub.setText(err)
         repolish(self.sub)
         self.name.hide()
@@ -686,6 +803,7 @@ class PetRow(QFrame):
         if err:
             self.arm(False)
             self.sub.setProperty("error", True)
+            self.dot.hide()
             self.sub.setText(err)
             repolish(self.sub)
 
@@ -734,7 +852,7 @@ class PetsPage(QWidget):
             self.sections.addWidget(label("No pets yet: add one from a sprite sheet.", "empty"))
             return
         for sp in species:  # one section per species, like a category
-            self.sections.addWidget(label(f"{title_of(sp.name)}  ·  {len(sp.pets)}", "section"))
+            self.sections.addWidget(species_heading(title_of(sp.name), len(sp.pets)))
             box = group()
             for pet in sp.pets:
                 self.rows[pet] = PetRow(self.hub, pet)
@@ -826,6 +944,7 @@ class FamilyBox(QFrame):
         for w in (self.let_btn, self.pets_btn, self.rename_btn, self.remove_btn):
             head.addWidget(w, 0, Qt.AlignVCenter)
         outer.addLayout(head)
+        QuietTools(self)
 
         # the pet picker: every pet in the shop, by species; a lit chip is in the family
         self.editor = QWidget()
