@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QKeySequence,
-                           QLinearGradient, QRadialGradient, QShortcut,
+                           QLinearGradient, QShortcut,
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
@@ -272,37 +272,6 @@ class QuietTools(QObject):
         if e.type() in (QEvent.Enter, QEvent.Leave):
             self.hush(row, e.type() == QEvent.Leave)
         return False
-
-
-class Cushion(QLabel):
-    """A pet's picture sitting on a soft round cushion; the cushion dims when the pet is home."""
-
-    def __init__(self, w=56, h=48):
-        super().__init__(alignment=Qt.AlignCenter)
-        self.setFixedSize(w, h)
-        self.lit = True
-
-    def set_lit(self, on):
-        if on != self.lit:
-            self.lit = on
-            self.update()
-
-    def paintEvent(self, e):
-        qp = QPainter(self)
-        qp.setRenderHint(QPainter.Antialiasing)
-        r = min(self.width(), self.height()) / 2 - 1
-        c = QPointF(self.width() / 2, self.height() / 2)
-        glow = QRadialGradient(QPointF(c.x(), c.y() + r * 0.4), r * 1.2)
-        tint = QColor(ACCENT)
-        tint.setAlpha(72 if self.lit else 22)
-        glow.setColorAt(0, tint)
-        tint.setAlpha(16 if self.lit else 10)
-        glow.setColorAt(1, tint)
-        qp.setPen(Qt.NoPen)
-        qp.setBrush(glow)
-        qp.drawEllipse(c, r, r)
-        qp.end()
-        super().paintEvent(e)
 
 
 class Dot(QWidget):
@@ -727,7 +696,7 @@ class PetRow(QFrame):
         lay = QHBoxLayout()
         lay.setSpacing(12)
         outer.addLayout(lay)
-        self.pic = Cushion()
+        self.pic = QLabel(fixedSize=QSize(56, 48), alignment=Qt.AlignCenter)
         lay.addWidget(self.pic)
 
         col = QVBoxLayout()
@@ -781,7 +750,6 @@ class PetRow(QFrame):
         self.switch.blockSignals(False)
         self.dot.set_on(out)
         self.dot.setVisible(not self.sub.property("error"))
-        self.pic.set_lit(out)
         if self.sub.property("error"):
             return
         where = "Out on screen" if out else "Napping at home"
