@@ -1,4 +1,7 @@
-Create a sprite sheet for this desktop companion: {{pet}}
+---
+name: desktop-companion-sprite-sheet
+description: Generate a game-ready 2D pixel-art sprite sheet (8 animation rows, equal cells) for a desktop companion or desktop pet, keeping the character identical and facing the same way in every frame. Use when asked for a desktop pet or companion sprite sheet, or to turn a pet, character or photo into one.
+---
 
 # Desktop Companion Sprite Sheet
 

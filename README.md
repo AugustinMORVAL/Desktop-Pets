@@ -100,6 +100,22 @@ Families are not folders: they live in the app's settings.
 Optional `pet.json` next to the sheet: `{"flip": ["idle"]}` or `{"flip": "all"}` mirrors rows
 drawn facing left.
 
+## Make sprite sheets with your AI agent
+
+The prompt behind **Make your own** is also an agent skill:
+`.agents/skills/desktop-companion-sprite-sheet/SKILL.md`, linked from `.claude/skills/` for Claude Code.
+Edit that one file: the app and the agents both use it.
+
+- **In this repo:** agents that read `.agents/skills/` or `.claude/skills/` pick it up on their own.
+- **Everywhere on your computer:** link it into your agent's own skills folder, e.g. for Claude Code
+  `ln -s "$PWD/.agents/skills/desktop-companion-sprite-sheet" ~/.claude/skills/` (Mac, Linux), or
+  `mklink /J "%USERPROFILE%\.claude\skills\desktop-companion-sprite-sheet" .agents\skills\desktop-companion-sprite-sheet`
+  (Windows, from the repo folder). Copy the folder instead if you prefer it frozen.
+- **Claude.ai, ChatGPT, Gemini:** no install needed: **Make your own** sends it as the prompt.
+
+On Windows, git checks the `.claude/skills/` link out as a small text file unless symlinks are on
+(`git config core.symlinks true`, with Developer Mode); `.agents/skills/` always works.
+
 ## Files
 
 - `src/`: the app's code
@@ -109,8 +125,8 @@ drawn facing left.
     and the pets folder, all without Qt (see `docs/adr/0001-qt-free-core-behind-qt-adapters.md`)
   - `hub.py`: the Desktop Pets window (sidebar and pages), on the same shop as the pop-up
   - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
-  - `sheet_prompt.py`: fills in the prompt that asks an AI image tool for a sprite sheet
-    (the prompt itself: `assets/prompts/sprite-sheet.md`, edit it there; `{{pet}}` is what the user typed)
+  - `sheet_prompt.py`: the prompt that asks an AI image tool for a sprite sheet: the skill below,
+    under one line naming the pet
 - `tests/`, `tools/smoke.py`: `pip install -r requirements-dev.txt`, then `python -m pytest`;
   `python tools/smoke.py` starts the whole app for a few seconds (CI runs both on Linux,
   macOS and Windows)

@@ -1,18 +1,34 @@
+import sys
 from urllib.parse import parse_qs, urlparse
 
-from sheet_prompt import AI_TOOLS, PET, TEMPLATE, prefills, sheet_prompt, tool_url
+import pytest
+
+from sheet_prompt import AI_TOOLS, SKILL, prefills, sheet_prompt, skill_body, tool_url
 
 
-def test_the_prompt_is_the_markdown_file_with_the_pet_filled_in():
-    template = TEMPLATE.read_text(encoding="utf-8")
-    assert PET in template
-    assert sheet_prompt("a fox") == template.replace(PET, "a fox")
+def test_the_prompt_is_the_skill_under_a_line_naming_the_pet():
+    text = sheet_prompt("a fox")
+    assert text.startswith("Create a sprite sheet for this desktop companion: a fox\n\n# Desktop Companion Sprite Sheet")
+    assert text.endswith(skill_body())
 
 
-def test_editing_the_file_changes_the_prompt(tmp_path):
-    template = tmp_path / "sprite-sheet.md"
-    template.write_text("Draw {{pet}} as pixel art.", encoding="utf-8")
-    assert sheet_prompt("a fox", template=template) == "Draw a fox as pixel art."
+def test_the_skill_has_front_matter_the_app_never_sends():
+    assert SKILL.read_text(encoding="utf-8").startswith("---\nname: desktop-companion-sprite-sheet\n")
+    assert "name:" not in sheet_prompt("a fox")
+
+
+def test_editing_the_skill_changes_the_prompt(tmp_path):
+    skill = tmp_path / "SKILL.md"
+    skill.write_text("---\nname: x\ndescription: y\n---\n\nDraw it as pixel art.\n", encoding="utf-8")
+    assert sheet_prompt("a fox", skill=skill) == ("Create a sprite sheet for this desktop companion: a fox\n\n"
+                                                 "Draw it as pixel art.\n")
+
+
+def test_claude_finds_the_same_skill():
+    link = SKILL.parents[3] / ".claude" / "skills" / SKILL.parent.name
+    if sys.platform.startswith("win") and not link.is_symlink():
+        pytest.skip("git checked the link out as a text file (core.symlinks off)")
+    assert link.resolve() == SKILL.parent.resolve()
 
 
 def test_prompt_names_the_pet_in_the_users_words():
