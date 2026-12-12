@@ -229,3 +229,20 @@ def test_interrupting_the_stand_up_does_not_replay_it():
     click(life, w)
     shown = [f.sprite for f in run(life, 3, w)]
     assert ("sleep", 5) not in shown and ("sit", 0) in shown
+
+
+def test_click_waits_for_the_landing_to_finish():
+    life = make(seed=6)
+    w = world()
+    settle(life, w)
+    pick_up(life, w)
+    life.handle(PointerUp(life.x, life.y), w)
+    while life.cur != ("jump", 4):  # touched down: the landing pose
+        life.advance(DT, w)
+    click(life, w)
+    life.handle(Command("play"), w)
+    frames = run(life, 2, w)
+    shown = [f.sprite for f in frames]
+    assert shown[0] == ("jump", 4) and ("jump", 5) in shown
+    assert all(s[0] == "jump" for s in shown[:shown.index(("jump", 5))])
+    assert any(s[0] == "play" for s in shown)  # then it plays, as asked

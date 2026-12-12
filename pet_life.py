@@ -469,6 +469,9 @@ class PetLife:
 
     def interrupt(self, builder):
         s = self.step
+        if isinstance(s, Pose) and s.firm:  # a landing: let it finish, the rest waits for it
+            self.queue = builder(Routine(s.posture)).steps
+            return
         self.step = None
         if isinstance(s, Pose) and s.posture is None:
             # halfway through a posture change (only its last step sets a posture): finish it from here
