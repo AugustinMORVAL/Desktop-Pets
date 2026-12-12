@@ -70,7 +70,10 @@ class Step:
 
 
 class Pet(QWidget):
-    def __init__(self, name):
+    """A pet's window on screen. Interface used by the shop: Pet(name, size, chase), set_size, set_chase,
+    perform(action) with an INTERACTIONS action, dispose(). Preferences are saved by the shop, never here."""
+
+    def __init__(self, name, size, chase):
         super().__init__(None)
         flags = (Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
                  | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
@@ -81,9 +84,8 @@ class Pet(QWidget):
         self.setFocusPolicy(Qt.NoFocus)
         self.setWindowTitle(f"Desktop Pet - {name}")
 
-        self.settings = QSettings("DesktopPets", "DesktopPets")
-        self.size = float(self.settings.value("scale", SIZES["Small"]))
-        self.chase_enabled = self.settings.value("chase", "true") in (True, "true")
+        self.size_scale = size  # not `size`: that would hide QWidget.size()
+        self.chase_enabled = chase
 
         self.raw = {}
         for a in ANIMS:
@@ -140,7 +142,7 @@ class Pet(QWidget):
 
     # ------------------------------------------------------------ sprites
     def build_sizes(self):
-        self.scale = self.size * REF_H / self.src_h
+        self.scale = self.size_scale * REF_H / self.src_h
         self.sw = max(1, round(self.src_w * self.scale))
         self.sh = max(1, round(self.src_h * self.scale))
         self.margin = round(self.sh * 0.45)  # room above the head for hearts and z's
@@ -674,13 +676,20 @@ class Pet(QWidget):
 
     # ------------------------------------------------------------ commands
     def set_size(self, scale):
-        self.size = scale
-        self.settings.setValue("scale", scale)
+        self.size_scale = scale
         self.build_sizes()
 
     def set_chase(self, on):
         self.chase_enabled = on
-        self.settings.setValue("chase", "true" if on else "false")
+
+    def perform(self, action):
+        """One of the shop's interactions: "call", "treat", "play" or "nap"."""
+        {"call": self.come_here, "treat": self.on_click, "play": self.play, "nap": self.force_nap}[action]()
+
+    def dispose(self):
+        self.timer.stop()
+        self.close()
+        self.deleteLater()
 
     def force_nap(self):
         if not self.airborne and not self.held:
@@ -766,9 +775,9 @@ QToolButton#small {
     padding: 2px 9px; font-size: 11px; border-radius: 10px;
 }
 """
-# (emoji, label, Pet method or "chase" toggle)
-INTERACTIONS = (("🔔", "Call", Pet.come_here), ("🍪", "Treat", Pet.on_click), ("🧶", "Play", Pet.play),
-                ("🛏️", "Nap", Pet.force_nap), ("🐭", "Chase", "chase"))
+# (emoji, label, Pet.perform action or "chase" toggle)
+INTERACTIONS = (("🔔", "Call", "call"), ("🍪", "Treat", "treat"), ("🧶", "Play", "play"),
+                ("🛏️", "Nap", "nap"), ("🐭", "Chase", "chase"))
 SIZE_PAWS = ("🐾", "🐾🐾", "🐾🐾🐾", "🐾🐾🐾🐾")
 PER_ROW = 5
 PET_PX = 50   # pet sprite height on the shelf
@@ -1436,15 +1445,15 @@ class PetsPanel(QWidget):
         self.pegs = QGridLayout()
         self.pegs.setContentsMargins(0, 4, 0, 4)
         self.pegs.setHorizontalSpacing(4)
-        for i, (emoji, label, fn) in enumerate(INTERACTIONS):
-            if fn == "chase":
+        for i, (emoji, label, action) in enumerate(INTERACTIONS):
+            if action == "chase":
                 b = PegItem(emoji, label, checkable=True, tip="Pets run after your mouse when you wave it")
                 b.setChecked(settings.value("chase", "true") in (True, "true"))
                 b.toggled.connect(lambda on: (settings.setValue("chase", "true" if on else "false"),
                                               self.everyone(lambda p: p.set_chase(on))))
             else:
                 b = PegItem(emoji, label, tip=f"{label} everyone")
-                b.clicked.connect(lambda _=False, fn=fn: self.everyone(fn))
+                b.clicked.connect(lambda _=False, a=action: self.everyone(lambda p: p.perform(a)))
             self.pegs.addWidget(b, 0, i)
         lay.addLayout(self.pegs)
 
@@ -1634,15 +1643,13 @@ class PetsPanel(QWidget):
     # pets on screen
     def set_pet(self, name, on):
         if on and name not in self.pets:
-            p = Pet(name)
+            p = Pet(name, float(self.settings.value("scale", SIZES["Small"])),
+                    self.settings.value("chase", "true") in (True, "true"))
             p.place()
             p.show()
             self.pets[name] = p
         elif not on and name in self.pets:
-            p = self.pets.pop(name)
-            p.timer.stop()
-            p.close()
-            p.deleteLater()
+            self.pets.pop(name).dispose()
         self.save_active()
         self.animate(advance=False)
 
@@ -1757,7 +1764,7 @@ class PetsPanel(QWidget):
 
 def build_tray(app):
     names = available_pets()
-    settings = QSettings("DesktopPets", "DesktopPets")
+    settings = QSettings()  # scope from the app's organization/application names (set in main)
     active = [n for n in str(settings.value("active", names[0])).split(",") if n in names]
     panel = PetsPanel(names, active, settings)
 
@@ -1790,6 +1797,8 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DesktopPets")
         except Exception:
             pass
+    QApplication.setOrganizationName("DesktopPets")
+    QApplication.setApplicationName("DesktopPets")
     app = QApplication(sys.argv)
     hide_dock_icon()
     app.setQuitOnLastWindowClosed(False)
