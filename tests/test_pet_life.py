@@ -198,3 +198,20 @@ def test_sleeping_pet_does_not_need_the_fast_rate_but_a_walking_one_does():
     life.handle(Command("call"), world((life.x + 600, life.y)))  # come here: runs to the cursor
     run(life, 2.5, world((life.x + 600, life.y)))
     assert life.cur[0] in ("walk", "run") and life.wants_fast()
+
+
+def test_treats_make_a_pet_happy_and_never_run_away():
+    life = make(seed=4)
+    w = world()
+    settle(life, w)
+    frames = []
+    for _ in range(4):
+        life.handle(Command("treat"), w)
+        frames += run(life, 0.05, w)
+    frames += run(life, 3, w)
+    assert has(frames, "♥", PINK) and not has(frames, "!", RED)
+    for _ in range(3):  # treats don't count toward the four quick clicks either
+        click(life, w)
+        life.advance(0.05, w)
+    life.handle(Command("treat"), w)
+    assert not has(run(life, 3, w), "!", RED)

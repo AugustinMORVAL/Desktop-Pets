@@ -303,7 +303,7 @@ class PetLife:
                     self.on_click()
                 self.press_pos = None
             case Command(kind):
-                {"call": self.come_here, "treat": self.on_click, "play": self.play, "nap": self.force_nap}[kind]()
+                {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap}[kind]()
             case Configure(size, chase):
                 if size is not None:
                     self.set_size(size)
@@ -705,6 +705,14 @@ class PetLife:
             else:
                 self.emit("♪", PURPLE, size=0.12)
                 self.interrupt(self.idle_steps)
+
+    def treat(self):
+        """Happy: hearts, a little energy and a hop. Never annoying, so it doesn't count as a click."""
+        if not self.airborne and not self.held:
+            self.emit("♥", PINK, size=0.14)
+            self.emit("♪", PURPLE, size=0.12)
+            self.energy = min(100, self.energy + 5)
+            self.interrupt(lambda r: self.idle_steps(self.hop_steps(r)))
 
     def force_nap(self):
         if not self.airborne and not self.held:
