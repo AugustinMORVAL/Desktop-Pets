@@ -9,8 +9,11 @@ facing left are mirrored via an optional pets/<name>/pet.json:
 
 Every frame of a pet lands on the same canvas. Within a row, frames share the row's
 ground line, so a jump keeps its height and the pet does not bob between frames.
-Run: python extract_frames.py   (pets.py also runs it for any pet whose frames are missing)
+frames/stamp fingerprints the sheet and flip setting the frames were cut from: frames are
+re-cut only when it no longer matches (content, not mtimes: a fresh checkout dates every file alike).
+Run: python extract_frames.py   (pets.py also runs it for any pet whose frames are missing or stale)
 """
+import hashlib
 import json
 from pathlib import Path
 
@@ -19,10 +22,34 @@ PETS = Path(__file__).parent / "pets"
 ROWS = ["idle", "walk", "run", "sit", "sleep", "jump", "play", "stretch"]
 COLS = 6
 ALPHA_CUT = 110  # pixels fainter than this are halo, not pet
+STAMP = "stamp"  # in frames/: what the frames were cut from
 
 
 def sheet_of(pet):
     return next(iter(sorted(pet.glob("sheet.*"))), None)
+
+
+def frame_name(anim, i):
+    return f"{anim}_{i}.png"
+
+
+def flip_of(pet):
+    cfg = pet / "pet.json"
+    return json.loads(cfg.read_text()).get("flip", []) if cfg.exists() else []
+
+
+def stamp(pet):
+    """Fingerprint of everything cutting reads: the sheet's bytes and the rows to mirror (not the family)."""
+    h = hashlib.sha256(sheet_of(pet).read_bytes())
+    h.update(json.dumps(flip_of(pet)).encode())
+    return h.hexdigest()
+
+
+def up_to_date(pet):
+    frames = pet / "frames"
+    f = frames / STAMP
+    return (f.exists() and f.read_text().strip() == stamp(pet)
+            and all((frames / frame_name(a, i)).exists() for a in ROWS for i in range(COLS)))
 
 
 def clear_background(im):
@@ -69,8 +96,7 @@ def extract(pet):
     img[..., 3] = alpha
     fg = alpha > 0
 
-    cfg = pet / "pet.json"
-    flip = json.loads(cfg.read_text()).get("flip", []) if cfg.exists() else []
+    flip = flip_of(pet)
 
     row_edges = cuts(fg.sum(axis=1), len(ROWS))
     col_edges = [cuts(fg[r0:r1].sum(axis=0), COLS) for r0, r1 in zip(row_edges, row_edges[1:])]
@@ -90,15 +116,14 @@ def extract(pet):
                                   ((canvas_w - (c1 - c0)) // 2, canvas_h - baseline - 2))
             if flip == "all" or name in flip:
                 frame = frame.transpose(Image.FLIP_LEFT_RIGHT)
-            frame.save(out / f"{name}_{c}.png")
+            frame.save(out / frame_name(name, c))
+    (out / STAMP).write_text(stamp(pet) + "\n")
     return canvas_w, canvas_h
 
 
 def ensure(pet):
-    """Cut frames if they are missing or older than the sheet / pet.json."""
-    newest = max(p.stat().st_mtime for p in [sheet_of(pet), pet / "pet.json"] if p.exists())
-    last = pet / "frames" / f"{ROWS[-1]}_{COLS - 1}.png"
-    if not last.exists() or last.stat().st_mtime < newest:
+    """Cut frames if any is missing or they were cut from another sheet / flip setting."""
+    if not up_to_date(pet):
         extract(pet)
 
 
