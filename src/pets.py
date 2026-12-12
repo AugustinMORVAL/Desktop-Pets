@@ -1201,7 +1201,7 @@ def build_tray(app, root=None):
               autostart=(autostart_enabled, set_autostart) if IS_WIN else None)
     panel.hub = hub
 
-    def open_window(page="pets"):
+    def open_window(page="home"):
         hub.go(page)
         hub.present()
     panel.open_window = open_window

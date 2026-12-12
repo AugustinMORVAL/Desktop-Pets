@@ -4,13 +4,16 @@ The tray pop-up is quick but fragile on Windows (focus, clicks outside); this is
 stays until you close it. It drives the same Shop and Catalogue as the pop-up, so both always agree.
 New pages go in Hub.PAGES. Imports nothing from pets.py: that module runs as __main__.
 """
+import platform
 import random
+import re
 import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QLinearGradient,
+from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QKeySequence,
+                           QLinearGradient, QShortcut,
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
@@ -65,7 +68,7 @@ ACCENT, ACCENT_INK = "#f0a35e", "#000000"
 # Windows 11 (WinUI) dark: a Mica backdrop showing through, translucent layers and cards on it, 4 px controls
 HUB_CSS = """
 * { font-family: "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial; font-size: 14px; color: #ffffff; }
-QWidget#hub { background: #202020; }
+QWidget#hub { background: $bg; }
 QWidget#hub[mica="true"] { background: transparent; }
 QLabel#brand { font-size: 14px; font-weight: 600; padding-left: 6px; }
 QPushButton#nav {
@@ -75,18 +78,18 @@ QPushButton#nav {
 QPushButton#nav:hover { background: rgba(255, 255, 255, 15); }
 QPushButton#nav:pressed { background: rgba(255, 255, 255, 10); color: #c5c5c5; }
 QPushButton#nav:checked { background: rgba(255, 255, 255, 15); }
-QFrame#content { background: rgba(58, 58, 58, 77); border: 1px solid rgba(0, 0, 0, 25); border-radius: 8px; }
-QFrame#group { background: rgba(255, 255, 255, 13); border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px; }
+QFrame#content { background: $content; border: 1px solid $edge; border-radius: 8px; }
+QFrame#group { background: $card; border: 1px solid $edge; border-radius: 8px; }
 QFrame#row { background: transparent; border: none; }
-QFrame#line { background: rgba(0, 0, 0, 60); border: none; max-height: 1px; min-height: 1px; }
+QFrame#line { background: $line; border: none; max-height: 1px; min-height: 1px; }
 QLabel#heroTitle { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 28px; font-weight: 600;
                    background: transparent; }
 QLabel#heroSub { color: #e3d6c8; font-size: 14px; background: transparent; }
 QLabel#section { font-size: 14px; font-weight: 600; padding-top: 6px; }
 QLabel#rowTitle { font-size: 14px; }
-QLabel#rowSub { color: #c5c5c5; font-size: 12px; }
+QLabel#rowSub { color: $sub; font-size: 12px; }
 QLabel#rowSub[error="true"] { color: #ff99a4; }
-QLabel#empty { color: #c5c5c5; font-size: 14px; padding: 18px; }
+QLabel#empty { color: $sub; font-size: 14px; padding: 18px; }
 QPushButton#primary {
     background: ACCENT; color: ACCENT_INK; border: 1px solid rgba(255, 255, 255, 20); border-radius: 4px;
     padding: 6px 16px; font-weight: 600;
@@ -135,8 +138,17 @@ QComboBox QAbstractItemView {
     background: #2c2c2c; border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px; padding: 4px;
     selection-background-color: rgba(255, 255, 255, 15);
 }
-QLabel#status { background: rgba(255, 255, 255, 13); border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px;
-                padding: 8px 12px; color: #c5c5c5; }
+QLabel#status { background: $card; border: 1px solid $edge; border-radius: 8px; padding: 8px 12px; color: $sub; }
+/* Settings, after OhMyGame's: a title, then groups of a heading and a card of rows */
+QLabel#settingsTitle { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 28px; font-weight: 600; }
+QLabel#settingsSub { color: $sub; font-size: 14px; }
+QLabel#groupTitle { font-size: 14px; font-weight: 600; }
+QLabel#groupSub { color: $sub; font-size: 12px; }
+QLabel#navHeading { color: #9d9d9d; font-size: 12px; font-weight: 600; padding: 0 12px 2px 12px; }
+QFrame#row[link="true"]:hover { background: rgba(255, 255, 255, 10); }
+QLabel#note { background: rgba(255, 255, 255, 10); border-radius: 8px; padding: 8px 12px; color: $sub; font-size: 12px; }
+QLabel#note[tone="success"] { background: rgba(108, 203, 95, 30); color: #6ccb5f; }
+QLabel#mark { background: transparent; }
 QToolTip { background: #2c2c2c; color: #ffffff; border: 1px solid rgba(0, 0, 0, 51); padding: 4px 8px; }
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }
 QScrollBar:vertical { background: transparent; width: 6px; margin: 4px 2px 4px 0; }
@@ -144,6 +156,31 @@ QScrollBar::handle:vertical { background: rgba(255, 255, 255, 110); border-radiu
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 """.replace("ACCENT_INK", ACCENT_INK).replace("ACCENT", ACCENT)
+
+# The colours behind the window (Settings → Appearance):
+# name -> (title, hint, $tokens in HUB_CSS, preview colours: sidebar, panel, lines, text box)
+PALETTES = {
+    "neutral": ("Neutral", "Plain greys", {
+        "$bg": "#202020", "$content": "rgba(58, 58, 58, 77)", "$card": "rgba(255, 255, 255, 13)",
+        "$edge": "rgba(0, 0, 0, 51)", "$line": "rgba(0, 0, 0, 60)", "$sub": "#c5c5c5"},
+        ("#1c1c1c", "#2a2a2a", "#555555", "#353535")),
+    "warm": ("Warm", "Cosy browns, like the shop", {
+        "$bg": "#221c17", "$content": "rgba(74, 58, 44, 90)", "$card": "rgba(255, 230, 200, 15)",
+        "$edge": "rgba(0, 0, 0, 64)", "$line": "rgba(0, 0, 0, 70)", "$sub": "#d6c6b4"},
+        ("#211b16", "#30271f", "#5e4f42", "#3b3027")),
+    "contrast": ("High contrast", "Layers pushed further apart", {
+        "$bg": "#101010", "$content": "rgba(20, 20, 20, 200)", "$card": "rgba(255, 255, 255, 26)",
+        "$edge": "rgba(255, 255, 255, 46)", "$line": "rgba(255, 255, 255, 40)", "$sub": "#ececec"},
+        ("#080808", "#1f1f1f", "#7a7a7a", "#2c2c2c")),
+}
+ZOOMS = (0.9, 1.0, 1.1, 1.25)  # text size, Settings → Appearance; Ctrl + / Ctrl - / Ctrl 0 in the window
+
+
+def hub_css(palette="neutral", zoom=1.0):
+    css = HUB_CSS
+    for token, value in PALETTES.get(palette, PALETTES["neutral"])[2].items():
+        css = css.replace(token, value)
+    return re.sub(r"font-size: (\d+)px", lambda m: f"font-size: {round(int(m.group(1)) * zoom)}px", css)
 
 
 def label(text, name, **kw):
@@ -161,7 +198,9 @@ def button(text, name, slot, kind=QPushButton):
 # Elsewhere, an emoji stands in.
 GLYPHS = {"pets": ("\uEB51", "🐶"), "families": ("\uE716", "🏠"), "add": ("\uE710", "＋"), "play": ("\uE7FC", "🧶"),
           "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
-          "members": ("\uE716", "🐾"), "closed": ("\uE76C", "▸"), "open": ("\uE70D", "▾")}
+          "members": ("\uE716", "🐾"), "closed": ("\uE76C", "▸"), "open": ("\uE70D", "▾"),
+          "home": ("\uE80F", "⌂"), "general": ("\uE713", "⚙"), "appearance": ("\uE790", "🎨"), "about": ("\uE946", "ℹ"), "back": ("\uE72B", "←"),
+          "website": ("\uE774", "🌐"), "issue": ("\uEBE8", "🐞"), "changelog": ("\uE81C", "🕘"), "copy": ("\uE8C8", "⧉")}
 _icon_font = []
 
 
@@ -345,11 +384,37 @@ def add_row(box, row):
     lay.addWidget(row)
 
 
-def setting(title, sub, *controls):
-    """A row: title and hint on the left, its controls on the right."""
-    row = QFrame(objectName="row")
+class LinkRow(QFrame):
+    """A whole row that is clickable, lit under the mouse."""
+
+    def __init__(self, slot):
+        super().__init__(objectName="row")
+        self.slot = slot
+        self.setProperty("link", True)
+        self.setAttribute(Qt.WA_Hover)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.slot()
+        super().mouseReleaseEvent(e)
+
+
+def setting(title, sub, *controls, icon=None, link=None):
+    """A row: title and hint on the left, its controls on the right. icon: a GLYPHS name drawn before the title;
+    link: what clicking anywhere on the row does."""
+    row = LinkRow(link) if link else QFrame(objectName="row")
+    row.setMinimumHeight(56)
     lay = QHBoxLayout(row)
     lay.setContentsMargins(16, 12, 16, 12)
+    lay.setSpacing(14)
+    if icon:
+        mark = QLabel(objectName="mark", fixedSize=QSize(28, 28), alignment=Qt.AlignCenter)
+        if icon_font():
+            mark.setPixmap(glyph_icon(icon, 16).pixmap(16, 16))
+        else:
+            mark.setText(GLYPHS[icon][1])
+        lay.addWidget(mark, 0, Qt.AlignVCenter)
     col = QVBoxLayout()
     col.setSpacing(2)
     col.addWidget(label(title, "rowTitle"))
@@ -1126,6 +1191,13 @@ class AddPage(QWidget):
     def picked_families(self):
         return [name for name, chip in self.fam_chips.items() if chip.isChecked()]
 
+    def start_make(self, text=""):
+        """Open "Make your own", with a description typed in (from Home)."""
+        self.make_box.show()
+        if text:
+            self.describe.setText(text)
+        self.describe.setFocus()
+
     def toggle_make(self):
         self.make_box.setVisible(not self.make_box.isVisible())
         if self.make_box.isVisible():
@@ -1337,39 +1409,450 @@ class PlayPage(QWidget):
 
 
 # ---------------------------------------------------------------- Settings page
+REPO = "https://github.com/AugustinMORVAL/Pet-toP"
+
+
+def settings_group(lay, title, sub=""):
+    """A group, as OhMyGame lays out settings: a heading (and a line under it), then a card of rows.
+    Returns the card, for add_row."""
+    head = QVBoxLayout()
+    head.setContentsMargins(4, 10, 4, 0)
+    head.setSpacing(2)
+    head.addWidget(label(title, "groupTitle"))
+    if sub:
+        head.addWidget(label(sub, "groupSub", wordWrap=True))
+    lay.addLayout(head)
+    box = group()
+    lay.addWidget(box)
+    return box
+
+
+def settings_group_head(lay, title, sub=""):
+    """A group's heading with no card under it: for content laid out its own way (palette tiles)."""
+    head = QVBoxLayout()
+    head.setContentsMargins(4, 10, 4, 2)
+    head.setSpacing(2)
+    head.addWidget(label(title, "groupTitle"))
+    if sub:
+        head.addWidget(label(sub, "groupSub", wordWrap=True))
+    lay.addLayout(head)
+
+
+class PalettePreview(QAbstractButton):
+    """A little window drawn in a palette, as OhMyGame shows its themes: a sidebar of lines, a panel with a title
+    line and a text box with the accent dot. Outlined when it is the palette in use."""
+
+    def __init__(self, key, slot):
+        super().__init__(checkable=True)
+        self.key = key
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumSize(140, 96)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(130)
+        self.setAttribute(Qt.WA_Hover)
+        self.clicked.connect(lambda _=False: slot())
+
+    def paintEvent(self, _):
+        side, panel, ink, field = PALETTES[self.key][3]
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(3, 3, -3, -3)
+        frame = QPainterPath()
+        frame.addRoundedRect(r, 8, 8)
+        qp.fillPath(frame, QColor(side))
+        w, h = r.width(), r.height()
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(QColor(ink))
+        for i, lw in enumerate((0.13, 0.19, 0.19)):  # the sidebar's entries
+            qp.drawRoundedRect(QRectF(r.left() + w * 0.04, r.top() + h * (0.10 + 0.10 * i), w * lw, 5), 2.5, 2.5)
+        pr = QRectF(r.left() + w * 0.30, r.top() + h * 0.06, w * 0.66, h * 0.88)
+        qp.setBrush(QColor(panel))
+        qp.drawRoundedRect(pr, 6, 6)
+        qp.setBrush(QColor(ink))
+        qp.drawRoundedRect(QRectF(pr.left() + pr.width() * 0.08, pr.top() + pr.height() * 0.11, pr.width() * 0.48, 6),
+                           3, 3)
+        qp.setBrush(QColor(ink).darker(130))
+        qp.drawRoundedRect(QRectF(pr.left() + pr.width() * 0.08, pr.top() + pr.height() * 0.24, pr.width() * 0.68, 5),
+                           2.5, 2.5)
+        fr = QRectF(pr.left() + pr.width() * 0.08, pr.bottom() - pr.height() * 0.30, pr.width() * 0.84,
+                    pr.height() * 0.19)
+        qp.setBrush(QColor(field))
+        qp.drawRoundedRect(fr, fr.height() / 2.6, fr.height() / 2.6)
+        qp.setBrush(QColor(ACCENT))
+        qp.drawEllipse(QPointF(fr.right() - fr.height() / 2, fr.center().y()), 4.5, 4.5)
+        if self.isChecked() or self.underMouse():  # outline: white when picked, faint under the mouse
+            qp.setBrush(Qt.NoBrush)
+            qp.setPen(QPen(QColor(255, 255, 255, 235 if self.isChecked() else 90), 2))
+            qp.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 10, 10)
+
+
+class PaletteTile(QWidget):
+    """A palette to pick: its preview, then its name and hint."""
+
+    def __init__(self, key, slot):
+        super().__init__()
+        self.key = key
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self.preview = PalettePreview(key, slot)
+        lay.addWidget(self.preview)
+        title, hint = PALETTES[key][:2]
+        self.title = label(title, "rowTitle")
+        lay.addWidget(self.title)
+        lay.addWidget(label(hint, "rowSub"))
+
+    def set_picked(self, on):
+        self.preview.setChecked(on)
+        f = self.title.font()
+        f.setWeight(QFont.DemiBold if on else QFont.Normal)
+        self.title.setFont(f)
+
+
+def note(text, tone=""):
+    n = label(text, "note", wordWrap=True)
+    n.setProperty("tone", tone)
+    return n
+
+
+def choice(options, current, chosen):
+    """A drop-down: options is [(value, text)]; chosen(value) runs when the user picks one."""
+    box = QComboBox()
+    box.setCursor(Qt.PointingHandCursor)
+    for value, text in options:
+        box.addItem(text, value)
+    box.setCurrentIndex(max(0, box.findData(current)))
+    box.currentIndexChanged.connect(lambda i: chosen(box.itemData(i)))
+    return box
+
+
+def system_info(hub):
+    """What a bug report needs, and nothing personal: versions, the system, how many pets."""
+    from PySide6 import __version__ as pyside
+    from PySide6.QtCore import qVersion
+    shop = hub.shop
+    return "\n".join((
+        "Desktop Pets" + (" (built app)" if getattr(sys, "frozen", False) else ""),
+        f"System: {platform.platform()}",
+        f"Python {platform.python_version()} · Qt {qVersion()} · PySide6 {pyside}",
+        f"Pets: {len(shop.names())}, {len(shop.out())} out · families: {len(shop.families())}",
+        f"Window: palette {hub.palette}, text {round(hub.zoom * 100)}%, Mica {'on' if hub.mica else 'off'}",
+    ))
+
+
 class SettingsPage(QWidget):
+    """Settings, after OhMyGame's: the window's sidebar turns into the list of sections (General, Appearance,
+    About) with a way back; each section is a title, then groups of rows."""
+    SECTIONS = (("general", "General"), ("appearance", "Appearance"), ("about", "About"))
+
     def __init__(self, hub, autostart, quit):
         super().__init__()
-        body, lay = page_body()
-        lay.addWidget(Hero("Settings"))
+        self.hub = hub
+        self.stack = QStackedWidget()
+        self.section = {}
+        for key, title, build in (("general", "General", lambda lay: self.general(lay, autostart, quit)),
+                                  ("appearance", "Appearance", self.appearance),
+                                  ("about", "About", self.about)):
+            body, lay = page_body()
+            lay.setSpacing(8)
+            lay.addWidget(label(title, "settingsTitle"))
+            build(lay)
+            lay.addStretch()
+            self.section[key] = scrolling(body)
+            self.stack.addWidget(self.section[key])
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.stack)
+        self.nav = self.make_nav()
+        self.show_section("general")
+
+    # the sidebar while Settings is open
+    def make_nav(self):
+        side = QWidget()
+        lay = QVBoxLayout(side)
+        lay.setContentsMargins(0, 10, 0, 2)
+        lay.setSpacing(4)
+        back = NavButton("back", "Back to app", self.hub.back)
+        back.setCheckable(False)
+        lay.addWidget(back)
+        lay.addSpacing(14)
+        lay.addWidget(label("Settings", "navHeading"))
+        self.nav_group = QButtonGroup(self)
+        for key, text in self.SECTIONS:
+            b = NavButton(key, text, lambda _=False, k=key: self.show_section(k))
+            self.nav_group.addButton(b)
+            lay.addWidget(b)
+        lay.addStretch()
+        return side
+
+    def show_section(self, key):
+        self.stack.setCurrentWidget(self.section[key])
+        for b in self.nav_group.buttons():
+            b.setChecked(b.key == key)
+
+    # sections
+    def general(self, lay, autostart, quit):
+        hub = self.hub
         if autostart:
+            box = settings_group(lay, "Startup")
             enabled, set_enabled = autostart
-            lay.addWidget(label("Windows", "section"))
-            box = group()
             sw = Switch(enabled())
             sw.toggled.connect(set_enabled)
             add_row(box, setting("Start with Windows", "Your pets come out when you log in.", sw))
-            lay.addWidget(box)
 
-        lay.addWidget(label("Pets", "section"))
-        box = group()
+        box = settings_group(lay, "Pets folder", "Your own pets and their sprite sheets. The ones that came with "
+                                                 "the app are copied here once; the app never changes the originals.")
         root = hub.catalogue.root
-        add_row(box, setting("Pets folder", str(root), button("Open folder", "ghost",
+        add_row(box, setting("Location", str(root), button("Open folder", "ghost",
                 lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(root))))))
-        lay.addWidget(box)
 
-        lay.addWidget(label("App", "section"))
-        box = group()
+
+        box = settings_group(lay, "System")
         add_row(box, setting("Quit Desktop Pets", "Every pet goes home and the tray icon goes away.",
                              button("Quit", "danger", quit)))
-        lay.addWidget(box)
+        lay.addWidget(note("Closing this window keeps your pets out: reopen it from the tray icon."))
+
+    def appearance(self, lay):
+        hub = self.hub
+        settings_group_head(lay, "Palette", "The colours behind the window. Your pets look the same in all of them.")
+        tiles = QHBoxLayout()
+        tiles.setSpacing(14)
+        self.palette_tiles = []
+        for key in PALETTES:
+            t = PaletteTile(key, lambda k=key: hub.set_palette(k))
+            self.palette_tiles.append(t)
+            tiles.addWidget(t, 1)
+        lay.addLayout(tiles)
+
+        box = settings_group(lay, "Display")
+        self.zoom_box = choice([(z, f"{round(z * 100)}%") for z in ZOOMS], hub.zoom, hub.set_zoom)
+        add_row(box, setting("Zoom", "Or press Ctrl + and Ctrl −; Ctrl 0 puts it back.", self.zoom_box))
+
+    def about(self, lay):
+        hub = self.hub
+        head = QHBoxLayout()
+        head.setSpacing(14)
+        mark = QLabel(objectName="mark")
+        icon = hub.windowIcon()
+        if not icon.isNull():
+            mark.setPixmap(icon.pixmap(48, 48))
+        head.addWidget(mark)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        col.addWidget(label("Desktop Pets", "groupTitle"))
+        col.addWidget(label("Little animals that live on your screen.", "settingsSub"))
+        head.addLayout(col, 1)
+        lay.addSpacing(6)
+        lay.addLayout(head)
+
+        box = settings_group(lay, "Project links")
+        open_url = lambda url: (lambda: QDesktopServices.openUrl(QUrl(url)))  # noqa: E731
+        for icon_key, title, sub, url in (
+                ("website", "Website", "How everything works, and the code.", REPO + "#readme"),
+                ("issue", "Report an issue", "Something wrong, or an idea? Tell us on GitHub.", REPO + "/issues/new"),
+                ("changelog", "Changelog", "What changed, newest first.", REPO + "/commits/main")):
+            add_row(box, setting(title + "  ↗", sub, icon=icon_key, link=open_url(url)))
+
+        box = settings_group(lay, "Diagnostics", "For a bug report: the app's and your system's versions and how "
+                                                 "many pets you have. Pet names and your files are left out.")
+        self.copied = note("Copied. Paste it into your issue.", "success")
+        self.copied.hide()
+        add_row(box, setting("System information", "Copy it, then paste it into the issue.",
+                             button("Copy", "ghost", self.copy_info), icon="copy"))
+        lay.addWidget(self.copied)
+
+    def copy_info(self):
+        QGuiApplication.clipboard().setText(system_info(self.hub))
+        self.copied.show()
+        QTimer.singleShot(4000, self.copied.hide)
+
+    def refresh(self):
+        for t in self.palette_tiles:
+            t.set_picked(t.key == self.hub.palette)
+        self.zoom_box.blockSignals(True)
+        self.zoom_box.setCurrentIndex(max(0, ZOOMS.index(self.hub.zoom)))
+        self.zoom_box.blockSignals(False)
+
+
+# ---------------------------------------------------------------- Home page
+PET_IDEAS = ("a corgi in a red scarf", "a sleepy cat in pyjamas", "a dragon blowing bubbles",
+             "a penguin on roller skates", "a bunny with a floppy ear", "a fox with a backpack",
+             "a hedgehog in a berry hat", "a panda eating bamboo", "a cat with white socks",
+             "a little robot dog", "an otter with a pebble", "a hamster in a jumper")
+
+
+def greeting(hour):
+    return ("Good night" if hour < 5 else "Good morning" if hour < 12 else "Good afternoon" if hour < 18
+            else "Good evening")
+
+
+class FamilyCard(QFrame):
+    """One family on Home: its pets, its name, and a button to let it out."""
+
+    def __init__(self, hub, name):
+        super().__init__(objectName="group")
+        self.hub, self.name = hub, name
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(6)
+        self.strip = Strip(170, 48)
+        lay.addWidget(self.strip)
+        lay.addWidget(label(name, "rowTitle"))
+        self.sub = label("", "rowSub")
+        lay.addWidget(self.sub)
+        self.let_btn = button("Let out", "primary", lambda: hub.shop.let_out_family(name))
+        lay.addWidget(self.let_btn, 0, Qt.AlignLeft)
+
+    def show_state(self):
+        shop = self.hub.shop
+        fam = shop.family(self.name)
+        out = shop.family_is_out(self.name)
+        self.sub.setText(pets_line(len(fam.pets)) + ("  ·  out now" if out else ""))
+        self.let_btn.setText("Out now" if out else "Let out")
+        self.let_btn.setEnabled(bool(fam.pets) and not out)
+
+    def tick(self, i):
+        shop = self.hub.shop
+        self.strip.set_pixmaps([self.hub.look(p, "walk", i, 44) if shop.is_out(p) else
+                                self.hub.look(p, "sit", 5, 44, faded=True) for p in shop.family(self.name).pets])
+
+
+class HomePage(QWidget):
+    """Where the window opens, after OhMyGame's home: a greeting, a box to make a new pet (with ideas), your
+    families to let out, and quick play."""
+    CARDS = 3  # families shown; the rest are on the Families page
+
+    def __init__(self, hub):
+        super().__init__()
+        self.hub = hub
+        body, lay = page_body()
+        self.hero = Hero("Hello")
+        self.hero.add_action(button("Everyone out", "primary", lambda: hub.shop.set_all(True)))
+        self.hero.add_action(button("All home", "ghost", lambda: hub.shop.set_all(False)))
+        self.hero.finish_actions()
+        lay.addWidget(self.hero)
+
+        # make a new pet: the prompt box
+        box = settings_group(lay, "What pet do you want next?",
+                             "Describe it and an AI draws its sprite sheet; or add one you already have.")
+        row = QFrame(objectName="row")
+        rl = QVBoxLayout(row)
+        rl.setContentsMargins(16, 14, 16, 14)
+        rl.setSpacing(10)
+        line = QHBoxLayout()
+        line.setSpacing(8)
+        self.describe = QLineEdit(placeholderText="Describe a pet: a ginger corgi, Totoro, my black cat with white socks…")
+        self.describe.returnPressed.connect(self.make)
+        line.addWidget(self.describe, 1)
+        line.addWidget(button("Make it", "primary", self.make))
+        rl.addLayout(line)
+        ideas = QHBoxLayout()
+        ideas.setSpacing(6)
+        dice = button("🎲  Random idea", "ghost", self.random_idea)
+        ideas.addWidget(dice)
+        self.idea_btns = []
+        for _ in range(1):
+            b = button("", "ghost", lambda _=False: None)
+            b.clicked.disconnect()
+            b.clicked.connect(lambda _=False, b=b: self.use_idea(b.idea))
+            ideas.addWidget(b)
+            self.idea_btns.append(b)
+        ideas.addStretch()
+        ideas.addWidget(button("Choose a sprite sheet", "ghost", lambda: hub.go("add")))
+        rl.addLayout(ideas)
+        add_row(box, row)
+        self.rnd = random.Random()
+        self.shuffle_ideas()
+
+        # families, like OhMyGame's recent projects
+        head = QHBoxLayout()
+        head.setContentsMargins(4, 10, 4, 0)
+        head.addWidget(label("Your families", "groupTitle"))
+        head.addStretch()
+        self.all_fams = button("All families  →", "ghost", lambda: hub.go("families"))
+        head.addWidget(self.all_fams)
+        lay.addLayout(head)
+        self.cards_lay = QHBoxLayout()
+        self.cards_lay.setSpacing(10)
+        lay.addLayout(self.cards_lay)
+        self.cards = {}
+        self.fam_names = None
+
+        # quick play
+        play_head = label("Play with the pets that are out", "groupTitle")
+        play_head.setContentsMargins(4, 10, 4, 0)
+        lay.addWidget(play_head)
+        grid = QHBoxLayout()
+        grid.setSpacing(10)
+        for emoji, text, action in PlayPage.INTERACTIONS:
+            grid.addWidget(button(f"{emoji}\n{text}", "play", lambda _=False, a=action: hub.shop.interact(a)))
+        lay.addLayout(grid)
         lay.addStretch()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolling(body))
 
+    # make a new pet
+    def shuffle_ideas(self):
+        for b, idea in zip(self.idea_btns, self.rnd.sample(PET_IDEAS, len(self.idea_btns))):
+            b.idea = idea
+            b.setText(idea[0].upper() + idea[1:])
+
+    def random_idea(self):
+        self.describe.setText(self.rnd.choice(PET_IDEAS))
+        self.describe.setFocus()
+        self.shuffle_ideas()
+
+    def use_idea(self, idea):
+        self.describe.setText(idea)
+        self.describe.setFocus()
+
+    def make(self):
+        self.hub.page["add"].start_make(self.describe.text().strip())
+        self.describe.clear()
+        self.hub.go("add")
+
+    # the shop changed
     def refresh(self):
-        pass
+        shop = self.hub.shop
+        out = len(shop.out())
+        self.hero.sub.setText(f"{pets_line(len(shop.names()))}  ·  "
+                              + (f"{out} out on screen." if out else "all at home. Let someone out?"))
+        names = [f.name for f in shop.families()]
+        if names != self.fam_names:
+            self.fam_names = names
+            self.rebuild_cards(names)
+        for c in self.cards.values():
+            c.show_state()
+
+    def rebuild_cards(self, names):
+        while self.cards_lay.count():
+            w = self.cards_lay.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        self.cards = {}
+        self.all_fams.setVisible(len(names) > self.CARDS)
+        if not names:
+            empty = setting("No families yet", "A family is a lineup of pets you let out together.",
+                            button("Build one", "ghost", lambda: self.hub.go("families")))
+            card = group()
+            add_row(card, empty)
+            self.cards_lay.addWidget(card, 1)
+            return
+        for name in names[:self.CARDS]:
+            self.cards[name] = FamilyCard(self.hub, name)
+            self.cards_lay.addWidget(self.cards[name], 1)
+        for _ in range(self.CARDS - len(self.cards)):  # keep cards the same width when there are few
+            self.cards_lay.addStretch(1)
+
+    def tick(self, i):
+        self.hero.set_walkers([self.hub.look(p, "walk", i, 56) for p in self.hub.shop.out()[:6]])
+        for c in self.cards.values():
+            c.tick(i)
+
+    def showEvent(self, e):
+        self.hero.lay.itemAt(0).widget().setText(greeting(QTime.currentTime().hour()))
+        super().showEvent(e)
 
 
 # ---------------------------------------------------------------- the window
@@ -1439,7 +1922,17 @@ class Hub(QWidget):
         if self.mica:
             self.setAttribute(Qt.WA_TranslucentBackground)
         self.setProperty("mica", self.mica)
-        self.setStyleSheet(HUB_CSS)
+        # the window's own preferences (Settings), in the app's settings scope beside the shop's
+        self.prefs = QSettings()
+        self.palette = str(self.prefs.value("window/palette", "neutral"))
+        if self.palette not in PALETTES:
+            self.palette = "neutral"
+        try:
+            self.zoom = min(ZOOMS, key=lambda z: abs(z - float(self.prefs.value("window/zoom", 1.0))))
+        except (TypeError, ValueError):
+            self.zoom = 1.0
+        self.back_to = "home"
+        self.setStyleSheet(hub_css(self.palette, self.zoom))
         self.resize(940, 660)
         self.setMinimumSize(760, 520)
         self.looks = {}  # (pet or draft folder, anim, i, height, faded) -> pixmap
@@ -1448,7 +1941,7 @@ class Hub(QWidget):
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(12)
 
-        side = QVBoxLayout()
+        side = QVBoxLayout()  # the app's pages; while Settings is open, its sections take its place
         side.setContentsMargins(0, 10, 0, 2)
         side.setSpacing(4)
         side.addWidget(label("🐾  Desktop Pets", "brand"))
@@ -1456,7 +1949,7 @@ class Hub(QWidget):
         self.nav = QButtonGroup(self)
         self.pages = QStackedWidget()
         self.page = {}
-        top = (("pets", "Pets", PetsPage(self)), ("families", "Families", FamiliesPage(self)),
+        top = (("home", "Home", HomePage(self)), ("pets", "Pets", PetsPage(self)), ("families", "Families", FamiliesPage(self)),
                ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes)))
         bottom = (("settings", "Settings", SettingsPage(self, autostart, quit)),)
         for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
@@ -1471,10 +1964,13 @@ class Hub(QWidget):
         side.addSpacing(6)
         self.status = label("", "status")
         side.addWidget(self.status)
-        sidebar = QWidget()
-        sidebar.setFixedWidth(200)
-        sidebar.setLayout(side)
-        root.addWidget(sidebar)
+        self.main_side = QWidget()
+        self.main_side.setLayout(side)
+        self.sidebar = QStackedWidget()
+        self.sidebar.setFixedWidth(200)
+        self.sidebar.addWidget(self.main_side)
+        self.sidebar.addWidget(self.page["settings"].nav)
+        root.addWidget(self.sidebar)
 
         content = QFrame(objectName="content")
         c = QVBoxLayout(content)
@@ -1485,16 +1981,45 @@ class Hub(QWidget):
         self.frame_i = 0
         self.timer = QTimer(self, interval=110)
         self.timer.timeout.connect(self.tick)
+        for keys, step in ((("Ctrl++", "Ctrl+="), 1), (("Ctrl+-",), -1), (("Ctrl+0",), 0)):
+            for k in keys:
+                QShortcut(QKeySequence(k), self, lambda step=step: self.step_zoom(step))
         shop.subscribe(self.refresh)
         self.refresh()
-        self.go("pets")
+        self.go("home")
 
     # pages
     def go(self, key):
+        if key != "settings":
+            self.back_to = key
+        self.sidebar.setCurrentWidget(self.page["settings"].nav if key == "settings" else self.main_side)
         self.pages.setCurrentWidget(self.page[key])
         for b in self.nav.buttons():
             b.setChecked(b.key == key)
         self.tick(advance=False)
+
+    def back(self):
+        """Out of Settings, to the page it was opened from."""
+        self.go(self.back_to)
+
+    # preferences (Settings)
+    def set_palette(self, key):
+        self.palette = key
+        self.prefs.setValue("window/palette", key)
+        self.restyle()
+
+    def set_zoom(self, zoom):
+        self.zoom = zoom
+        self.prefs.setValue("window/zoom", zoom)
+        self.restyle()
+
+    def step_zoom(self, step):
+        i = ZOOMS.index(self.zoom)
+        self.set_zoom(ZOOMS[min(len(ZOOMS) - 1, max(0, i + step))] if step else 1.0)
+
+    def restyle(self):
+        self.setStyleSheet(hub_css(self.palette, self.zoom))
+        self.page["settings"].refresh()
 
     def refresh(self):
         """The Shop changed: forget looks of pets that left, then let every page re-read it."""
@@ -1556,4 +2081,6 @@ class Hub(QWidget):
 
     def hideEvent(self, e):
         self.timer.stop()
+        if not e.spontaneous():  # closed (not minimized): it opens on Home next time
+            self.go("home")
         super().hideEvent(e)

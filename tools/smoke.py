@@ -78,8 +78,35 @@ def window():
     """The Desktop Pets window drives the same shop: a switch, rename and remove on a row, a new arrival."""
     hub, shop = panel.hub, panel.shop
     hub.present()
-    for page in ("play", "settings", "families", "pets"):
+    check(hub.pages.currentWidget() is hub.page["home"], "home: the window opens on Home")
+    for page in ("play", "settings", "families", "pets", "home"):
         hub.go(page)
+    # Home: a random idea goes to "Make your own" on Add a pet
+    home = hub.page["home"]
+    home.random_idea()
+    idea = home.describe.text()
+    home.make()
+    check(hub.pages.currentWidget() is hub.page["add"] and hub.page["add"].describe.text() == idea,
+          "home: Make it opens Add a pet with the description")
+    hub.page["add"].describe.clear()
+    hub.go("home")
+    # Settings: its sections take the sidebar's place, Back returns to where it was opened from
+    hub.go("play")
+    hub.go("settings")
+    settings = hub.page["settings"]
+    check(hub.sidebar.currentWidget() is settings.nav, "settings: its sections fill the sidebar")
+    for key, _ in settings.SECTIONS:
+        settings.show_section(key)
+    settings.palette_tiles[1].preview.click()
+    hub.step_zoom(1)
+    check(hub.palette == "warm" and hub.zoom == 1.1, "settings: palette and text size apply")
+    hub.step_zoom(0)
+    hub.set_palette("neutral")
+    settings.copy_info()
+    hub.back()
+    check(hub.pages.currentWidget() is hub.page["play"] and hub.sidebar.currentWidget() is hub.main_side,
+          "settings: back to the page it was opened from")
+    hub.go("pets")
     pets_page = hub.page["pets"]
     was = shop.is_out("giraffe")
     pets_page.rows["giraffe"].switch.click()

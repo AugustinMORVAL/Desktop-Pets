@@ -26,7 +26,7 @@ restarts, updates and rebuilds:
 - Mac: `~/Library/Application Support/DesktopPets/DesktopPets/pets`
 - Linux: `~/.local/share/DesktopPets/DesktopPets/pets`
 
-**Settings → Open folder** opens it. A pet that a newer version brings along joins yours; one
+**Settings → General → Open folder** opens it. A pet that a newer version brings along joins yours; one
 you removed doesn't come back. (To work on the bundled pets themselves, start the app with
 `PETS_DIR=assets/pets`.)
 
@@ -41,6 +41,10 @@ stays until you close it. Right-click the icon for **Everyone out**, **All home*
 out** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
+- **Home:** where the window opens. A greeting with the pets that are out walking by;
+  **Everyone out** / **All home**; a box to describe your next pet (or roll a **Random idea**)
+  that takes you to *Make your own*; your families, to let one out in a click; Call, Treat,
+  Play, Nap.
 - **Pets:** every pet, grouped by species. A switch lets it out or brings it home;
   **Rename** edits its name in place; 🗑 removes it (click twice).
 - **Families:** build your own families from any pets, the ones that came with the app or
@@ -54,7 +58,12 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
   the image the AI makes.
 - **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
-- **Settings:** start with Windows, open the pets folder, **Quit**.
+- **Settings:** the sidebar turns into its sections (**Back** returns to where you were):
+  - **General:** start with Windows; open the pets folder; **Quit**.
+  - **Appearance:** the window's palette, picked from previews (Neutral, Warm, High contrast), and zoom
+    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**).
+  - **About:** links to the project, reporting an issue and the changelog; **Copy** system
+    information for a bug report (versions and pet counts, no names or files).
 
 ## The pet shop
 
