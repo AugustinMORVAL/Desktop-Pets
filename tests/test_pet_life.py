@@ -174,3 +174,27 @@ def test_same_seed_same_frames():
         return frames + run(life, 10)
     assert play(9) == play(9)
     assert play(9) != play(10)
+
+
+def test_frame_is_equal_across_ticks_while_holding_a_pose():
+    life = make(seed=6)
+    w = world()
+    settle(life, w)
+    pick_up(life, w)
+    life.handle(PointerUp(life.x, life.y), w)  # dropped in place: lands, then idles
+    while life.cur != ("idle", 0):
+        life.advance(DT, w)
+    frames = run(life, 0.5, w)
+    assert all(f == frames[0] for f in frames)
+
+
+def test_sleeping_pet_does_not_need_the_fast_rate_but_a_walking_one_does():
+    life = make(seed=5)
+    w = world()
+    settle(life, w)
+    life.handle(Command("nap"), w)
+    run(life, 5, w)
+    assert life.cur[0] == "sleep" and not life.wants_fast()
+    life.handle(Command("call"), world((life.x + 600, life.y)))  # come here: runs to the cursor
+    run(life, 2.5, world((life.x + 600, life.y)))
+    assert life.cur[0] in ("walk", "run") and life.wants_fast()

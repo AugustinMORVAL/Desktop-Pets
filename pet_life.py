@@ -274,6 +274,12 @@ class PetLife:
                                     self.sw / 2 + p["x"], self.margin + self.sh + p["y"])
                            for p in self.particles))
 
+    def wants_fast(self):
+        """Whether the next ticks need the full rate: the pet moves, is in the air or held, or animates
+        quickly. Drifting particles (a sleeper's z's) look fine at the slow rate."""
+        s = self.step
+        return self.held or self.airborne or s is None or bool(s.speed) or s.fps >= 8
+
     def set_size(self, size):
         self.scale = size * REF_H / self.src_h
         self.sw = max(1, round(self.src_w * self.scale))

@@ -33,18 +33,79 @@ ANIMS = ["idle", "walk", "run", "sit", "sleep", "jump", "play", "stretch"]
 IS_WIN = sys.platform.startswith("win")
 
 SIZES = {"Tiny": 0.35, "Small": 0.45, "Medium": 0.6, "Large": 0.8}
-TICK_MS = 16
 
 
 def qt_rect(g):
     return Rect(g.left(), g.top(), g.right(), g.bottom() + 1)
 
 
-def snapshot_world():
-    """What a pet can see right now, in logical pixels."""
-    c = QCursor.pos()
-    return World((c.x(), c.y()), tuple(qt_rect(s.availableGeometry()) for s in QGuiApplication.screens()),
-                 qt_rect(QGuiApplication.primaryScreen().availableGeometry()))
+class Ticker:
+    """One clock for every pet window. One World snapshot per tick; full rate while the cursor or any
+    pet moves, a slow rate otherwise. Pets repaint only when their Frame changes."""
+
+    FAST_MS, SLOW_MS = 16, 66
+    CURSOR_GRACE = 1.0  # s at full rate after the cursor stops: curiosity's speed estimate settles
+
+    def __init__(self):
+        self.pets = []
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.tick)
+        self.clock = QElapsedTimer()
+        self.screens = None  # cached; dropped when screens come, go or change
+        self.cursor = None
+        self.still = 0.0
+        app = QGuiApplication.instance()
+        app.screenAdded.connect(self.watch)
+        app.screenRemoved.connect(self.forget_screens)
+        app.primaryScreenChanged.connect(self.forget_screens)
+        for screen in app.screens():
+            self.watch(screen, forget=False)
+
+    def watch(self, screen, forget=True):
+        screen.availableGeometryChanged.connect(self.forget_screens)
+        if forget:
+            self.forget_screens()
+
+    def forget_screens(self, *_):
+        self.screens = None
+
+    def world(self):
+        if self.screens is None:
+            self.screens = (tuple(qt_rect(s.availableGeometry()) for s in QGuiApplication.screens()),
+                            qt_rect(QGuiApplication.primaryScreen().availableGeometry()))
+        c = QCursor.pos()
+        return World((c.x(), c.y()), *self.screens)
+
+    def add(self, pet):
+        self.pets.append(pet)
+        if not self.timer.isActive():
+            self.clock.start()
+            self.timer.start(self.FAST_MS)
+
+    def remove(self, pet):
+        self.pets.remove(pet)
+        if not self.pets:
+            self.timer.stop()
+
+    def tick(self):
+        dt = self.clock.restart() / 1000.0
+        w = self.world()
+        self.still = 0.0 if w.cursor != self.cursor else self.still + dt
+        self.cursor = w.cursor
+        fast = self.still < self.CURSOR_GRACE
+        for p in list(self.pets):
+            fast = p.tick(dt, w) or fast
+        self.timer.setInterval(self.FAST_MS if fast else self.SLOW_MS)
+
+
+TICKER = None
+
+
+def ticker():
+    global TICKER
+    if TICKER is None:
+        TICKER = Ticker()
+    return TICKER
 
 
 class Pet(QWidget):
@@ -69,51 +130,53 @@ class Pet(QWidget):
         self.cache_key = None  # (size, pixel density) the cached sprites were scaled for
         self.pfont = QFont("Segoe UI Symbol" if IS_WIN else "Helvetica", -1, QFont.Bold)  # particle glyphs
         idle = self.raw[("idle", 0)]
-        self.life = PetLife((idle.width(), idle.height()), snapshot_world(),
-                            size=size, chase=chase, rng=random.Random())
+        w = ticker().world()
+        self.life = PetLife((idle.width(), idle.height()), w, size=size, chase=chase, rng=random.Random())
         self.frame = None
-        self.apply(self.life.advance(0.0, snapshot_world()))
+        self.apply(self.life.advance(0.0, w))
         self.topmost_t = 0.0
-
-        self.clock = QElapsedTimer()
-        self.clock.start()
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.tick)
-        self.timer.start(TICK_MS)
+        ticker().add(self)
 
     # ------------------------------------------------------------ the shop's interface
     def set_size(self, scale):
-        self.apply(self.life.handle(Configure(size=scale), snapshot_world()))
+        self.apply(self.life.handle(Configure(size=scale), ticker().world()))
 
     def set_chase(self, on):
-        self.life.handle(Configure(chase=on), snapshot_world())
+        self.life.handle(Configure(chase=on), ticker().world())
 
     def perform(self, action):
         """One of the shop's interactions: "call", "treat", "play" or "nap"."""
-        self.apply(self.life.handle(Command(action), snapshot_world()))
+        self.apply(self.life.handle(Command(action), ticker().world()))
 
     def place(self):
         self.move(*self.frame.window[:2])
 
     def dispose(self):
-        self.timer.stop()
+        ticker().remove(self)
         self.close()
         self.deleteLater()
 
     # ------------------------------------------------------------ loop
-    def tick(self):
-        dt = min(0.1, self.clock.restart() / 1000.0)
-        if self.isVisible():
-            self.apply(self.life.advance(dt, snapshot_world()))
-            self.keep_on_top(dt)
+    def tick(self, dt, world):
+        """Called by the ticker; returns whether this pet wants the full rate."""
+        if not self.isVisible():
+            return False
+        self.apply(self.life.advance(dt, world))
+        self.keep_on_top(dt)
+        return self.life.wants_fast()
 
     def apply(self, frame):
+        old, self.frame = self.frame, frame
+        if frame == old:
+            return
         x, y, w, h = frame.window
-        if (w, h) != (self.width(), self.height()):
+        if old is None or old.window[2:] != (w, h):
             self.setFixedSize(w, h)
-        self.move(x, y)
-        self.update()
-        self.frame = frame
+        if old is None or old.window[:2] != (x, y):
+            self.move(x, y)
+        if old is None or (old.sprite, old.facing, old.particles, old.window[2:]) != \
+                (frame.sprite, frame.facing, frame.particles, (w, h)):
+            self.update()
 
     def keep_on_top(self, dt):
         # Windows sometimes drops a topmost tool window behind the taskbar; re-assert it.
@@ -162,7 +225,7 @@ class Pet(QWidget):
 
     # ------------------------------------------------------------ mouse
     def mouse(self, event):
-        self.apply(self.life.handle(event, snapshot_world()))
+        self.apply(self.life.handle(event, ticker().world()))
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
