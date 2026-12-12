@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
-from catalogue import BadSheet, CatalogueError, clean_name, say, title_of
+from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
 from shop import FamilyError
 
 
@@ -175,7 +175,8 @@ class Hero(QFrame):
         self.walkers = []
         rnd = random.Random(title)
         self.stars = [(rnd.random(), rnd.random(), rnd.choice((1.0, 1.4, 1.8))) for _ in range(34)]
-        lay = QVBoxLayout(self)
+        self.side = None
+        lay = self.lay = QVBoxLayout(self)
         lay.setContentsMargins(26, 22, 26, 20)
         lay.setSpacing(6)
         lay.addWidget(label(title, "heroTitle"))
@@ -192,6 +193,29 @@ class Hero(QFrame):
 
     def finish_actions(self):
         self.actions.addStretch()
+
+    def set_side(self, w):
+        """A widget pinned to the banner's right, the title and actions kept clear of it.
+        Call fit_side() when its size changes."""
+        self.side = w
+        w.setParent(self)
+        self.fit_side()
+
+    def fit_side(self):
+        w = self.side
+        room = w.width() + 26 + 24 if w and w.isVisibleTo(self) else 26
+        self.lay.setContentsMargins(26, 22, room, 20)
+        if w and w.isVisibleTo(self):
+            self.setMinimumHeight(max(150, w.height() + 28))
+        self.place_side()
+
+    def place_side(self):
+        if self.side:
+            self.side.move(self.width() - 26 - self.side.width(), (self.height() - self.side.height()) // 2)
+
+    def resizeEvent(self, e):
+        self.place_side()
+        super().resizeEvent(e)
 
     def set_walkers(self, pixmaps):
         self.walkers = pixmaps
@@ -276,6 +300,57 @@ def page_body():
     return body, lay
 
 
+class AnimSheet(QWidget):
+    """Every animation of a pet (or a new arrival) playing side by side, 4 per line, each on a ground line:
+    to check a sprite sheet was cut well (a pet floating, sinking, clipped or facing left shows at a glance)."""
+
+    COLS, CELL_H, LABEL_H, PET_H = 4, 112, 20, 80
+
+    def __init__(self, hub):
+        super().__init__()
+        self.hub, self.pet, self.i = hub, None, 0
+        self.setMinimumHeight(self.height_for())
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+    def height_for(self):
+        lines = -(-len(ANIMS) // self.COLS)
+        return lines * (self.CELL_H + self.LABEL_H) + (lines - 1) * 8
+
+    def sizeHint(self):
+        return QSize(4 * 150, self.height_for())
+
+    def show_pet(self, pet, i):
+        self.pet, self.i = pet, i
+        self.update()
+
+    def paintEvent(self, _):
+        if self.pet is None:
+            return
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.setRenderHint(QPainter.SmoothPixmapTransform)
+        gap = 8
+        w = (self.width() - gap * (self.COLS - 1)) / self.COLS
+        for n, anim in enumerate(ANIMS):
+            col, line = n % self.COLS, n // self.COLS
+            cell = QRectF(col * (w + gap), line * (self.CELL_H + self.LABEL_H + gap), w, self.CELL_H)
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor("#171513"))
+            qp.drawRoundedRect(cell, 10, 10)
+            ground = cell.bottom() - 14
+            qp.setPen(QColor("#3a342e"))
+            qp.drawLine(QPointF(cell.left() + 10, ground), QPointF(cell.right() - 10, ground))
+            pm = self.hub.look(self.pet, anim, self.i, self.PET_H)
+            if not pm.isNull():
+                dpr = pm.devicePixelRatio()
+                pw, ph = pm.width() / dpr, pm.height() / dpr
+                if pw > cell.width() - 8:  # a wide pet: shrink to fit the cell
+                    pw, ph = cell.width() - 8, ph * (cell.width() - 8) / pw
+                qp.drawPixmap(QRectF(cell.center().x() - pw / 2, ground - ph, pw, ph), pm, QRectF(pm.rect()))
+            qp.setPen(QColor("#9a8f84"))
+            qp.drawText(QRectF(cell.left(), cell.bottom() + 2, w, self.LABEL_H), Qt.AlignCenter, anim)
+
+
 # ---------------------------------------------------------------- Pets page
 class PetRow(QFrame):
     """One pet: how it looks now, its name, rename, remove, and a switch to let it out or bring it home."""
@@ -283,9 +358,12 @@ class PetRow(QFrame):
     def __init__(self, hub, pet):
         super().__init__(objectName="row")
         self.hub, self.pet = hub, pet
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(14, 8, 16, 8)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(14, 8, 16, 8)
+        outer.setSpacing(10)
+        lay = QHBoxLayout()
         lay.setSpacing(12)
+        outer.addLayout(lay)
         self.pic = QLabel()
         self.pic.setFixedSize(56, 48)
         self.pic.setAlignment(Qt.AlignCenter)
@@ -304,6 +382,8 @@ class PetRow(QFrame):
         col.addWidget(self.sub)
         lay.addLayout(col, 1)
 
+        self.looks_btn = button("▸  Animations", "icon", self.toggle_looks, QToolButton)
+        self.looks_btn.setToolTip("See every animation of this pet")
         self.rename_btn = button("✎  Rename", "icon", self.rename, QToolButton)
         self.remove_btn = button("🗑", "icon", self.remove, QToolButton)
         self.remove_btn.setToolTip("Remove from the shop (its folder goes to the Trash)")
@@ -311,8 +391,18 @@ class PetRow(QFrame):
         self.disarm.timeout.connect(lambda: self.arm(False))
         self.switch = Switch(tip="Out on screen / at home")
         self.switch.toggled.connect(lambda _: hub.shop.toggle(pet))
-        for w in (self.rename_btn, self.remove_btn, self.switch):
+        for w in (self.looks_btn, self.rename_btn, self.remove_btn, self.switch):
             lay.addWidget(w, 0, Qt.AlignVCenter)
+        self.looks = AnimSheet(hub)
+        self.looks.hide()
+        outer.addWidget(self.looks)
+
+    def toggle_looks(self):
+        on = not self.looks.isVisible()
+        self.looks.setVisible(on)
+        self.looks_btn.setText(("▾" if on else "▸") + "  Animations")
+        if on:
+            self.looks.show_pet(self.pet, self.hub.frame_i)
 
     def show_state(self):
         out = self.hub.shop.is_out(self.pet)
@@ -328,6 +418,8 @@ class PetRow(QFrame):
     def tick(self, i):
         out = self.hub.shop.is_out(self.pet)
         self.pic.setPixmap(self.hub.look(self.pet, "walk", i, 40) if out else self.hub.look(self.pet, "sit", 5, 40, faded=True))
+        if self.looks.isVisible():
+            self.looks.show_pet(self.pet, i)
 
     # rename in place
     def rename(self):
@@ -715,8 +807,59 @@ class FamiliesPage(QWidget):
 
 
 # ---------------------------------------------------------------- Add a pet
+class ExampleSheet(QWidget):
+    """A real sprite sheet, small, with its rows named and its 6 × 8 cells outlined: what to bring."""
+
+    H, LABELS_W, CAPTION_H = 168, 52, 18
+
+    def __init__(self):
+        super().__init__()
+        self.pm, self.name = QPixmap(), ""
+        self.setToolTip("An example sprite sheet: 6 columns × 8 rows, one animation per row, the pet facing right")
+        self.hide()
+
+    def set_sheet(self, path, name):
+        self.pm, self.name = (QPixmap(str(path)) if path else QPixmap()), name
+        self.setVisible(not self.pm.isNull())
+        if not self.pm.isNull():
+            self.setFixedSize(self.LABELS_W + self.sheet_w(), self.H + self.CAPTION_H)
+        self.update()
+
+    def sheet_w(self):
+        return round(self.H * self.pm.width() / self.pm.height())
+
+    def paintEvent(self, _):
+        if self.pm.isNull():
+            return
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.SmoothPixmapTransform)
+        sheet = QRectF(self.LABELS_W, 0, self.sheet_w(), self.H)
+        path = QPainterPath()
+        path.addRoundedRect(sheet, 6, 6)
+        qp.setClipPath(path)
+        qp.drawPixmap(sheet, self.pm, QRectF(self.pm.rect()))
+        qp.setClipping(False)
+        qp.setPen(QColor(240, 163, 94, 90))  # the cells
+        cw, ch = sheet.width() / FRAMES, sheet.height() / len(ANIMS)
+        for c in range(1, FRAMES):
+            qp.drawLine(QPointF(sheet.left() + c * cw, sheet.top()), QPointF(sheet.left() + c * cw, sheet.bottom()))
+        for r in range(1, len(ANIMS)):
+            qp.drawLine(QPointF(sheet.left(), sheet.top() + r * ch), QPointF(sheet.right(), sheet.top() + r * ch))
+        qp.setPen(QColor(240, 163, 94, 160))
+        qp.drawPath(path)
+        font = qp.font()
+        font.setPixelSize(10)
+        qp.setFont(font)
+        qp.setPen(QColor("#d7c7b6"))
+        for r, anim in enumerate(ANIMS):
+            qp.drawText(QRectF(0, r * ch, self.LABELS_W - 6, ch), Qt.AlignRight | Qt.AlignVCenter, anim)
+        qp.setPen(QColor("#9a8f84"))
+        qp.drawText(QRectF(sheet.left(), self.H, sheet.width(), self.CAPTION_H), Qt.AlignCenter,
+                    f"Example: {title_of(self.name)}")
+
+
 class AddPage(QWidget):
-    """Pick a sprite sheet, watch it walk, name it, maybe give it a species."""
+    """Pick a sprite sheet, watch it walk, name it, maybe give it a species and families."""
 
     def __init__(self, hub):
         super().__init__()
@@ -728,6 +871,10 @@ class AddPage(QWidget):
                                  "jump, play, stretch, with the pet facing right. A plain background is removed.")
         hero.add_action(button("Choose a sprite sheet…", "primary", self.choose))
         hero.finish_actions()
+        self.example = ExampleSheet()
+        self.example_of = None
+        hero.set_side(self.example)
+        self.hero = hero
         lay.addWidget(hero)
 
         lay.addWidget(label("NEW PET", "section"))
@@ -735,7 +882,21 @@ class AddPage(QWidget):
         self.pic = QLabel(objectName="empty", alignment=Qt.AlignCenter)
         self.pic.setMinimumHeight(90)
         self.pic.setText("No sheet chosen yet.")
-        add_row(box, self.pic)
+        preview = QWidget()
+        pv = QVBoxLayout(preview)
+        pv.setContentsMargins(0, 0, 0, 0)
+        pv.setSpacing(0)
+        pv.addWidget(self.pic)
+        self.looks = AnimSheet(hub)
+        self.looks_row = QFrame(objectName="row")
+        lr = QVBoxLayout(self.looks_row)
+        lr.setContentsMargins(16, 12, 16, 12)
+        lr.setSpacing(8)
+        lr.addWidget(label("Every animation: check each one stands on its line, faces right and isn't cut off.", "rowSub",
+                           wordWrap=True))
+        lr.addWidget(self.looks)
+        pv.addWidget(self.looks_row)
+        add_row(box, preview)
         self.name = QLineEdit(placeholderText="Its name")
         self.name.setMinimumWidth(220)
         self.name.returnPressed.connect(self.add)
@@ -746,6 +907,12 @@ class AddPage(QWidget):
         self.species.lineEdit().setPlaceholderText("None, or e.g. Dog, Pokémon…")
         add_row(box, setting("Species", "Optional: what kind of animal it is, to group it with its kind. "
                                         "Pick one you have, or type a new one.", self.species))
+        self.fam_box = QWidget()
+        self.fam_grid = QGridLayout(self.fam_box)
+        self.fam_grid.setContentsMargins(0, 0, 0, 0)
+        self.fam_grid.setSpacing(6)
+        self.fam_chips = {}
+        add_row(box, setting("Families", "Optional: the families it joins. A pet can be in several.", self.fam_box))
         lay.addWidget(box)
 
         self.error = label("", "rowSub", wordWrap=True)
@@ -768,12 +935,44 @@ class AddPage(QWidget):
         self.reset()
 
     def refresh(self):
+        names = self.hub.shop.names()
+        pet = "golden" if "golden" in names else next(iter(sorted(names)), None)
+        if pet != self.example_of:  # the example pet: a bundled one if it is still here
+            self.example_of = pet
+            self.example.set_sheet(self.hub.catalogue.sheet(pet) if pet else None, pet or "")
+            self.hero.fit_side()
         typed = self.species.currentText()
         self.species.clear()
         for sp in self.hub.shop.species():
             self.species.addItem(title_of(sp.name), sp.name)
         self.species.setCurrentIndex(-1)
         self.species.setEditText(typed)
+        self.fill_families()
+
+    FAMS_PER_ROW = 3
+
+    def fill_families(self):
+        """One chip per family, keeping the ones already picked."""
+        names = [f.name for f in self.hub.shop.families()]
+        if names == list(self.fam_chips):
+            return
+        picked = self.picked_families()
+        while self.fam_grid.count():
+            w = self.fam_grid.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        self.fam_chips = {}
+        if not names:
+            self.fam_grid.addWidget(label("No families yet: build one on the Families page.", "rowSub"), 0, 0)
+            return
+        for n, name in enumerate(names):
+            chip = QToolButton(objectName="chip", text=f"  {name}", checkable=True, checked=name in picked)
+            chip.setCursor(Qt.PointingHandCursor)
+            self.fam_grid.addWidget(chip, n // self.FAMS_PER_ROW, n % self.FAMS_PER_ROW, Qt.AlignRight)
+            self.fam_chips[name] = chip
+
+    def picked_families(self):
+        return [name for name, chip in self.fam_chips.items() if chip.isChecked()]
 
     def choose(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose a sprite sheet (6 columns × 8 rows)", str(Path.home()),
@@ -787,6 +986,7 @@ class AddPage(QWidget):
         self.say("")
         self.pic.setPixmap(QPixmap())
         self.pic.setText("Cutting the sheet into frames…")
+        self.looks_row.hide()
         self.worker = threading.Thread(target=self.unpack, args=(path,), daemon=True)
         self.worker.start()
         self.poll.start()
@@ -807,6 +1007,7 @@ class AddPage(QWidget):
             self.say(f"Couldn't cut frames from it: {self.failure.reason}")
             return
         if self.draft:
+            self.looks_row.show()
             self.name.setText(title_of(self.draft.suggested_name))
             self.name.selectAll()
             self.name.setFocus()
@@ -816,6 +1017,7 @@ class AddPage(QWidget):
     def tick(self, i):
         if self.draft and not self.worker:
             self.pic.setPixmap(self.hub.look(self.draft, "walk", i, 72))
+            self.looks.show_pet(self.draft, i)
 
     def add(self):
         if not self.draft:
@@ -827,8 +1029,11 @@ class AddPage(QWidget):
             self.say(say(e))
             return
         self.draft = None
+        families = self.picked_families()
         self.reset()
         self.hub.shop.add(entry.name, entry.species)
+        for fam in families:
+            self.hub.shop.set_member(fam, entry.name, True)
         self.hub.go("pets")
 
     def say(self, text):
@@ -850,8 +1055,12 @@ class AddPage(QWidget):
         self.say("")
         self.pic.setPixmap(QPixmap())
         self.pic.setText("No sheet chosen yet.")
+        self.looks.show_pet(None, 0)
+        self.looks_row.hide()
         self.name.clear()
         self.species.setEditText("")
+        for chip in self.fam_chips.values():
+            chip.setChecked(False)
         self.add_btn.setEnabled(False)
         self.cancel_btn.setEnabled(False)
 

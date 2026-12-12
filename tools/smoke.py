@@ -85,6 +85,9 @@ def window():
     pets_page.rows["giraffe"].switch.click()
     check(shop.is_out("giraffe") != was, "window: a switch lets a pet out or home")
     row = pets_page.rows["giraffe"]
+    row.looks_btn.click()
+    hub.tick()
+    check(row.looks.isVisibleTo(row), "window: a pet row opens its animations")
     row.rename_btn.click()
     row.edit.setText("Gigi")
     row.rename_btn.click()
@@ -93,16 +96,23 @@ def window():
     row.remove_btn.click()
     row.remove_btn.click()  # the second click removes
     check("gigi" not in shop.names() and "gigi" not in pets_page.rows, "window: remove")
+    shop.create_family("Bandits", [])
     hub.go("add")
     add = hub.page["add"]
+    add.fam_chips["Bandits"].click()
+    check(add.example.isVisibleTo(add) and not add.example.pm.isNull(), "window: the banner shows an example sheet")
     add.load(str(work / "Smokey.webp"))
     add.worker.join()
     add.check()
+    check(add.looks_row.isVisibleTo(add), "window: a new arrival shows every animation")
+    hub.tick()
     add.name.setText("Bandit")
     add.species.setEditText("Raccoon")
     add.add()
     check(shop.species_of("bandit") == "raccoon" and shop.is_out("bandit"), "window: add a pet to a species")
     check(hub.pages.currentWidget() is pets_page and "bandit" in pets_page.rows, "window: back on the pets page")
+    check(shop.families_of("bandit") == ["Bandits"], "window: a new pet joins the families picked")
+    check(not any(c.isChecked() for c in add.fam_chips.values()), "window: the family picks are cleared after adding")
     # families page: build one, pick its pets, let it out, rename, delete
     hub.go("families")
     fam_page = hub.page["families"]

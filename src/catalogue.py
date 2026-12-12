@@ -147,6 +147,10 @@ class Catalogue:
         folder = pet.folder if isinstance(pet, Draft) else self._folder(pet)
         return folder / "frames" / extract_frames.frame_name(anim, i)
 
+    def sheet(self, name) -> Path | None:
+        """The sprite sheet a pet is cut from."""
+        return extract_frames.sheet_of(self._folder(name))
+
     def unpack(self, sheet: Path) -> Draft:
         """Copy a sheet into root/.incoming/<id>/ and cut it. Raises BadSheet, leaving nothing behind."""
         sheet = Path(sheet)
