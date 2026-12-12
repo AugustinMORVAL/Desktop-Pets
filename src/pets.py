@@ -645,6 +645,23 @@ class ShopCard(QWidget):
         self.raise_()
         self.activateWindow()
 
+    # A click outside must close the card. Qt alone doesn't always: on Windows, a click on the shop
+    # under the card drops the card from Qt's popups but leaves it on screen, deaf to Esc and clicks.
+    def showEvent(self, e):
+        QApplication.instance().installEventFilter(self)
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        QApplication.instance().removeEventFilter(self)
+        super().hideEvent(e)
+
+    def eventFilter(self, obj, e):
+        if (e.type() == QEvent.MouseButtonPress and isinstance(obj, QWidget)
+                and not isinstance(obj.window(), ShopCard)  # this card, or one opened on top of it
+                and not self.frameGeometry().contains(e.globalPosition().toPoint())):
+            self.close()
+        return False
+
     def paintEvent(self, _):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
