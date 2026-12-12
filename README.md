@@ -69,10 +69,13 @@ Optional `pets/<name>/pet.json`:
 
 ## Files
 
-- `pets.py`: the app (Python + PySide6)
+- `pets.py`: the app's windows, pet shop and tray (Python + PySide6)
+- `pet_life.py`, `shop.py`, `catalogue.py`: what a pet does on screen, the shop's rules, and
+  the pets folder, all without Qt (see `docs/adr/0001-qt-free-core-behind-qt-adapters.md`)
 - `extract_frames.py`: cuts a sheet into frames (runs by itself for new or changed sheets)
-- `shop.py`, `catalogue.py`: the shop's rules and the pets folder, without Qt (tested by
-  `python -m pytest`)
+- `tests/`, `tools/smoke.py`: `pip install -r requirements-dev.txt`, then `python -m pytest`;
+  `python tools/smoke.py` starts the whole app for a few seconds (CI runs both on Linux,
+  macOS and Windows)
 - `pets/<name>/`: each pet's sheet, `pet.json` and cut `frames/` (the `.exe` keeps its own
   copy in app data, see above)
 - `run_pets.command`, `run_pets.bat`, `build_exe.bat`: launchers and the Windows build
