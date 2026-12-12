@@ -55,17 +55,24 @@
   .btn .sub { display: block; font-size: .8rem; font-weight: 500; opacity: .8; }
   .btn.recommended { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 10px 30px rgba(240, 163, 94, .3); }
   .btn.recommended:hover { background: #ffb676; color: var(--accent-ink); }
-  .hint { color: var(--muted); font-size: .95rem; margin: 1rem 0 0; min-height: 1.6em; }
+  .hint { color: var(--muted); font-size: .95rem; margin: 1rem 0 0; }
+  .hint:empty { display: none; }
   .version { color: var(--muted); font-size: .9rem; margin: .25rem 0 0; min-height: 1.4em; }
 
-  .yard { position: relative; height: 140px; margin: 2rem auto 0; max-width: 640px; border-bottom: 2px solid var(--line); }
-  .yard img { position: absolute; bottom: -2px; image-rendering: auto; }
-  .yard .p1 { left: 6%;  width: 120px; height: 120px; animation: bob 1.6s ease-in-out infinite; }
-  .yard .p2 { left: 41%; width: 128px; height: 125px; animation: bob 2.2s ease-in-out .4s infinite; }
-  .yard .p3 { right: 6%; width: 112px; height: 112px; animation: bob 1.8s ease-in-out .9s infinite; }
-  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  .yard { position: relative; height: 150px; margin: 2rem auto 0; max-width: 640px; border-bottom: 2px solid var(--line); }
+  .pet {
+    position: absolute; left: 0; bottom: -2px; height: 120px;
+    background-repeat: no-repeat; background-size: 600% 800%; background-position: 0 0;
+    will-change: transform; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .pet.honey  { background-image: url("img/honey.webp");  width: 120px; }
+  .pet.olive  { background-image: url("img/olive.webp");  width: 128px; height: 125px; }
+  .pet.rascal { background-image: url("img/rascal.webp"); width: 112px; height: 112px; }
+  .puff {
+    position: absolute; left: 0; top: 0; pointer-events: none; font-weight: 700; line-height: 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .6); will-change: transform, opacity;
+  }
   @media (prefers-reduced-motion: reduce) {
-    .yard img { animation: none; }
     .btn { transition: none; }
     .btn:hover { transform: none; }
   }
@@ -93,10 +100,10 @@
   @media (max-width: 560px) {
     body { font-size: 16px; }
     .btn { min-width: 100%; }
-    .yard { height: 110px; }
-    .yard .p1 { width: 90px; height: 90px; }
-    .yard .p2 { width: 96px; height: 94px; left: 38%; }
-    .yard .p3 { width: 84px; height: 84px; }
+    .yard { height: 115px; }
+    .pet.honey { width: 90px; height: 90px; }
+    .pet.olive { width: 96px; height: 94px; }
+    .pet.rascal { width: 84px; height: 84px; }
   }
 </style>
 </head>
@@ -122,10 +129,10 @@
     <p class="hint" id="os-hint" aria-live="polite"></p>
     <p class="version" id="version" aria-live="polite"></p>
 
-    <div class="yard" aria-hidden="true">
-      <img class="p1" src="img/honey.png" width="120" height="120" alt="">
-      <img class="p2" src="img/olive.png" width="128" height="125" alt="">
-      <img class="p3" src="img/rascal.png" width="112" height="112" alt="">
+    <div class="yard" id="yard" aria-hidden="true">
+      <div class="pet honey"  data-at="0.12" data-fh="152"></div>
+      <div class="pet olive"  data-at="0.5"  data-fh="189"></div>
+      <div class="pet rascal" data-at="0.86" data-fh="152"></div>
     </div>
   </div>
 </header>
@@ -191,13 +198,9 @@
   if (os) {
     var btn = document.getElementById(os === "win" ? "dl-win" : "dl-mac");
     btn.classList.add("recommended");
-    btn.setAttribute("aria-describedby", "os-hint");
     document.getElementById(os === "win" ? "steps-win" : "steps-mac").classList.add("mine");
     // Put the matching button first.
     btn.parentNode.insertBefore(btn, btn.parentNode.firstChild);
-    hint.textContent = os === "win"
-      ? "Looks like you're on Windows: the orange button is the one for you."
-      : "Looks like you're on a Mac: the orange button is the one for you.";
   } else if (mobile || ipad) {
     hint.textContent = "Desktop Pets runs on a Windows PC or a Mac. Open this page on your computer to download it.";
   }
@@ -217,6 +220,359 @@
       })
       .catch(function () {});
   }
+})();
+</script>
+<script>
+// The yard's pets live like the app's: a small port of src/pet_life.py (routines, postures, jumps, naps,
+// clicks and petting). Sheets are packed from the app's frames by tools/site_sheets.py.
+(function () {
+  "use strict";
+  var yard = document.getElementById("yard");
+  if (!yard || !window.requestAnimationFrame) return;
+  var ROWS = ["idle", "walk", "run", "sit", "sleep", "jump", "play", "stretch"];
+  var WALK = 120, RUN = 430, GRAVITY = 2600, R6 = [0, 1, 2, 3, 4, 5];
+  var RED = "rgb(230,80,60)", ORANGE = "rgb(240,170,40)", PINK = "rgb(240,90,130)",
+      PURPLE = "rgb(160,110,220)", BLUE = "rgb(120,150,230)";
+  var TRANSITIONS = {
+    "sit>stand": [["sit", [5, 4, 3, 2, 1, 0], 11]],
+    "lie>stand": [["sleep", [5, 4, 3, 2, 1, 0], 8], ["sit", [2, 1, 0], 9]],
+    "stand>sit": [["sit", [0, 1, 2, 3, 4, 5], 9]],
+    "lie>sit":   [["sleep", [3, 2, 1, 0], 7], ["sit", [3, 4, 5], 8]],
+    "stand>lie": [["sit", [0, 1, 2], 8], ["sleep", [0, 1, 2, 3, 4, 5], 4]],
+    "sit>lie":   [["sit", [5, 4, 3], 8], ["sleep", [0, 1, 2, 3, 4, 5], 4]]
+  };
+  var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function uni(a, b) { return a + Math.random() * (b - a); }
+  function randint(a, b) { return Math.floor(uni(a, b + 1)); }
+  function zeros(n) { var a = []; while (n-- > 0) a.push(0); return a; }
+  function pose(anim, frames, fps, extra) {
+    var s = { kind: "pose", anim: anim, frames: frames, fps: fps };
+    for (var k in extra || {}) s[k] = extra[k];
+    return s;
+  }
+  function postureOf(s) { return s.kind === "pose" ? s.posture : s.kind === "sleep" ? "lie" : "stand"; }
+
+  function Routine(start) { this.end = start; this.steps = []; }
+  Routine.prototype.to = function (p) {
+    var seq = TRANSITIONS[this.end + ">" + p] || [];
+    for (var i = 0; i < seq.length; i++)
+      this.steps.push(pose(seq[i][0], seq[i][1], seq[i][2], { posture: i === seq.length - 1 ? p : null }));
+    this.end = p;
+    return this;
+  };
+  Routine.prototype.do = function (p) {
+    this.to(p);
+    for (var i = 1; i < arguments.length; i++) {
+      var s = arguments[i];
+      if (s.kind === "pose" && !s.posture) s.posture = p;
+      this.steps.push(s);
+    }
+    return this;
+  };
+
+  function Pet(el, at) {
+    this.el = el;
+    this.at = at;
+    this.facing = Math.random() < 0.5 ? -1 : 1;
+    this.posture = "stand";
+    this.energy = uni(70, 100);
+    this.airborne = false;
+    this.vx = this.vy = 0;
+    this.y = 0;  // height above the ground, up is positive
+    this.queue = [];
+    this.step = null;
+    this.cur = ["idle", 0];
+    this.clicks = [];
+    this.petT = 0;
+    this.petEmit = 0;
+    this.zzzT = 0;
+    this.measure();
+    this.x = this.lo + (this.hi - this.lo) * at;
+    this.queue = this.idleSteps(new Routine("stand")).steps;
+    this.draw();
+  }
+  Pet.prototype.measure = function () {
+    var fh = parseFloat(this.el.getAttribute("data-fh")) || 152;  // the sheet's frame height
+    this.w = this.el.offsetWidth;
+    this.h = this.el.offsetHeight;
+    this.scale = this.h / fh;
+    var half = this.w * 0.42, W = yard.clientWidth;  // the whole pet stays in the yard
+    this.lo = half;
+    this.hi = Math.max(half, W - half);
+    if (this.x !== undefined) this.x = Math.min(this.hi, Math.max(this.lo, this.x));
+  };
+  Pet.prototype.k = function (v) { return v * this.scale; };
+
+  // ---------------------------------------------------------------- behaviours (as in pet_life.py)
+  Pet.prototype.idleSteps = function (r) {
+    var seq = zeros(randint(10, 26));
+    if (Math.random() < 0.8) seq = seq.concat([2, 3, 3, 2], zeros(randint(4, 12)));
+    if (Math.random() < 0.4) seq = seq.concat([4, 5, 5, 5, 4], zeros(randint(3, 8)));
+    return r.do("stand", pose("idle", seq, 7));
+  };
+  Pet.prototype.wanderSteps = function (r, fast) {
+    var dist = uni(this.k(250), this.k(1100)) * (fast ? 1.8 : 1);
+    var dir = Math.random() < 0.5 ? -1 : 1;
+    if (this.x + dir * dist > this.hi || this.x + dir * dist < this.lo) dir = -dir;
+    var target = Math.min(this.hi, Math.max(this.lo, this.x + dir * dist));
+    r.do("stand", fast ? { kind: "move", gait: "run", fps: 14, speed: RUN, to: target }
+                       : { kind: "move", gait: "walk", fps: 10, speed: WALK, to: target });
+    if (fast && Math.random() < 0.5) r = this.jumpSteps(r, this.k(260), this.k(900));
+    return r;
+  };
+  Pet.prototype.zoomiesSteps = function (r) {
+    return r.do("stand", { kind: "move", gait: "run", fps: 15, speed: RUN * 1.15, forT: uni(2, 4.5),
+                           face: "random", turn: true }, pose("idle", zeros(6), 7));
+  };
+  Pet.prototype.sitSteps = function (r) {
+    r.do("sit", pose("sit", [5], 2, { hold: uni(3, 9) }));
+    if (Math.random() < 0.45) this.playSteps(r).do("sit", pose("sit", [5], 2, { hold: uni(1.5, 4) }));
+    return r;
+  };
+  Pet.prototype.playSteps = function (r, rounds) {
+    for (var n = rounds || randint(1, 3); n > 0; n--)
+      r.do("sit", pose("play", [0, 1, 2, 3, 4, 3, 4, 5], 9), pose("play", [5], 2, { hold: uni(0.2, 0.9) }));
+    return r;
+  };
+  Pet.prototype.stretchSteps = function (r) {
+    return r.do("stand", pose("stretch", [0, 1, 2, 3, 3, 4, 4, 4, 3, 3, 4, 4, 2, 5, 5, 0], 6));
+  };
+  Pet.prototype.napSteps = function (r, length) {
+    r.do("lie", { kind: "sleep", length: length || uni(25, 70) }).to("stand");
+    if (Math.random() < 0.7) this.stretchSteps(r);
+    return r;
+  };
+  Pet.prototype.hopSteps = function (r) { return this.jumpSteps(r, this.k(uni(0, 260)), this.k(uni(650, 950))); };
+  // vx is along the way the pet faces when it takes off
+  Pet.prototype.jumpSteps = function (r, vx, vy) {
+    r.do("stand", pose("jump", [0, 1], 10), { kind: "air", vx: vx, vy: vy });
+    return r.do("stand", pose("jump", [4, 5], 10, { firm: true }));
+  };
+  Pet.prototype.runAwaySteps = function (r) {
+    r.do("stand", { kind: "move", gait: "run", fps: 16, speed: RUN * 1.3, forT: uni(1.2, 2.2), face: "random", turn: true },
+         pose("idle", zeros(8), 7));
+    return this.sitSteps(r);
+  };
+
+  Pet.prototype.choose = function () {
+    var self = this, e = this.energy;
+    if (e < 25 && Math.random() < 0.75) return function (r) { return self.napSteps(r); };
+    var options = [
+      [function (r) { return self.idleSteps(r); }, 22],
+      [function (r) { return self.wanderSteps(r); }, 30],
+      [function (r) { return self.wanderSteps(r, true); }, e > 40 ? 7 : 2],
+      [function (r) { return self.zoomiesSteps(r); }, e > 60 ? 4 : 0],
+      [function (r) { return self.sitSteps(r); }, 16],
+      [function (r) { return self.sitSteps(self.playSteps(r)); }, 7],
+      [function (r) { return self.stretchSteps(r); }, 6],
+      [function (r) { return self.hopSteps(r); }, e > 30 ? 5 : 1],
+      [function (r) { return self.napSteps(r); }, e < 70 ? 3 : 0]
+    ];
+    var total = 0, i;
+    for (i = 0; i < options.length; i++) total += options[i][1];
+    var x = uni(0, total);
+    for (i = 0; i < options.length; i++) { x -= options[i][1]; if (x <= 0) return options[i][0]; }
+    return options[0][0];
+  };
+
+  Pet.prototype.inferPosture = function () {
+    var a = this.cur[0];
+    if (a === "sleep") return "lie";
+    if (a === "sit" || a === "play") return this.cur[1] >= 3 || a === "play" ? "sit" : "stand";
+    return "stand";
+  };
+  Pet.prototype.interrupt = function (builder) {
+    var s = this.step;
+    if (s && s.kind === "pose" && s.firm) { this.queue = builder(new Routine(s.posture)).steps; return; }
+    this.step = null;
+    if (s && s.kind === "pose" && !s.posture && this.queue.length) {
+      var last = this.queue[0], rest = {};
+      for (var key in s) rest[key] = s[key];
+      rest.frames = s.frames.slice(this.fi);
+      this.queue = [rest, last].concat(builder(new Routine(last.posture)).steps);
+      return;
+    }
+    this.posture = this.inferPosture();
+    this.queue = builder(new Routine(this.posture)).steps;
+  };
+
+  // ---------------------------------------------------------------- performing steps
+  Pet.prototype.startNext = function () {
+    if (!this.queue.length) this.queue = this.choose()(new Routine(this.posture)).steps;
+    var s = this.step = this.queue.shift();
+    this.stepT = this.frameT = 0;
+    this.fi = 0;
+    this.hitWall = false;
+    if (s.kind === "move") {
+      if (s.to !== undefined) this.facing = s.to > this.x ? 1 : -1;
+      else if (s.face === "random") this.facing = Math.random() < 0.5 ? -1 : 1;
+    } else if (s.kind === "air") {
+      this.vx = s.vx * this.facing;
+      this.vy = s.vy;
+      if (this.x + this.vx * 0.6 > this.hi || this.x + this.vx * 0.6 < this.lo) this.vx = -this.vx;
+      if (this.vx) this.facing = this.vx > 0 ? 1 : -1;
+      this.airborne = true;
+      this.posture = "stand";
+    }
+  };
+  Pet.prototype.look = function (s) {
+    switch (s.kind) {
+      case "pose": return [s.anim, s.frames, s.fps, 0];
+      case "move": return [s.gait, R6, s.fps, s.speed];
+      case "sleep": return ["sleep", [3, 4, 5, 4], 0.9, 0];
+      case "air":
+        if (this.vy > this.k(150)) return ["jump", [2], 10, 0];
+        return ["jump", [this.vy < 0 && this.y < this.k(45) ? 4 : 3], 10, 0];
+    }
+  };
+  Pet.prototype.ended = function (s) {
+    switch (s.kind) {
+      case "pose": return this.stepT >= s.hold;
+      case "move":
+        return (s.to !== undefined && Math.abs(this.x - s.to) < this.k(6)) || this.hitWall ||
+               (s.forT !== undefined && this.stepT >= s.forT);
+      case "air": return !this.airborne;
+      case "sleep": return this.stepT >= s.length;
+    }
+  };
+  Pet.prototype.runStep = function (dt) {
+    if (!this.step) this.startNext();
+    var s = this.step;
+    this.stepT += dt;
+    if (s.kind === "sleep") {
+      this.energy = Math.min(100, this.energy + dt * 100 / Math.max(20, s.length));
+      this.zzzT += dt;
+      if (this.zzzT > 1.6) { this.zzzT = 0; this.emit(Math.random() < 0.5 ? "z" : "Z", BLUE, 0.11); }
+    }
+    var l = this.look(s), anim = l[0], frames = l[1], fps = l[2], speed = l[3];
+    if (speed && !this.airborne) {
+      var nx = this.x + this.facing * this.k(speed) * dt;
+      if (nx <= this.lo || nx >= this.hi) {
+        nx = Math.min(this.hi, Math.max(this.lo, nx));
+        if (s.turn) this.facing = -this.facing; else this.hitWall = true;
+      }
+      this.x = nx;
+    }
+    this.frameT += dt;
+    var period = 1 / fps;
+    while (this.frameT >= period) { this.frameT -= period; this.fi++; }
+    var n = frames.length, idx, done;
+    if (!n) { this.posture = postureOf(s) || this.posture; this.step = null; return; }
+    if (s.kind === "pose" && s.hold === undefined) { done = this.fi >= n; idx = done ? n - 1 : this.fi % n; }
+    else { idx = this.fi % n; done = this.ended(s); }
+    done = done || this.stepT > (s.kind === "sleep" ? s.length + 1 : 20);
+    this.cur = [anim, frames[idx]];
+    if (done) { this.posture = postureOf(s) || this.posture; this.step = null; }
+  };
+  Pet.prototype.physics = function (dt) {
+    if (!this.airborne) return;
+    this.vy -= GRAVITY * this.scale * dt;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    if (this.x < this.lo || this.x > this.hi) { this.x = Math.min(this.hi, Math.max(this.lo, this.x)); this.vx = -this.vx * 0.3; }
+    if (this.y <= 0) { this.y = 0; this.airborne = false; this.vx = this.vy = 0; }
+  };
+
+  // ---------------------------------------------------------------- the visitor
+  Pet.prototype.onClick = function () {
+    var self = this, now = performance.now() / 1000;
+    this.clicks = this.clicks.filter(function (t) { return now - t < 1.6; }).concat([now]);
+    if (this.airborne) return;
+    if (this.clicks.length >= 4) {
+      this.clicks = [];
+      this.emit("!", RED, 0.16);
+      this.interrupt(function (r) { return self.runAwaySteps(r); });
+    } else if (this.cur[0] === "sleep") {
+      this.emit("!", RED, 0.16);
+      this.energy = Math.max(this.energy, 45);
+      this.interrupt(function (r) { return self.idleSteps(self.stretchSteps(r)); });
+    } else {
+      this.emit("♥", PINK, 0.14);
+      var c = Math.random();
+      if (c < 0.4) this.interrupt(function (r) { return self.idleSteps(self.hopSteps(r)); });
+      else if (c < 0.75) this.interrupt(function (r) { return self.sitSteps(self.playSteps(r, 1)); });
+      else { this.emit("♪", PURPLE, 0.12); this.interrupt(function (r) { return self.idleSteps(r); }); }
+    }
+  };
+  // A pointer resting on a calm pet is petting: hearts, and eyes closed while idle.
+  Pet.prototype.petting = function (dt, pointer) {
+    var calm = !this.airborne && /^(idle|sit|sleep|play)$/.test(this.cur[0]) && pointer.speed < 400;
+    var up = pointer.y - this.y;
+    var on = pointer.inside && Math.abs(pointer.x - this.x) < this.w * 0.3 && up >= 0 && up < this.h * 0.7;
+    this.petT = on && calm ? this.petT + dt : Math.max(0, this.petT - dt * 2);
+    this.override = null;
+    if (this.petT > 0.8) {
+      if (this.cur[0] === "idle") this.override = ["idle", 3];
+      this.petEmit += dt;
+      if (this.petEmit > 0.7) { this.petEmit = 0; this.emit("♥", PINK, 0.13); this.energy = Math.min(100, this.energy + 1); }
+    }
+  };
+  Pet.prototype.emit = function (text, color, size) {
+    if (still) return;
+    var el = document.createElement("span");
+    el.className = "puff";
+    el.textContent = text;
+    el.style.color = color;
+    el.style.fontSize = Math.max(11, Math.round(this.h * size * 1.25)) + "px";
+    yard.appendChild(el);
+    var x0 = this.x + this.facing * this.w * 0.18 + uni(-6, 6), y0 = yard.clientHeight - this.y - this.h * 0.78;
+    var vx = uni(-8, 8), vy = -uni(18, 30), life = 1.8, t0 = performance.now();
+    (function tick(now) {
+      var age = (now - t0) / 1000;
+      if (age >= life) { el.remove(); return; }
+      el.style.opacity = String(1 - age / life);
+      el.style.transform = "translate(" + (x0 + vx * age).toFixed(1) + "px," + (y0 + vy * age).toFixed(1) + "px) translate(-50%,-50%)";
+      requestAnimationFrame(tick);
+    })(t0);
+  };
+
+  Pet.prototype.draw = function () {
+    var c = this.override || this.cur;
+    var pos = (c[1] * 20) + "% " + (ROWS.indexOf(c[0]) * 100 / 7).toFixed(4) + "%";
+    if (pos !== this.lastPos) { this.el.style.backgroundPosition = pos; this.lastPos = pos; }
+    this.el.style.transform = "translate(" + (this.x - this.w / 2).toFixed(1) + "px," + (-this.y).toFixed(1) + "px) scaleX(" + this.facing + ")";
+  };
+  Pet.prototype.advance = function (dt, pointer) {
+    this.physics(dt);
+    this.petting(dt, pointer);
+    this.runStep(dt);
+    if (this.posture !== "lie") this.energy = Math.max(0, this.energy - (this.cur[0] === "run" ? 1.6 : 0.5) * dt);
+    this.draw();
+  };
+
+  // ---------------------------------------------------------------- the yard
+  var pets = [].map.call(yard.querySelectorAll(".pet"), function (el) {
+    return new Pet(el, parseFloat(el.getAttribute("data-at")) || 0.5);
+  });
+  if (still) return;  // reduced motion: they stay put, standing
+
+  var pointer = { x: 0, y: 0, inside: false, speed: 0, lx: 0, ly: 0 };
+  yard.addEventListener("pointermove", function (e) {
+    var r = yard.getBoundingClientRect();
+    pointer.x = e.clientX - r.left;
+    pointer.y = r.bottom - e.clientY;
+    pointer.inside = e.pointerType === "mouse";
+  });
+  yard.addEventListener("pointerleave", function () { pointer.inside = false; });
+  pets.forEach(function (p) { p.el.addEventListener("click", function () { p.onClick(); }); });
+  window.addEventListener("resize", function () { pets.forEach(function (p) { p.measure(); p.draw(); }); });
+
+  var visible = true, last = null;
+  if ("IntersectionObserver" in window)
+    new IntersectionObserver(function (es) { visible = es[0].isIntersecting; last = null; }).observe(yard);
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!visible || document.hidden) { last = null; return; }
+    var dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (dt <= 0) return;
+    var d = Math.hypot(pointer.x - pointer.lx, pointer.y - pointer.ly);
+    pointer.speed = pointer.speed * 0.8 + (d / dt) * 0.2;
+    pointer.lx = pointer.x; pointer.ly = pointer.y;
+    pets.forEach(function (p) { p.advance(dt, pointer); });
+  }
+  requestAnimationFrame(frame);
 })();
 </script>
 </body>
