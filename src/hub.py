@@ -283,19 +283,36 @@ class Switch(QAbstractButton):
         super().leaveEvent(e)
 
 
+def paw(qp, c, size, angle, color):
+    """A paw print centred on c: a pad and four toes, turned by angle (degrees)."""
+    qp.save()
+    qp.translate(c)
+    qp.rotate(angle)
+    qp.scale(size / 10, size / 10)
+    qp.setBrush(color)
+    qp.drawEllipse(QRectF(-3.6, -0.6, 7.2, 5.6))
+    for x, y, r in ((-4.6, -3.0, 1.5), (-1.7, -5.2, 1.6), (1.7, -5.2, 1.6), (4.6, -3.0, 1.5)):
+        qp.drawEllipse(QPointF(x, y), r, r * 1.2)
+    qp.restore()
+
+
 class Hero(QFrame):
-    """A page's banner: a warm night sky, the page's title, and pets walking in its corner."""
+    """A page's banner, a pet shop's front: a striped awning, a warm wall dotted with paw prints, the page's title,
+    and pets walking along the shelf at its foot."""
+
+    AWNING, SCALLOP, SHELF = 16, 11, 14  # awning band, its scallops' radius, the shelf the pets walk on
+    TOP = 16 + AWNING + SCALLOP  # the title sits clear of the awning
 
     def __init__(self, title, sub=""):
         super().__init__()
-        self.setMinimumHeight(110)
+        self.setMinimumHeight(130)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)  # as tall as its content, never more
         self.walkers = []
         rnd = random.Random(title)
-        self.stars = [(rnd.random(), rnd.random(), rnd.choice((1.0, 1.4, 1.8))) for _ in range(34)]
+        self.paws = [(rnd.random(), rnd.random(), rnd.uniform(9, 15), rnd.uniform(-35, 35)) for _ in range(14)]
         self.side = None
         lay = self.lay = QVBoxLayout(self)
-        lay.setContentsMargins(26, 22, 26, 20)
+        lay.setContentsMargins(26, self.TOP, 26, 20 + self.SHELF)
         lay.setSpacing(6)
         lay.addWidget(label(title, "heroTitle"))
         self.sub = label(sub, "heroSub", wordWrap=True)
@@ -306,7 +323,7 @@ class Hero(QFrame):
         lay.addLayout(self.actions)
 
     def add_action(self, b):
-        self.setMinimumHeight(150)  # room for the buttons and the pets walking beside them
+        self.setMinimumHeight(180)  # room for the buttons and the pets walking beside them
         self.actions.addWidget(b)
 
     def finish_actions(self):
@@ -322,14 +339,15 @@ class Hero(QFrame):
     def fit_side(self):
         w = self.side
         room = w.width() + 26 + 24 if w and w.isVisibleTo(self) else 26
-        self.lay.setContentsMargins(26, 22, room, 20)
+        self.lay.setContentsMargins(26, self.TOP, room, 20 + self.SHELF)
         if w and w.isVisibleTo(self):
-            self.setMinimumHeight(max(150, w.height() + 28))
+            self.setMinimumHeight(max(180, w.height() + self.AWNING + self.SCALLOP + self.SHELF + 28))
         self.place_side()
 
     def place_side(self):
         if self.side:
-            self.side.move(self.width() - 26 - self.side.width(), (self.height() - self.side.height()) // 2)
+            top, bottom = self.AWNING + self.SCALLOP, self.height() - self.SHELF
+            self.side.move(self.width() - 26 - self.side.width(), top + (bottom - top - self.side.height()) // 2)
 
     def resizeEvent(self, e):
         self.place_side()
@@ -343,21 +361,49 @@ class Hero(QFrame):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        sky = QLinearGradient(r.topLeft(), r.bottomRight())
-        sky.setColorAt(0, QColor("#1a1410"))
-        sky.setColorAt(0.6, QColor("#2e1f13"))
-        sky.setColorAt(1, QColor("#4a2e17"))
-        path = QPainterPath()
-        path.addRoundedRect(r, 8, 8)
-        qp.fillPath(path, sky)
+        frame = QPainterPath()
+        frame.addRoundedRect(r, 8, 8)
+        qp.setClipPath(frame)
         qp.setPen(Qt.NoPen)
-        for x, y, s in self.stars:
-            qp.setBrush(QColor(255, 210, 150, 90 + int(60 * s)))
-            qp.drawEllipse(QPointF(r.left() + x * r.width(), r.top() + y * r.height()), s, s)
+        # the shop's wall, lit warm from the window
+        wall = QLinearGradient(r.topLeft(), r.bottomRight())
+        wall.setColorAt(0, QColor("#4a2c1a"))
+        wall.setColorAt(0.55, QColor("#5c3722"))
+        wall.setColorAt(1, QColor("#6e4128"))
+        qp.fillRect(r, wall)
+        for x, y, size, angle in self.paws:
+            paw(qp, QPointF(r.left() + x * r.width(), r.top() + 26 + y * (r.height() - 40)), size, angle,
+                QColor(255, 214, 170, 22))
+        # the awning: cream and orange stripes, scalloped along its edge, with a soft shadow on the wall
+        band, rad = self.AWNING, self.SCALLOP
+        shade = QLinearGradient(0, r.top() + band, 0, r.top() + band + rad + 10)
+        shade.setColorAt(0, QColor(0, 0, 0, 90))
+        shade.setColorAt(1, QColor(0, 0, 0, 0))
+        qp.fillRect(QRectF(r.left(), r.top() + band, r.width(), rad + 10), shade)
+        stripe = 2 * rad
+        i, x = 0, r.left()
+        while x < r.right():
+            qp.setBrush(QColor(ACCENT if i % 2 == 0 else "#fbe6cf"))
+            qp.drawRect(QRectF(x, r.top(), stripe + 0.5, band + 1))
+            qp.drawChord(QRectF(x, r.top() + band - rad, stripe, 2 * rad), 180 * 16, 180 * 16)
+            i, x = i + 1, x + stripe
+        qp.setBrush(QColor(255, 255, 255, 60))  # the awning's rolled top edge
+        qp.drawRect(QRectF(r.left(), r.top(), r.width(), 3))
+        # the wooden shelf at the foot, a lit edge on top and a darker lip below
+        shelf = QRectF(r.left(), r.bottom() - self.SHELF, r.width(), self.SHELF)
+        wood = QLinearGradient(shelf.topLeft(), shelf.bottomLeft())
+        wood.setColorAt(0, QColor("#a0683c"))
+        wood.setColorAt(1, QColor("#7a4b29"))
+        qp.fillRect(shelf, wood)
+        qp.fillRect(QRectF(shelf.left(), shelf.top(), shelf.width(), 2), QColor("#c48a55"))
+        qp.setBrush(QColor(0, 0, 0, 35))
+        for gx in range(int(shelf.left()) + 60, int(shelf.right()), 140):  # plank joints
+            qp.drawRect(QRectF(gx, shelf.top() + 2, 1, shelf.height() - 2))
+        qp.setClipping(False)
         qp.setPen(QColor("#3a2c20"))
         qp.setBrush(Qt.NoBrush)
-        qp.drawPath(path)
-        # pets walking in place along the bottom right, as if on a little stage
+        qp.drawPath(frame)
+        # pets walking in place along the shelf, bottom right
         x = r.right() - 24
         for pm in reversed(self.walkers):
             dpr = pm.devicePixelRatio()
@@ -365,7 +411,7 @@ class Hero(QFrame):
             x -= w
             if x < r.width() * 0.45:
                 break
-            qp.drawPixmap(QRectF(x, r.bottom() - 14 - h, w, h), pm, QRectF(pm.rect()))
+            qp.drawPixmap(QRectF(x, shelf.top() + 1 - h, w, h), pm, QRectF(pm.rect()))
             x -= 10
 
 
