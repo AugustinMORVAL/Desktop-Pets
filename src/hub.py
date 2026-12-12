@@ -94,6 +94,7 @@ QLabel#pill { color: $sub; background: rgba(255, 235, 210, 20); border-radius: 8
 QLabel#rowSub { color: $sub; font-size: 12px; }
 QLabel#rowSub[error="true"] { color: #ff99a4; }
 QLabel#empty { color: $sub; font-size: 14px; padding: 18px; }
+QLabel#emptyTitle { font-size: 14px; font-weight: 600; }
 QPushButton#primary {
     background: ACCENT; color: ACCENT_INK; border: 1px solid rgba(255, 255, 255, 20); border-radius: 4px;
     padding: 6px 16px; font-weight: 600;
@@ -543,6 +544,32 @@ class Hero(QFrame):
             x -= 10
 
 
+def empty_state(hub, title, text, action=None):
+    """Nothing to show yet: one of the pets asleep, what's missing, and a way to get it."""
+    box = group()
+    row = QFrame(objectName="row")
+    lay = QHBoxLayout(row)
+    lay.setContentsMargins(18, 14, 16, 14)
+    lay.setSpacing(16)
+    pic = QLabel(fixedSize=QSize(72, 48), alignment=Qt.AlignHCenter | Qt.AlignBottom)
+    names = hub.shop.names()
+    if names:
+        pic.setPixmap(hub.look(random.Random(title).choice(names), "sleep", 5, 64))
+    else:
+        pic.setPixmap(paw_pixmap(28))
+    lay.addWidget(pic, 0, Qt.AlignVCenter)
+    col = QVBoxLayout()
+    col.setSpacing(2)
+    col.addWidget(label(title, "emptyTitle"))
+    col.addWidget(label(text, "rowSub", wordWrap=True))
+    lay.addLayout(col, 1)
+    if action:
+        lay.addWidget(action, 0, Qt.AlignVCenter)
+    add_row(box, row)
+    box.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)  # as tall as its line, never stretched
+    return box
+
+
 def group():
     """A rounded box of rows separated by thin lines."""
     box = QFrame(objectName="group")
@@ -867,7 +894,9 @@ class PetsPage(QWidget):
                 w.deleteLater()
         self.rows = {}
         if not species:
-            self.sections.addWidget(label("No pets yet: add one from a sprite sheet.", "empty"))
+            self.sections.addWidget(empty_state(self.hub, "No pets yet", "Add one from a sprite sheet, or describe one "
+                                                "and let an AI draw it.",
+                                                button("Add a pet", "ghost", lambda: self.hub.go("add"))))
             return
         for sp in species:  # one section per species, like a category
             self.sections.addWidget(species_heading(title_of(sp.name), len(sp.pets)))
@@ -1134,7 +1163,8 @@ class FamiliesPage(QWidget):
         for b in self.boxes.values():
             self.boxes_lay.addWidget(b)
         if not families:
-            self.boxes_lay.addWidget(label("No families yet: name one above.", "empty"))
+            self.boxes_lay.addWidget(empty_state(self.hub, "No families yet", "Name one above: it starts with the "
+                                                 "pets out on screen now."))
 
     def create(self):
         shop = self.hub.shop
@@ -2117,11 +2147,9 @@ class HomePage(QWidget):
         self.cards = {}
         self.all_fams.setVisible(len(names) > self.CARDS)
         if not names:
-            empty = setting("No families yet", "A family is a lineup of pets you let out together.",
-                            button("Build one", "ghost", lambda: self.hub.go("families")))
-            card = group()
-            add_row(card, empty)
-            self.cards_lay.addWidget(card, 1)
+            self.cards_lay.addWidget(empty_state(self.hub, "No families yet", "A family is a lineup of pets you let "
+                                                 "out together.",
+                                                 button("Build one", "ghost", lambda: self.hub.go("families"))), 1)
             return
         for name in names[:self.CARDS]:
             self.cards[name] = FamilyCard(self.hub, name)
