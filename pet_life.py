@@ -54,7 +54,6 @@ class Sleep:
     length: float
 
 
-Kind = Pose | Move | Airborne | Chase | Sleep
 MAX_STEP = 20.0  # safety net: no step lasts longer
 
 

@@ -308,7 +308,6 @@ AWNING = 24
 WOOD, WOOD_DARK = QColor(196, 138, 88), QColor(140, 92, 52)
 INK, INK_SOFT = QColor(90, 52, 25), QColor(160, 120, 85)
 TAG_ON, TAG_OFF, TAG_EDGE = QColor(255, 214, 110), QColor(255, 250, 238), QColor(200, 150, 90)
-GOLD = QColor(240, 190, 60)
 
 
 def tag_font(px=11):
