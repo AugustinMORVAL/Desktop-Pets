@@ -14,15 +14,15 @@ Windows installer and the macOS disk image and publish them as a GitHub release.
    (`git tag -d v0.2.0 && git push --delete origin v0.2.0`) and tag again.
 5. Done. The release holds `DesktopPets-Setup.exe` and `DesktopPets-mac.dmg`, with notes generated
    from the merged pull requests and commits; edit them on GitHub if you like. The download links
-   `https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/<file>` now serve the new
+   `https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/<file>` now serve the new
    version, and installed apps offer the update. The download page
-   (https://augustinmorval.github.io/Pet-toP/) reads the version from GitHub when it loads and
+   (https://augustinmorval.github.io/Desktop-Pets/) reads the version from GitHub when it loads and
    links to `releases/latest`, so it needs no redeploy. Open it and check that it shows the new number.
 
 **Download page:** `.github/workflows/pages.yml` deploys `site/` when it changes on `main`. GitHub
 Pages must stay set to "GitHub Actions" in the repository settings. If it is turned off, every deploy
 fails with "Get Pages site failed ... Not Found". To turn it back on:
-`gh api -X POST repos/AugustinMORVAL/Pet-toP/pages -f build_type=workflow`.
+`gh api -X POST repos/AugustinMORVAL/Desktop-Pets/pages -f build_type=workflow`.
 
 **Dry run:** Actions > Release > Run workflow builds both files and attaches them to the workflow
 run as artifacts, without making a release. Use it after touching the workflow or the installer.

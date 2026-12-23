@@ -16,11 +16,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-Setup.exe"><b>Download for Windows</b></a>
+  <a href="https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/DesktopPets-Setup.exe"><b>Download for Windows</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-mac.dmg"><b>Download for Mac</b></a>
+  <a href="https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/DesktopPets-mac.dmg"><b>Download for Mac</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/AugustinMORVAL/Pet-toP/releases">All versions</a>
+  <a href="https://github.com/AugustinMORVAL/Desktop-Pets/releases">All versions</a>
 </p>
 
 ---
@@ -44,7 +44,7 @@ they never steal keyboard focus.
 ## Install
 
 1. Download the installer for your system from the links above (or from
-   [Releases](https://github.com/AugustinMORVAL/Pet-toP/releases)).
+   [Releases](https://github.com/AugustinMORVAL/Desktop-Pets/releases)).
 2. Install it.
    - **Windows:** open `DesktopPets-Setup.exe`. If "Windows protected your PC" appears, click
      **More info → Run anyway**, then follow the installer.
@@ -93,8 +93,8 @@ if you'd rather generate sheets with Claude Code or another coding agent. See th
 You need Python 3.10 or newer.
 
 ```bash
-git clone https://github.com/AugustinMORVAL/Pet-toP.git
-cd Pet-toP
+git clone https://github.com/AugustinMORVAL/Desktop-Pets.git
+cd Desktop-Pets
 pip install -r requirements.txt
 python src/pets.py
 ```
@@ -126,6 +126,6 @@ CI runs both on Linux, macOS and Windows.
 
 ## Contributing
 
-Bug reports and ideas are welcome in [Issues](https://github.com/AugustinMORVAL/Pet-toP/issues).
+Bug reports and ideas are welcome in [Issues](https://github.com/AugustinMORVAL/Desktop-Pets/issues).
 In the app, **Settings → About → Copy** gives you system information to paste into a report
 (versions and pet counts only, no names or files).

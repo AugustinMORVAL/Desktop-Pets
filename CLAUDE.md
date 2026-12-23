@@ -1,4 +1,4 @@
-# Pet'toP
+# Desktop Pets
 
 ## Agent skills
 

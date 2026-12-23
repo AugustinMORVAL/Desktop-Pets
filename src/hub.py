@@ -1656,8 +1656,8 @@ class PlayPage(QWidget):
 
 
 # ---------------------------------------------------------------- Settings page
-REPO = "https://github.com/AugustinMORVAL/Pet-toP"
-SITE = "https://augustinmorval.github.io/Pet-toP/"
+REPO = "https://github.com/AugustinMORVAL/Desktop-Pets"
+SITE = "https://augustinmorval.github.io/Desktop-Pets/"
 
 
 def settings_group(lay, title, sub=""):

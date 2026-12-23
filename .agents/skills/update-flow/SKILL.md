@@ -43,6 +43,6 @@ description: Work on or test Desktop Pets' in-app updater: the GitHub release ch
 5. **Offline:** turn the network off, then Check now. It should say "Couldn't reach GitHub…", with no crash and no traceback.
 
 ## Debugging "the app doesn't see the update"
-- `gh api repos/AugustinMORVAL/Pet-toP/releases/latest --jq '.tag_name, .prerelease, [.assets[].name]'`: the tag must be plain `vX.Y.Z` and newer than the installed `__version__`, not a pre-release, and the asset must be named exactly.
+- `gh api repos/AugustinMORVAL/Desktop-Pets/releases/latest --jq '.tag_name, .prerelease, [.assets[].name]'`: the tag must be plain `vX.Y.Z` and newer than the installed `__version__`, not a pre-release, and the asset must be named exactly.
 - The auto-check may be off (`updates/auto`), or the version was already announced (`updates/announced` only silences the notification; Settings still shows it).
 - Rate limit: `curl -sI https://api.github.com/rate_limit`.

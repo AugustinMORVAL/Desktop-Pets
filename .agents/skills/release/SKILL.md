@@ -34,9 +34,9 @@ The maintainer's own guide is `docs/RELEASING.md`. Keep this skill and that guid
    (~10 min). On failure: `gh run view <id> --log-failed`, then use the `release-build` skill.
 6. **Verify.**
    - `gh release view vX.Y.Z --json assets --jq '.assets[].name'` lists both files.
-   - `curl -sIL https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-Setup.exe | grep -i '^location' | tail -1` points at the new tag (same for the .dmg).
-   - `gh api repos/AugustinMORVAL/Pet-toP/releases/latest --jq .tag_name` is the new tag (that's what the updater reads).
-   - `curl -s -o /dev/null -w '%{http_code}' https://augustinmorval.github.io/Pet-toP/` is 200 (the download page).
+   - `curl -sIL https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/DesktopPets-Setup.exe | grep -i '^location' | tail -1` points at the new tag (same for the .dmg).
+   - `gh api repos/AugustinMORVAL/Desktop-Pets/releases/latest --jq .tag_name` is the new tag (that's what the updater reads).
+   - `curl -s -o /dev/null -w '%{http_code}' https://augustinmorval.github.io/Desktop-Pets/` is 200 (the download page).
 7. **Report** the release URL and remind the user that the first launch shows SmartScreen / Gatekeeper
    warnings (unsigned builds).
 

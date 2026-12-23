@@ -117,11 +117,11 @@
     <p class="tagline">Little pixel animals that live at the bottom of your screen: they walk, play, nap and chase your mouse while you work.</p>
 
     <div class="downloads" role="group" aria-label="Downloads">
-      <a class="btn" id="dl-win" href="https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-Setup.exe">
+      <a class="btn" id="dl-win" href="https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/DesktopPets-Setup.exe">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.1 10.4 4v7.1H3V5.1Zm0 13.8 7.4 1.1v-7H3v5.9ZM11.3 3.9 21 2.5v8.6h-9.7V3.9Zm0 16.2 9.7 1.4v-8.5h-9.7v7.1Z"/></svg>
         <span>Download for Windows<span class="sub">Windows 10 or 11</span></span>
       </a>
-      <a class="btn" id="dl-mac" href="https://github.com/AugustinMORVAL/Pet-toP/releases/latest/download/DesktopPets-mac.dmg">
+      <a class="btn" id="dl-mac" href="https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/DesktopPets-mac.dmg">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7ZM14.1 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3Z"/></svg>
         <span>Download for Mac<span class="sub">macOS, Apple or Intel chip</span></span>
       </a>
@@ -177,8 +177,8 @@
 
 <footer>
   <div class="wrap">
-    Desktop Pets is open source. <a href="https://github.com/AugustinMORVAL/Pet-toP">See the project on GitHub</a>
-    &middot; <a href="https://github.com/AugustinMORVAL/Pet-toP/releases">All versions</a>
+    Desktop Pets is open source. <a href="https://github.com/AugustinMORVAL/Desktop-Pets">See the project on GitHub</a>
+    &middot; <a href="https://github.com/AugustinMORVAL/Desktop-Pets/releases">All versions</a>
   </div>
 </footer>
 
@@ -207,7 +207,7 @@
 
   // Latest version number (optional; stays quiet if GitHub can't be reached).
   if (window.fetch) {
-    fetch("https://api.github.com/repos/AugustinMORVAL/Pet-toP/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+    fetch("https://api.github.com/repos/AugustinMORVAL/Desktop-Pets/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (rel) {
         if (!rel || !rel.tag_name) return;
