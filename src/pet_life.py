@@ -56,8 +56,9 @@ class Sleep:
 
 MAX_STEP = 20.0  # safety net: no step lasts longer
 
-# ms between ticks a pet asks for: in flight or running, walking or animating, resting
+# ms between ticks a pet asks for: moving or held, animating in place or watching the cursor, resting
 QUICK, SMOOTH, SLOW = 16, 33, 66
+SLEEP_STEP = 0.12  # s between redraws of a sleeper's z's (about 8 a second): each one costs a window repaint
 
 
 def limit_of(kind):
@@ -274,6 +275,7 @@ class PetLife:
         self.pet_t = 0.0
         self.pet_emit = 0.0
         self.particles = []
+        self.particle_t = 0.0  # time the particles haven't been moved by yet
         self.zzz_t = 0.0
 
         self.queue = self.land_steps(Routine("stand")).steps
@@ -338,10 +340,10 @@ class PetLife:
         """How soon the next tick is needed. Drifting particles (a sleeper's z's) look fine at the slow rate;
         a cursor moving far away doesn't concern this pet."""
         s = self.step
-        if self.held or self.airborne or isinstance(s, Chase) or (isinstance(s, Move) and s.gait == "run"):
+        if self.held or self.airborne or isinstance(s, (Move, Chase)):
             return QUICK
         watching = self.chase_enabled and self.cursor_speed > 100 and self.cursor_distance() < self.k(900)
-        if watching or s is None or isinstance(s, Move) or (isinstance(s, Pose) and s.fps >= 8):
+        if watching or s is None or (isinstance(s, Pose) and s.fps >= 8):
             return SMOOTH
         return SLOW
 
@@ -719,6 +721,10 @@ class PetLife:
         })
 
     def update_particles(self, dt):
+        self.particle_t += dt
+        if isinstance(self.step, Sleep) and self.particle_t < SLEEP_STEP:
+            return
+        dt, self.particle_t = self.particle_t, 0.0
         for p in self.particles:
             p["age"] += dt
             p["x"] += p["vx"] * dt

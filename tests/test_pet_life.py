@@ -355,11 +355,22 @@ def test_comes_back_when_its_screen_is_unplugged():
 
 
 # ---------------------------------------------------------------- tick rate
-def test_walking_needs_fewer_ticks_than_running():
-    for gait, ms in (("walk", SMOOTH), ("run", QUICK)):
+def test_a_moving_pet_ticks_at_the_full_rate():
+    for gait in ("walk", "run"):
         life = walking((TALL,), 500, 1500, gait=gait)
         life.advance(DT, world(screens=(TALL,)))
-        assert life.tick_ms() == ms
+        assert life.tick_ms() == QUICK
+
+
+def test_a_sleepers_zs_are_redrawn_about_8_times_a_second():
+    life = make(chase=False)
+    settle(life)
+    life.handle(Command("nap"), world())
+    run(life, 8)
+    assert life.cur[0] == "sleep"
+    frames = [life.advance(SLOW / 1000, world()) for _ in range(150)]  # 10 s at the sleeper's tick rate
+    redraws = sum(a.particles != b.particles for a, b in zip(frames, frames[1:]))
+    assert 50 <= redraws <= 90 and any(f.particles for f in frames), redraws
 
 
 def test_only_a_cursor_moving_nearby_wakes_a_sleeping_pet_up():

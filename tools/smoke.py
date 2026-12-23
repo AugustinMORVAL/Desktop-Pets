@@ -42,10 +42,23 @@ def check(ok, what):
         errors.append(f"failed: {what}")
 
 
+def pause_when_locked():
+    clock, pet = pets.ticker(), pets.ticker().pets[0]
+    print(f"screen hidden here: {pets.screen_hidden()}")  # the real answer, for the CI log
+    pets.screen_hidden = lambda: True
+    clock.since_look, before = clock.LOOK_S, pet.life.t
+    clock.tick()
+    check(pet.life.t == before and clock.timer.interval() == clock.HIDDEN_MS, "locked screen: pets pause")
+    pets.screen_hidden = lambda: False  # and for the rest of the run, whatever the machine says
+    clock.tick()
+    check(clock.timer.interval() < clock.HIDDEN_MS, "unlocked: pets go on")
+
+
 def poke():
     check(pets.qt_rect(QRect(1920, 0, 1920, 1080)) == pets.Rect(1920, 0, 3840, 1080), "neighbouring screens touch")
     shop = panel.shop
     shop.set_all(True)
+    pause_when_locked()
     for action in ("call", "treat", "play", "nap"):
         shop.interact(action)
     shop.set_size(pets.SIZES["Large"])

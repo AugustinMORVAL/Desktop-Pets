@@ -44,9 +44,50 @@ def qt_rect(g):
     return Rect(g.left(), g.top(), g.right() + 1, g.bottom() + 1)
 
 
+def screen_hidden():
+    """True when nobody can see the pets: the screen is locked, or (macOS) the display is asleep.
+    Any doubt means False, so pets never freeze in front of someone."""
+    try:
+        import ctypes
+        if IS_WIN:
+            user32 = ctypes.windll.user32
+            user32.OpenInputDesktop.restype = ctypes.c_void_p
+            user32.CloseDesktop.argtypes = [ctypes.c_void_p]
+            desktop = user32.OpenInputDesktop(0, False, 0x0100)  # DESKTOP_SWITCHDESKTOP: refused while locked
+            if desktop:
+                user32.CloseDesktop(desktop)
+            return not desktop
+        if sys.platform != "darwin":
+            return False
+        frameworks = "/System/Library/Frameworks/{0}.framework/{0}"
+        cg = ctypes.CDLL(frameworks.format("CoreGraphics"))
+        cf = ctypes.CDLL(frameworks.format("CoreFoundation"))
+        if cg.CGDisplayIsAsleep(cg.CGMainDisplayID()):
+            return True
+        cg.CGSessionCopyCurrentDictionary.restype = ctypes.c_void_p
+        cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+        cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+        cf.CFDictionaryGetValue.restype = ctypes.c_void_p
+        cf.CFDictionaryGetValue.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        cf.CFBooleanGetValue.argtypes = cf.CFRelease.argtypes = [ctypes.c_void_p]
+        session = cg.CGSessionCopyCurrentDictionary()
+        if not session:
+            return False
+        key = cf.CFStringCreateWithCString(None, b"CGSSessionScreenIsLocked", 0x08000100)  # UTF-8
+        value = cf.CFDictionaryGetValue(session, key)  # only there while locked
+        locked = bool(value and cf.CFBooleanGetValue(value))
+        cf.CFRelease(key)
+        cf.CFRelease(session)
+        return locked
+    except Exception:
+        return False
+
+
 class Ticker:
     """One clock for every pet window. One World snapshot per tick, as often as the busiest pet needs.
-    Pets repaint only when their Frame changes."""
+    Pets repaint only when their Frame changes. While nobody can see them, they pause."""
+
+    LOOK_S, HIDDEN_MS = 1.0, 1000  # how often to ask whether the screen is locked, seen or not
 
     def __init__(self):
         self.pets = []
@@ -54,6 +95,7 @@ class Ticker:
         self.timer.timeout.connect(self.tick)
         self.clock = QElapsedTimer()
         self.screens = None  # cached; dropped when screens come, go or change
+        self.hidden, self.since_look = False, 0.0
         app = QGuiApplication.instance()
         app.screenAdded.connect(self.watch)
         app.screenRemoved.connect(self.forget_screens)
@@ -89,6 +131,12 @@ class Ticker:
 
     def tick(self):
         dt = self.clock.restart() / 1000.0
+        self.since_look += dt
+        if self.hidden or self.since_look >= self.LOOK_S:
+            self.hidden, self.since_look = screen_hidden(), 0.0
+        if self.hidden:
+            self.timer.setInterval(self.HIDDEN_MS)
+            return
         w = self.world()
         self.timer.setInterval(min([p.tick(dt, w) for p in list(self.pets)], default=SLOW))
 
