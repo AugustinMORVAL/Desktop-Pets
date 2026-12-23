@@ -20,7 +20,7 @@ from pathlib import Path
 import extract_frames
 from catalogue import clean_name
 
-URL = ""  # the deployed server (server/README.md). Empty: the app has no marketplace. PETS_MARKET_URL overrides it.
+URL = "https://desktop-pets-market.augustin-morval-pro.workers.dev"  # the deployed server (server/README.md). Empty: the app has no marketplace. PETS_MARKET_URL overrides it.
 AGENT = "DesktopPets"
 TIMEOUT = 20  # seconds
 MAX_SHEET = 2_000_000  # bytes; the server's limit too

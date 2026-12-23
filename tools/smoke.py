@@ -374,6 +374,8 @@ def opened_again():
     app.quit()
 
 
+# a check that raises inside a timer breaks the chain and would leave the app running: give up instead
+QTimer.singleShot(90_000, lambda: (errors.append("failed: gave up after 90 s"), app.quit()))
 # after the app's own first look (Updates.FIRST), so the two can't overlap
 QTimer.singleShot(pets.Updates.FIRST + 600, lambda: when_idle(look_for_update))
 app.exec()
