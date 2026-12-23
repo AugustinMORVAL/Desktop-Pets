@@ -56,6 +56,10 @@ class Sleep:
 
 MAX_STEP = 20.0  # safety net: no step lasts longer
 
+# ms between ticks a pet asks for: moving or held, animating in place or watching the cursor, resting
+QUICK, SMOOTH, SLOW = 16, 33, 66
+SLEEP_STEP = 0.12  # s between redraws of a sleeper's z's (about 8 a second): each one costs a window repaint
+
 
 def limit_of(kind):
     """Safety net: the longest a step may run (a nap runs its full length)."""
@@ -271,6 +275,7 @@ class PetLife:
         self.pet_t = 0.0
         self.pet_emit = 0.0
         self.particles = []
+        self.particle_t = 0.0  # time the particles haven't been moved by yet
         self.zzz_t = 0.0
 
         self.queue = self.land_steps(Routine("stand")).steps
@@ -282,7 +287,8 @@ class PetLife:
         self.world = world
         c = world.cursor
         d = math.hypot(c[0] - self.last_cursor[0], c[1] - self.last_cursor[1])
-        self.cursor_speed = self.cursor_speed * 0.8 + (d / max(dt, 1e-3)) * 0.2
+        keep = 0.8 ** (dt / 0.016)  # smoothed over time, so the estimate doesn't depend on the tick rate
+        self.cursor_speed = self.cursor_speed * keep + (d / max(dt, 1e-3)) * (1 - keep)
         self.last_cursor = c
 
         if self.held:
@@ -330,12 +336,16 @@ class PetLife:
                                     self.sw / 2 + p["x"], self.margin + self.sh + p["y"])
                            for p in self.particles))
 
-    def wants_fast(self):
-        """Whether the next ticks need the full rate: the pet moves, is in the air or held, or animates
-        quickly. Drifting particles (a sleeper's z's) look fine at the slow rate."""
+    def tick_ms(self):
+        """How soon the next tick is needed. Drifting particles (a sleeper's z's) look fine at the slow rate;
+        a cursor moving far away doesn't concern this pet."""
         s = self.step
-        return (self.held or self.airborne or s is None or isinstance(s, (Move, Chase))
-                or (isinstance(s, Pose) and s.fps >= 8))
+        if self.held or self.airborne or isinstance(s, (Move, Chase)):
+            return QUICK
+        watching = self.chase_enabled and self.cursor_speed > 100 and self.cursor_distance() < self.k(900)
+        if watching or s is None or (isinstance(s, Pose) and s.fps >= 8):
+            return SMOOTH
+        return SLOW
 
     def set_frame_size(self, frame_size):
         """The frames were cut anew: same height on screen, new shape."""
@@ -359,14 +369,29 @@ class PetLife:
         return min(r.left for r in rects) + half, max(r.right for r in rects) - half
 
     def ground_at(self, x):
-        best = None
-        for g in self.screens():
-            if g.left <= x <= g.right:
-                if g.top <= self.y <= g.bottom + 5:
-                    return g.bottom
-                if best is None:
-                    best = g.bottom
-        return self.world.primary.bottom if best is None else best
+        """The floor the pet would stand on at x: the first one at or below its feet, else the lowest there."""
+        floors = [g.bottom for g in self.screens() if g.left <= x <= g.right]
+        if not floors:
+            return self.world.primary.bottom
+        return min((f for f in floors if f >= self.y - 5), default=max(floors))
+
+    def across(self, x, direction):
+        """x, or past the gap it falls in: screens scaled differently don't touch in Qt's coordinates on
+        Windows, although they do on the desk."""
+        rects = self.screens()
+        if any(g.left <= x <= g.right for g in rects):
+            return x
+        if direction > 0:
+            return min((g.left for g in rects if g.left > x), default=x)
+        return max((g.right for g in rects if g.right < x), default=x)
+
+    def clamp_x(self, x):
+        lo, hi = self.x_bounds()
+        return min(hi, max(lo, x))
+
+    def cursor_distance(self):
+        c = self.world.cursor
+        return math.hypot(c[0] - self.x, c[1] - (self.y - self.k(80)))
 
     def window_pos(self):
         pad = round(2 * self.scale)
@@ -399,7 +424,7 @@ class PetLife:
         direction = self.rng.choice((-1, 1))
         if self.x + direction * dist > hi or self.x + direction * dist < lo:
             direction = -direction
-        target = min(hi, max(lo, self.x + direction * dist))
+        target = self.across(self.clamp_x(self.x + direction * dist), direction)
         r.do("stand", Move("run", 14, RUN, to=target) if fast else Move("walk", 10, WALK, to=target))
         if fast and self.rng.random() < 0.5:
             r = self.jump_steps(r, self.facing * self.k(260), -self.k(900))
@@ -553,7 +578,7 @@ class PetLife:
             case Pose():
                 return self.step_t >= s.hold
             case Move():
-                return ((s.to is not None and abs(self.x - s.to) < self.k(6)) or self.hit_wall
+                return ((s.to is not None and (s.to - self.x) * self.facing < self.k(6)) or self.hit_wall
                         or (s.for_ is not None and self.step_t >= s.for_))
             case Airborne():
                 return not self.airborne
@@ -566,6 +591,10 @@ class PetLife:
         if self.step is None:
             self.start_next()
         s = self.step
+        if self.airborne and isinstance(s, (Move, Chase)):  # off or up a ledge: the walk waits for the landing
+            anim, frames, _, _ = self.look(Airborne())
+            self.cur = (anim, frames[0])
+            return
         self.step_t += dt
         match s:
             case Sleep():
@@ -580,13 +609,20 @@ class PetLife:
 
         if speed and not self.airborne:
             lo, hi = self.x_bounds()
-            nx = self.x + self.facing * self.k(speed) * dt
+            nx = self.across(self.x + self.facing * self.k(speed) * dt, self.facing)
             if nx <= lo or nx >= hi:
                 nx = min(hi, max(lo, nx))
                 if isinstance(s, Move) and s.at_wall == "turn":
                     self.facing = -self.facing
                 else:
                     self.hit_wall = True
+            floor = self.ground_at(nx)
+            if floor < self.y - 2:  # a higher floor ahead (Dock, taskbar, another screen): hop up onto it
+                self.airborne = True
+                self.vx = self.facing * self.k(speed)
+                self.vy = -math.sqrt(2 * GRAVITY * self.scale * (self.y - floor + self.k(40)))
+                self.cur = ("jump", 2)
+                return
             self.x = nx
 
         self.frame_t += dt
@@ -609,22 +645,30 @@ class PetLife:
             self.step = None
 
     def physics(self, dt):
-        ground = self.ground_at(self.x)
-        if not self.airborne and ground > self.y + 2:
-            self.airborne = True  # walked off a ledge (e.g. onto a lower monitor)
-            self.vx, self.vy = 0.0, 0.0
         if not self.airborne:
-            self.y = ground
-            return
-        self.vy += GRAVITY * self.scale * dt
-        self.x += self.vx * dt
+            self.x = self.clamp_x(self.x)  # its screen may have been unplugged
+            ground = self.ground_at(self.x)
+            if ground <= self.y + 2:
+                self.y = ground
+                return
+            self.airborne = True  # walked off a ledge (e.g. onto a lower monitor), keeping its speed
+            speed = self.look(self.step)[3] if self.step else 0.0
+            self.vx, self.vy = self.facing * self.k(speed), 0.0
+        gravity = GRAVITY * self.scale
+        self.vy += gravity * dt
         self.y += self.vy * dt
-        lo, hi = self.x_bounds()
-        if self.x < lo or self.x > hi:
-            self.x = min(hi, max(lo, self.x))
+        x = self.across(self.x + self.vx * dt, self.vx)
+        if x != self.clamp_x(x):
+            x = self.clamp_x(x)
             self.vx = -self.vx * 0.3
+        floor = self.ground_at(x)
+        if floor < self.y and floor < self.ground_at(self.x):  # the side of a ledge: not through it
+            if self.y - min(0.0, self.vy) ** 2 / (2 * gravity) > floor:  # too high to clear: bounce off
+                self.vx = -self.vx * 0.3
+        else:
+            self.x = x
         ground = self.ground_at(self.x)
-        if self.y >= ground:
+        if self.vy >= 0 and self.y >= ground:
             self.y = ground
             self.airborne = False
             self.vx = self.vy = 0.0
@@ -634,7 +678,7 @@ class PetLife:
         if not self.chase_enabled or self.chase_cooldown > 0:
             self.interest = 0
             return
-        dist = math.hypot(c[0] - self.x, c[1] - (self.y - self.k(80)))
+        dist = self.cursor_distance()
         if self.cursor_speed > 700 and dist < self.k(900):
             self.interest += dt * (2.0 if dist < self.k(400) else 1.0)
         else:
@@ -683,6 +727,10 @@ class PetLife:
         })
 
     def update_particles(self, dt):
+        self.particle_t += dt
+        if isinstance(self.step, Sleep) and self.particle_t < SLEEP_STEP:
+            return
+        dt, self.particle_t = self.particle_t, 0.0
         for p in self.particles:
             p["age"] += dt
             p["x"] += p["vx"] * dt

@@ -1,6 +1,7 @@
 import random
 
-from pet_life import (Command, PetLife, PointerDown, PointerMove, PointerUp, Rect, World)
+from pet_life import (QUICK, SLOW, SMOOTH, Command, Move, PetLife, PointerDown, PointerMove, PointerUp, Rect,
+                      Routine, World)
 
 LEFT = Rect(0, 0, 1919, 1040)       # floor at y = 1040
 RIGHT = Rect(1920, 0, 3839, 1400)   # a lower monitor to its right
@@ -188,16 +189,16 @@ def test_frame_is_equal_across_ticks_while_holding_a_pose():
     assert all(f == frames[0] for f in frames)
 
 
-def test_sleeping_pet_does_not_need_the_fast_rate_but_a_walking_one_does():
+def test_sleeping_pet_ticks_slowly_and_a_moving_one_faster():
     life = make(seed=5)
     w = world()
     settle(life, w)
     life.handle(Command("nap"), w)
     run(life, 5, w)
-    assert life.cur[0] == "sleep" and not life.wants_fast()
+    assert life.cur[0] == "sleep" and life.tick_ms() == SLOW
     life.handle(Command("call"), world((life.x + 600, life.y)))  # come here: runs to the cursor
     run(life, 2.5, world((life.x + 600, life.y)))
-    assert life.cur[0] in ("walk", "run") and life.wants_fast()
+    assert life.cur[0] in ("walk", "run") and life.tick_ms() == QUICK
 
 
 def test_treats_make_a_pet_happy_and_never_run_away():
@@ -261,3 +262,134 @@ def test_run_away_alarm_shows_at_once_even_when_sitting():
     life.handle(PointerDown(life.x, life.y - 20), w)
     frame = life.handle(PointerUp(life.x, life.y - 20), w)
     assert any(p.text == "!" and p.rgb == RED for p in frame.particles)
+
+
+# ---------------------------------------------------------------- crossing from screen to screen
+TALL = Rect(0, 0, 1920, 1080)
+SHORT = Rect(1920, 0, 3840, 1010)  # a taskbar or Dock: its floor is 70px higher
+
+
+def walking(screens, x, to, gait="walk", speed=120, w=None):
+    """A pet standing at x, about to walk to `to`."""
+    w = w or world(screens=screens)
+    life = make(w=w, chase=False)
+    settle(life, w)
+    life.x, life.y = x, max(s.bottom for s in screens if s.left <= x <= s.right)
+    life.step = None
+    life.queue = Routine("stand").do("stand", Move(gait, 10, speed, to=to)).steps
+    return life
+
+
+def cross(life, screens, seconds=8):
+    """(x, y, airborne, anim) after each tick, until the walk is over."""
+    w, path = world(screens=screens), []
+    for _ in range(round(seconds / DT)):
+        life.advance(DT, w)
+        path.append((life.x, life.y, life.airborne, life.cur[0]))
+        if life.step is None and not life.airborne:
+            break
+    return path
+
+
+def biggest_step(path):
+    return max(abs(b[1] - a[1]) for a, b in zip(path, path[1:]))
+
+
+def test_hops_up_onto_a_higher_floor_instead_of_teleporting():
+    screens = (TALL, SHORT)
+    path = cross(walking(screens, 1800, 2100), screens)
+    assert path[-1][1] == SHORT.bottom and path[-1][0] > 2090
+    assert biggest_step(path) < 20
+    assert all(anim == "jump" for _, _, air, anim in path if air) and any(air for _, _, air, _ in path)
+    assert all(y <= SHORT.bottom for x, y, _, _ in path if x > SHORT.left)  # never below the screen it is on
+
+
+def test_steps_down_moving_forward_in_a_jump():
+    screens = (TALL, SHORT)
+    path = cross(walking(screens, 2040, 1750), screens)
+    assert path[-1][1] == TALL.bottom and path[-1][0] < 1760
+    falling = [p for p in path if p[2]]
+    assert falling and all(p[3] == "jump" for p in falling) and falling[-1][0] < falling[0][0] - 5
+
+
+def test_skips_the_gap_between_screens_scaled_differently():
+    screens = (Rect(0, 0, 1280, 680), Rect(1920, 0, 3840, 1040))  # 150% and 100% on Windows
+    for start, to in ((1150, 2100), (2100, 1150)):
+        path = cross(walking(screens, start, to), screens)
+        assert abs(path[-1][0] - to) < 10
+        assert all(not 1280 < x < 1920 for x, _, _, _ in path)
+        assert biggest_step(path) < 20
+
+
+def test_target_past_the_edge_of_a_gap_still_ends_the_walk():
+    screens = (Rect(0, 0, 1280, 1040), Rect(1920, 0, 3840, 1040))
+    path = cross(walking(screens, 1200, 1925, gait="run", speed=430), screens, seconds=4)
+    assert 1920 <= path[-1][0] < 1960
+
+
+def test_stacked_screens_floor_does_not_depend_on_their_order():
+    upper, lower = Rect(0, -1080, 1920, 0), Rect(0, 0, 1920, 1080)
+    for screens in ((upper, lower), (lower, upper)):
+        life = make(w=world(screens=screens))
+        life.y = 0
+        assert life.ground_at(500) == 0
+        life.y = 300
+        assert life.ground_at(500) == 1080
+
+
+def test_thrown_too_low_at_a_higher_floor_bounces_off_it():
+    screens = (TALL, SHORT)
+    life = walking(screens, 1900, 1900)
+    life.step, life.queue = None, []
+    life.airborne, life.vx, life.vy, life.y = True, 900.0, 0.0, 1075.0
+    w = world(screens=screens)
+    while life.airborne:
+        life.advance(DT, w)
+    assert life.x < SHORT.left and life.y == TALL.bottom
+
+
+def test_comes_back_when_its_screen_is_unplugged():
+    life = walking((TALL, SHORT), 3000, 3000)
+    run(life, 2, world(screens=(TALL,)))
+    assert TALL.left <= life.x <= TALL.right and life.y == TALL.bottom
+
+
+# ---------------------------------------------------------------- tick rate
+def test_a_moving_pet_ticks_at_the_full_rate():
+    for gait in ("walk", "run"):
+        life = walking((TALL,), 500, 1500, gait=gait)
+        life.advance(DT, world(screens=(TALL,)))
+        assert life.tick_ms() == QUICK
+
+
+def test_a_sleepers_zs_are_redrawn_about_8_times_a_second():
+    life = make(chase=False)
+    settle(life)
+    life.handle(Command("nap"), world())
+    run(life, 8)
+    assert life.cur[0] == "sleep"
+    frames = [life.advance(SLOW / 1000, world()) for _ in range(150)]  # 10 s at the sleeper's tick rate
+    redraws = sum(a.particles != b.particles for a, b in zip(frames, frames[1:]))
+    assert 50 <= redraws <= 90 and any(f.particles for f in frames), redraws
+
+
+def test_only_a_cursor_moving_nearby_wakes_a_sleeping_pet_up():
+    life = make()
+    settle(life)
+    life.handle(Command("nap"), world())
+    run(life, 6)
+    assert life.cur[0] == "sleep"
+    for x, ms in ((life.x + 3000, SLOW), (life.x + 100, SMOOTH)):
+        for i in range(30):
+            life.advance(DT, world((x + i % 2 * 20, life.y)))
+        assert life.tick_ms() == ms
+
+
+def test_cursor_speed_does_not_depend_on_the_tick_rate():
+    speeds = []
+    for ms in (QUICK, SMOOTH, SLOW):
+        life, dt = make(chase=False), ms / 1000
+        for i in range(round(2 / dt)):
+            life.advance(dt, world((i * dt * 1000, 0)))  # 1000 px/s
+        speeds.append(life.cursor_speed)
+    assert all(abs(s - 1000) < 20 for s in speeds), speeds
