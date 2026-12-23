@@ -154,13 +154,16 @@ class Catalogue:
     def folder_of(self, name) -> Path:
         return self._folder(name)
 
-    def unpack(self, sheet: Path) -> Draft:
-        """Copy a sheet into root/.incoming/<id>/ and cut it. Raises BadSheet, leaving nothing behind."""
+    def unpack(self, sheet: Path, config: dict | None = None) -> Draft:
+        """Copy a sheet into root/.incoming/<id>/ and cut it, by `config` (its pet.json) if it comes with one.
+        Raises BadSheet, leaving nothing behind."""
         sheet = Path(sheet)
         (self.root / INCOMING).mkdir(parents=True, exist_ok=True)
         folder = Path(tempfile.mkdtemp(dir=self.root / INCOMING))
         try:
             shutil.copy(sheet, folder / ("sheet" + sheet.suffix.lower()))
+            if config:
+                (folder / "pet.json").write_text(json.dumps(config))
             extract_frames.extract(folder)
         except Exception as e:
             shutil.rmtree(folder, ignore_errors=True)

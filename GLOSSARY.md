@@ -62,6 +62,20 @@ _Avoid_: action, command (in user-facing talk)
 How big pets are drawn, from Tiny to Large.
 _Avoid_: scale, zoom
 
+## The marketplace
+
+**Marketplace**:
+Where people share pets and families, browsed from the Desktop Pets window; it lives on a server, not on your computer.
+_Avoid_: store, gallery, shop (that is the pet shop)
+
+**Creator**:
+Someone who has shared something, known by the name they chose. No account: a key kept in their app proves it is them.
+_Avoid_: author, user, account
+
+**Share**:
+Put one of your pets or families on the marketplace, or update what is there.
+_Avoid_: publish, upload
+
 ## A pet's life on screen
 
 **Posture**:

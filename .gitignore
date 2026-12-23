@@ -10,3 +10,5 @@ dist/
 .claude/worktrees/
 assets/pets/*/*/frames/
 assets/pets/.incoming/
+.wrangler/
+server/wrangler.deploy.toml

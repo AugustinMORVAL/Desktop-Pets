@@ -36,6 +36,7 @@ they never steal keyboard focus.
 - **They react to you:** wave the mouse and they chase it, click them for a heart, rest the cursor
   on them and they purr, pick one up and throw it.
 - **Families:** group pets however you like and let a whole family out in one click.
+- **Share them:** put your pets and families on the marketplace, and add other people's. No account.
 - **Make your own pet:** describe an animal or character (or add a photo), and the app hands a
   ready-made prompt to ChatGPT, Gemini or Copilot. Drop in the image it draws and your new pet
   starts walking.
@@ -121,6 +122,7 @@ CI runs both on Linux, macOS and Windows.
 | `src/hub.py` | The Desktop Pets window |
 | `assets/pets/<species>/<name>/` | The pets that ship with the app |
 | `site/` | The download page |
+| `server/` | The [marketplace server](server/README.md) (Cloudflare Worker) |
 | `installer/`, `.github/workflows/` | Windows installer and the release, CI and page workflows |
 | `docs/` | The [guide](docs/GUIDE.md), [releasing](docs/RELEASING.md), and design decisions in `docs/adr/` |
 

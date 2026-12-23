@@ -1,0 +1,173 @@
+// node --test test.js (from server/). The Worker against real SQL (node:sqlite) and a Map for KV.
+import assert from "node:assert/strict";
+import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+
+import { deploy } from "./deploy.js";
+import worker from "./worker.js";
+
+function setup() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  const files = new Map();
+  const statement = (sql, args = []) => ({
+    bind: (...more) => statement(sql, more),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: db.prepare(sql).run(...args).changes } }),
+  });
+  const env = {
+    ADMIN_KEY: "letmein",
+    DB: { prepare: (sql) => statement(sql) },
+    FILES: {
+      put: async (k, v) => void files.set(k, v),
+      get: async (k) => files.get(k) ?? null,
+      delete: async (k) => void files.delete(k),
+    },
+  };
+  const waiting = [];
+  const call = async (method, path, { key, body, headers = {} } = {}) => {
+    const h = new Headers(headers);
+    if (key) h.set("authorization", `Bearer ${key}`);
+    const request = new Request(`https://market.test${path}`, { method, headers: h, body });
+    const response = await worker.fetch(request, env, { waitUntil: (p) => waiting.push(p) });
+    await Promise.all(waiting.splice(0));
+    return response;
+  };
+  return { call, files, env };
+}
+
+const ZOE = "a".repeat(64), STRANGER = "b".repeat(64);
+const IMAGE = new Uint8Array([..."RIFF\x04\x00\x00\x00WEBPxx"].map((c) => c.charCodeAt(0)));
+
+async function upload(meta, { sheet = IMAGE, thumb = IMAGE } = {}) {
+  const form = new FormData();
+  form.set("meta", JSON.stringify({ name: "olive", species: "cat", creator: "Zoé", agreed: true, config: {}, ...meta }));
+  form.set("sheet", new Blob([sheet]), "sheet.webp");
+  form.set("thumb", new Blob([thumb]), "thumb.webp");
+  const encoded = new Response(form);
+  const body = await encoded.arrayBuffer();
+  return { body, headers: { "content-type": encoded.headers.get("content-type"), "content-length": String(body.byteLength) } };
+}
+
+const share = async (call, key, meta, parts) => call("POST", "/pets", { key, ...(await upload(meta, parts)) });
+const catalog = async (call) => (await call("GET", "/catalog")).json();
+const approveAll = async (call) => {
+  const { creators } = await (await call("GET", "/admin/list", { key: "letmein" })).json();
+  for (const c of creators) await call("POST", `/admin/approve/${c.id}`, { key: "letmein" });
+};
+
+test("a new creator's pet waits for approval, then everyone sees it and can download it", async () => {
+  const { call } = setup();
+  const sent = await (await share(call, ZOE, { config: { flip: ["idle"], from: "junk" } })).json();
+  assert.equal(sent.status, "pending");
+  assert.deepEqual((await catalog(call)).pets, []);
+  await approveAll(call);
+  const [pet] = (await catalog(call)).pets;
+  assert.equal(pet.by, "Zoé");
+  assert.deepEqual(pet.config, { flip: ["idle"] });
+  assert.equal((await call("GET", `/sheet/${pet.id}/${pet.version}`)).status, 200);
+  assert.equal((await catalog(call)).pets[0].downloads, 1);
+  // once approved, the next one is live at once
+  assert.equal((await (await share(call, ZOE, { name: "rascal" })).json()).status, "published");
+});
+
+test("sharing again updates the listing, renamed or not, and drops the old files", async () => {
+  const { call, files } = setup();
+  const first = await (await share(call, ZOE, {})).json();
+  const again = await (await share(call, ZOE, {})).json();
+  assert.equal(again.id, first.id);
+  const renamed = await (await share(call, ZOE, { id: first.id, name: "tom" })).json();
+  assert.equal(renamed.id, first.id);
+  assert.equal(files.size, 2);
+  await share(call, ZOE, { name: "rascal" });
+  assert.equal((await share(call, ZOE, { id: first.id, name: "rascal" })).status, 409);
+});
+
+test("nobody touches another creator's pet", async () => {
+  const { call } = setup();
+  const mine = await (await share(call, ZOE, {})).json();
+  const theirs = await (await share(call, STRANGER, { id: mine.id, creator: "Zoé" })).json();
+  assert.notEqual(theirs.id, mine.id);
+  assert.equal((await call("DELETE", `/pets/${mine.id}`, { key: STRANGER })).status, 404);
+  assert.equal((await call("DELETE", `/pets/${mine.id}`)).status, 401);
+  assert.equal((await call("DELETE", `/pets/${mine.id}`, { key: ZOE })).status, 200);
+});
+
+test("bad uploads are refused", async () => {
+  const { call, files } = setup();
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+  for (const [meta, parts] of [
+    [{ agreed: false }], [{ name: "../evil" }], [{ species: "A B" }], [{ creator: " " }], [{ creator: "a‮b" }],
+    [{ config: { flip: 3 } }], [{}, { sheet: png }], [{}, { thumb: new Uint8Array(300_000) }],
+  ]) {
+    assert.equal((await share(call, ZOE, meta, parts)).status, 400, JSON.stringify(meta));
+  }
+  assert.equal((await share(call, "short", {})).status, 401);
+  assert.equal((await share(call, ZOE, {}, { sheet: new Uint8Array(2_400_000) })).status, 413);
+  assert.equal(files.size, 0);
+});
+
+test("families list the pets that are still shared", async () => {
+  const { call } = setup();
+  const a = await (await share(call, ZOE, {})).json();
+  const b = await (await share(call, ZOE, { name: "rascal" })).json();
+  const family = (key, pets) => call("POST", "/families",
+    { key, body: JSON.stringify({ name: "Night owls", creator: "Zoé", agreed: true, pets }) });
+  assert.equal((await family(ZOE, ["nope"])).status, 400);
+  const made = await (await family(ZOE, [a.id, b.id])).json();
+  await approveAll(call);
+  assert.deepEqual((await catalog(call)).families[0].pets, [a.id, b.id]);
+  await call("DELETE", `/pets/${a.id}`, { key: ZOE });
+  assert.deepEqual((await catalog(call)).families[0].pets, [b.id]);
+  assert.equal((await call("DELETE", `/families/${made.id}`, { key: STRANGER })).status, 404);
+  assert.equal((await call("DELETE", `/families/${made.id}`, { key: ZOE })).status, 200);
+});
+
+test("strangers can't pile up more than the waiting room holds", async () => {
+  const { call } = setup();
+  for (let i = 0; i < 100; i++) assert.equal((await share(call, STRANGER, { name: `p${i}` })).status, 200);
+  assert.equal((await share(call, STRANGER, { name: "one_more" })).status, 429);
+  assert.equal((await share(call, STRANGER, { name: "p1" })).status, 200);  // updating one already waiting is fine
+});
+
+test("moderation needs the password, and removing a creator removes everything", async () => {
+  const { call, files, env } = setup();
+  await share(call, STRANGER, { creator: "Spam" });
+  assert.equal((await call("GET", "/admin/list", { key: "wrong" })).status, 401);
+  env.ADMIN_KEY = undefined;
+  assert.equal((await call("GET", "/admin/list", { key: "" })).status, 401);
+  env.ADMIN_KEY = "letmein";
+  const { creators } = await (await call("GET", "/admin/list", { key: "letmein" })).json();
+  assert.equal(creators[0].pets[0].name, "olive");
+  await call("DELETE", `/admin/creators/${creators[0].id}`, { key: "letmein" });
+  assert.equal(files.size, 0);
+  assert.deepEqual((await (await call("GET", "/admin/list", { key: "letmein" })).json()).creators, []);
+});
+
+test("deploying finds the database and storage by name, and makes them only the first time", () => {
+  const here = mkdtempSync(join(tmpdir(), "deploy-"));
+  copyFileSync(new URL("./wrangler.toml", import.meta.url), join(here, "wrangler.toml"));
+  const dbs = [], spaces = [], calls = [];
+  const wrangler = (args, input) => {
+    const command = args.slice(0, args[0] === "kv" ? 3 : 2).join(" ");
+    calls.push([command, input]);
+    if (command === "d1 list") return JSON.stringify(dbs);
+    if (command === "d1 create") dbs.push({ name: args[2], uuid: "db-1" });
+    if (command === "kv namespace list") return JSON.stringify(spaces);
+    if (command === "kv namespace create") spaces.push({ title: args[3], id: "kv-1" });
+    return args[0] === "deploy" ? "Deployed\n  https://desktop-pets-market.someone.workers.dev\n" : "";
+  };
+  for (let i = 0; i < 2; i++) {
+    assert.equal(deploy(wrangler, "a long password", here), "https://desktop-pets-market.someone.workers.dev");
+  }
+  assert.equal(calls.filter(([c]) => c.endsWith("create")).length, 2);
+  assert.ok(calls.some(([c, input]) => c === "secret put" && input === "a long password"));
+  const config = readFileSync(join(here, "wrangler.deploy.toml"), "utf8");
+  assert.match(config, /database_id = "db-1"/);
+  assert.match(config, /binding = "FILES"\nid = "kv-1"/);
+  assert.throws(() => deploy(wrangler, "short", here), /12 characters/);
+});

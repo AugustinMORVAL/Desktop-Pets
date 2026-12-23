@@ -1,0 +1,10 @@
+name = "desktop-pets-market"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# No ids: the first `wrangler deploy` creates the database and the storage, and writes their ids here.
+[[d1_databases]]
+binding = "DB"
+
+[[kv_namespaces]]
+binding = "FILES"
