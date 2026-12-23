@@ -2,8 +2,8 @@
 
 People share pets and families through a Cloudflare Worker (`server/`) with D1 for the records and KV for the
 pictures. There is no login: the app makes a random key the first time you share, the server knows a creator by a
-hash of it, and only that key can change or remove what it shared. A new creator stays hidden until the owner
-approves them once on `/admin`.
+hash of it, and only that key can change or remove what it shared. What is shared is listed at once: nobody
+approves it first. The owner removes what shouldn't be there on `/admin`.
 
 We chose this over a GitHub repository (every upload would need a merge, and the app would need a token in it),
 Supabase (a free project pauses after a week without use), Firebase storage and Cloudflare R2 (both want a payment

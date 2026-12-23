@@ -29,8 +29,8 @@ From your own computer instead: `npx wrangler login`, then `ADMIN_KEY='your pass
 
 ## Moderate
 
-Open `<address>/admin` and type the password. A new creator's pets stay hidden until you press **Approve**; after
-that their pets appear as soon as they share them. **Reject** and **Remove** delete for good.
+What people share is listed at once: nobody approves it first. Open `<address>/admin` and type the password to
+see it, newest first. **Remove** and **Remove creator** delete for good; a removed creator can still share again.
 
 ## Back up and restore
 
@@ -60,5 +60,5 @@ PETS_MARKET_URL=http://localhost:8787 python ../src/pets.py          # the app a
 
 - Free plan: 1 GB of pictures (roughly 2,000 pets), 100,000 requests and 1,000 new files a day. Past a limit,
   requests fail until the next day.
-- A shared sheet is at most 2 MB (the app converts larger PNGs), and at most 100 pets wait for approval at once.
+- A shared sheet is at most 2 MB (the app converts larger PNGs), and at most 100 new pets a day are taken, everyone together.
 - One request lists the 500 newest pets; add paging past that.

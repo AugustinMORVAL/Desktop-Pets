@@ -1,10 +1,10 @@
 // The marketplace: a Cloudflare Worker over D1 (who shared what) and KV (the pictures). docs/adr/0003.
-// No accounts: a creator is whoever holds a key; what everyone else sees is a hash of it. A new creator's pets stay
-// hidden until approved on /admin, once. The app's side of this is src/market.py.
+// No accounts: a creator is whoever holds a key; what everyone else sees is a hash of it. What is shared is listed
+// at once; /admin removes what shouldn't be there. The app's side of this is src/market.py.
 import ADMIN_PAGE from "./admin.js";
 
 const MAX_SHEET = 2_000_000, MAX_THUMB = 200_000, MAX_BODY = 2_300_000, MAX_CONFIG = 8_000;
-const MAX_PENDING = 100;  // waiting for approval, everyone together: strangers can't fill the storage
+const MAX_NEW_A_DAY = 100;  // new pets (and families), everyone together: a flood can't fill the storage overnight
 const MAX_FAMILY = 50;
 const LISTED = 500;       // ponytail: one request lists everything; add paging when there are more pets than this
 const NAME = /^[a-z0-9_]{1,40}$/;
@@ -70,20 +70,14 @@ async function webp(file, max, what) {
 }
 
 // ---------------------------------------------------------------- creators
-async function isApproved(env, creator) {
-  const row = await env.DB.prepare("SELECT approved FROM creators WHERE id = ?").bind(creator).first();
-  return !!row?.approved;
-}
-
 async function saveCreator(env, id, name) {
   await env.DB.prepare("INSERT INTO creators (id, name) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name")
     .bind(id, name).run();
 }
 
-async function roomToWait(env, table) {
-  const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM ${table} t JOIN creators c ON c.id = t.creator_id WHERE c.approved = 0`).first();
-  if (row.n >= MAX_PENDING) throw new Fail(429, "Too many are waiting for approval. Try again in a few days.");
+async function roomForMore(env, table) {
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE created > ?`).bind(Date.now() - 86_400_000).first();
+  if (row.n >= MAX_NEW_A_DAY) throw new Fail(429, "The marketplace is full for today. Try again tomorrow.");
 }
 
 // ---------------------------------------------------------------- pets and families
@@ -115,8 +109,7 @@ async function sharePet(request, env) {
   if (old && old.name !== name && (await find("name", name))) {
     throw new Fail(409, "You already share another pet with that name.");
   }
-  const approved = await isApproved(env, creator);
-  if (!old && !approved) await roomToWait(env, "pets");
+  if (!old) await roomForMore(env, "pets");
   await saveCreator(env, creator, maker);
 
   const id = old?.id ?? crypto.randomUUID();
@@ -131,7 +124,7 @@ async function sharePet(request, env) {
     await env.DB.prepare("INSERT INTO pets (id, creator_id, name, species, config, version, created) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .bind(id, creator, name, species, config, version, Date.now()).run();
   }
-  return json({ id, version, status: approved ? "published" : "pending" });
+  return json({ id, version });
 }
 
 async function shareFamily(request, env) {
@@ -145,14 +138,13 @@ async function shareFamily(request, env) {
     .bind(...pets).first();
   if (known.n !== pets.length) throw new Fail(400, "Some of those pets are no longer shared.");
   const old = await env.DB.prepare("SELECT id FROM families WHERE creator_id = ? AND name = ?").bind(creator, name).first();
-  const approved = await isApproved(env, creator);
-  if (!old && !approved) await roomToWait(env, "families");
+  if (!old) await roomForMore(env, "families");
   await saveCreator(env, creator, maker);
   const id = old?.id ?? crypto.randomUUID();
   await env.DB.prepare("INSERT INTO families (id, creator_id, name, pets, created) VALUES (?, ?, ?, ?, ?) "
     + "ON CONFLICT (creator_id, name) DO UPDATE SET pets = excluded.pets")
     .bind(id, creator, name, JSON.stringify(pets), Date.now()).run();
-  return json({ id, status: approved ? "published" : "pending" });
+  return json({ id });
 }
 
 async function removePet(env, id, creator) {
@@ -173,11 +165,11 @@ async function removeFamily(env, id, creator) {
 async function catalog(env) {
   const pets = (await env.DB.prepare(
     "SELECT p.id, p.name, p.species, p.config, p.version, p.downloads, c.id AS creator, c.name AS maker "
-    + "FROM pets p JOIN creators c ON c.id = p.creator_id WHERE c.approved = 1 ORDER BY p.created DESC LIMIT ?")
+    + "FROM pets p JOIN creators c ON c.id = p.creator_id ORDER BY p.created DESC LIMIT ?")
     .bind(LISTED).all()).results;
   const families = (await env.DB.prepare(
     "SELECT f.id, f.name, f.pets, c.id AS creator, c.name AS maker FROM families f JOIN creators c ON c.id = f.creator_id "
-    + "WHERE c.approved = 1 ORDER BY f.created DESC LIMIT ?").bind(LISTED).all()).results;
+    + "ORDER BY f.created DESC LIMIT ?").bind(LISTED).all()).results;
   const listed = new Set(pets.map((p) => p.id));
   return json({
     pets: pets.map(({ maker, config, ...p }) => ({ ...p, by: maker, config: JSON.parse(config) })),
@@ -197,8 +189,11 @@ async function picture(env, ctx, kind, id, version) {
 
 // ---------------------------------------------------------------- moderation (/admin)
 async function everything(env) {
-  const creators = (await env.DB.prepare("SELECT id, name, approved FROM creators ORDER BY approved, name").all()).results;
-  const pets = (await env.DB.prepare("SELECT id, creator_id, name, version, downloads FROM pets ORDER BY name").all()).results;
+  // whoever shared last comes first: that is what is left to look at
+  const creators = (await env.DB.prepare("SELECT c.id, c.name FROM creators c LEFT JOIN pets p ON p.creator_id = c.id "
+    + "GROUP BY c.id ORDER BY MAX(p.created) DESC").all()).results;
+  const pets = (await env.DB.prepare("SELECT id, creator_id, name, version, downloads FROM pets ORDER BY created DESC")
+    .all()).results;
   const families = (await env.DB.prepare("SELECT creator_id, name FROM families ORDER BY name").all()).results;
   return json({
     creators: creators.map((c) => ({
@@ -207,12 +202,6 @@ async function everything(env) {
       families: families.filter((f) => f.creator_id === c.id).map((f) => f.name),
     })),
   });
-}
-
-async function approve(env, id) {
-  const done = await env.DB.prepare("UPDATE creators SET approved = 1 WHERE id = ?").bind(id).run();
-  if (!done.meta.changes) throw new Fail(404, "No such creator.");
-  return json({ ok: true });
 }
 
 async function removeCreator(env, id) {
@@ -225,7 +214,7 @@ async function removeCreator(env, id) {
 
 // ---------------------------------------------------------------- backup and restore (backup.js)
 const TABLES = {  // a column added by a migration goes here too, or backups leave it out (test.js checks)
-  creators: ["id", "name", "approved"],
+  creators: ["id", "name", "approved"],  // approved: no longer read; kept so no data is dropped
   pets: ["id", "creator_id", "name", "species", "config", "version", "downloads", "created"],
   families: ["id", "creator_id", "name", "pets", "created"],
 };
@@ -285,7 +274,6 @@ const ROUTES = [
     },
   })],
   ["GET", "/admin/list", async (rq, env) => (await adminOnly(rq, env), everything(env))],
-  ["POST", `/admin/approve/${HASH}`, async (rq, env, ctx, id) => (await adminOnly(rq, env), approve(env, id))],
   ["DELETE", `/admin/creators/${HASH}`, async (rq, env, ctx, id) => (await adminOnly(rq, env), removeCreator(env, id))],
   ["DELETE", `/admin/pets/${UUID}`, async (rq, env, ctx, id) => (await adminOnly(rq, env), removePet(env, id))],
   ["GET", "/admin/export", async (rq, env) => (await adminOnly(rq, env), exportRows(env))],

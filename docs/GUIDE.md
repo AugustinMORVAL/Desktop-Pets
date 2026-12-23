@@ -66,7 +66,7 @@ The **Marketplace** page of the window shows the pets and families other people 
   name you already use gets its creator's too (Olive Zoe).
 - Click **by …** to see everything one creator shares, or search by pet or creator.
 - **Share** on a pet (Pets page) or a family (Families page) puts it there: choose the name you're shown as and
-  confirm you made it. The first time, it appears once approved; after that, at once.
+  confirm you made it. It appears on the marketplace at once.
   **Share** again to update it, **Stop sharing** (or **Remove** on its card) to take it down.
 - There is no account. **Settings → Marketplace** has your name and your key: copy the key to keep your profile on a
   new computer, and don't post it.

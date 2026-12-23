@@ -1,6 +1,6 @@
 ---
 name: marketplace
-description: Run the Desktop Pets marketplace server (server/): approve or remove creators, deploy, back up, restore, and change the database with a migration. Use when asked about the marketplace's data, moderation, a backup or restore, a database or schema change, a deploy, or why sharing or browsing fails.
+description: Run the Desktop Pets marketplace server (server/): remove shared pets, deploy, back up, restore, and change the database with a migration. Use when asked about the marketplace's data, moderation, a backup or restore, a database or schema change, a deploy, or why sharing or browsing fails.
 ---
 
 # Run the marketplace
@@ -14,8 +14,9 @@ it from there. Never print it, or put it in a chat, a commit or a command line t
 
 ## Moderate
 
-`<URL>/admin`: **Approve** a new creator (once). **Reject** and **Remove** delete for good, pictures included, so
-back up first when in doubt. Deleting is the maintainer's decision: ask before doing it.
+Nothing is approved first: what people share is listed at once. `<URL>/admin` shows it, newest first. **Remove**
+and **Remove creator** delete for good, pictures included, so back up first when in doubt. Deleting is the
+maintainer's decision: ask before doing it.
 
 ## Back up and restore
 

@@ -261,8 +261,8 @@ class Market:
 
     # sharing
     def share_pet(self, folder, name, species):
-        """Puts a pet on the marketplace, or updates it. Returns "published" or "pending" (waiting for approval)."""
-        return self._share_pet(folder, name, species)["status"]
+        """Puts a pet on the marketplace, or updates it."""
+        self._share_pet(folder, name, species)
 
     def _share_pet(self, folder, name, species):
         found = origin(folder)
@@ -291,7 +291,7 @@ class Market:
             else:  # ponytail: sends every pet again; compare sheet hashes if families get big
                 ids.append(str(self._share_pet(folder, pet, species)["id"]))
         body = json.dumps({"name": name, "creator": self.name, "pets": ids, "agreed": True}).encode()
-        return self._json("POST", "/families", body=body, content_type="application/json", auth=True)["status"]
+        self._json("POST", "/families", body=body, content_type="application/json", auth=True)
 
     def unshare_pet(self, listing_id):
         self.request("DELETE", f"/pets/{listing_id}", auth=True)

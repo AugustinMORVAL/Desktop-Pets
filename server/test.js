@@ -57,24 +57,14 @@ async function upload(meta, { sheet = IMAGE, thumb = IMAGE } = {}) {
 
 const share = async (call, key, meta, parts) => call("POST", "/pets", { key, ...(await upload(meta, parts)) });
 const catalog = async (call) => (await call("GET", "/catalog")).json();
-const approveAll = async (call) => {
-  const { creators } = await (await call("GET", "/admin/list", { key: "letmein" })).json();
-  for (const c of creators) await call("POST", `/admin/approve/${c.id}`, { key: "letmein" });
-};
-
-test("a new creator's pet waits for approval, then everyone sees it and can download it", async () => {
+test("a shared pet is listed at once and can be downloaded", async () => {
   const { call } = setup();
-  const sent = await (await share(call, ZOE, { config: { flip: ["idle"], from: "junk" } })).json();
-  assert.equal(sent.status, "pending");
-  assert.deepEqual((await catalog(call)).pets, []);
-  await approveAll(call);
+  assert.equal((await share(call, ZOE, { config: { flip: ["idle"], from: "junk" } })).status, 200);
   const [pet] = (await catalog(call)).pets;
   assert.equal(pet.by, "Zoé");
   assert.deepEqual(pet.config, { flip: ["idle"] });
   assert.equal((await call("GET", `/sheet/${pet.id}/${pet.version}`)).status, 200);
   assert.equal((await catalog(call)).pets[0].downloads, 1);
-  // once approved, the next one is live at once
-  assert.equal((await (await share(call, ZOE, { name: "rascal" })).json()).status, "published");
 });
 
 test("sharing again updates the listing, renamed or not, and drops the old files", async () => {
@@ -121,7 +111,6 @@ test("families list the pets that are still shared", async () => {
     { key, body: JSON.stringify({ name: "Night owls", creator: "Zoé", agreed: true, pets }) });
   assert.equal((await family(ZOE, ["nope"])).status, 400);
   const made = await (await family(ZOE, [a.id, b.id])).json();
-  await approveAll(call);
   assert.deepEqual((await catalog(call)).families[0].pets, [a.id, b.id]);
   await call("DELETE", `/pets/${a.id}`, { key: ZOE });
   assert.deepEqual((await catalog(call)).families[0].pets, [b.id]);
@@ -129,11 +118,13 @@ test("families list the pets that are still shared", async () => {
   assert.equal((await call("DELETE", `/families/${made.id}`, { key: ZOE })).status, 200);
 });
 
-test("strangers can't pile up more than the waiting room holds", async () => {
-  const { call } = setup();
+test("a flood of new pets is stopped for a day, updates still pass", async () => {
+  const { call, db } = setup();
   for (let i = 0; i < 100; i++) assert.equal((await share(call, STRANGER, { name: `p${i}` })).status, 200);
-  assert.equal((await share(call, STRANGER, { name: "one_more" })).status, 429);
-  assert.equal((await share(call, STRANGER, { name: "p1" })).status, 200);  // updating one already waiting is fine
+  assert.equal((await share(call, ZOE, {})).status, 429);
+  assert.equal((await share(call, STRANGER, { name: "p1" })).status, 200);
+  db.exec("UPDATE pets SET created = created - 86400001");  // a day later
+  assert.equal((await share(call, ZOE, {})).status, 200);
 });
 
 test("moderation needs the password, and removing a creator removes everything", async () => {
@@ -184,7 +175,6 @@ test("a backup brings back what was lost, and never overwrites what is there", a
   await (await share(old.call, ZOE, { name: "rascal" })).json();
   await old.call("POST", "/families",
     { key: ZOE, body: JSON.stringify({ name: "Owls", creator: "Zoé", agreed: true, pets: [a.id] }) });
-  await approveAll(old.call);
   const folder = mkdtempSync(join(tmpdir(), "backup-"));
   assert.deepEqual(await save(as(old), folder), { creators: 1, pets: 2, families: 1, files: 4, missing: 0 });
 
