@@ -39,6 +39,9 @@ class FakeStage:
         self.out.remove(old)
         self.out.add(new)
 
+    def redraw(self, pet):
+        self.calls.append(("redraw", pet))
+
 
 def shop(store=None, roster=ROSTER, active=""):
     store = DictStore(active=active) if store is None else store
@@ -216,3 +219,13 @@ def test_subscribers_hear_each_command_until_unsubscribed():
     stop()
     s.toggle("cat")
     assert heard == [["cat"], []]
+
+
+def test_redraw_reaches_the_screen_and_tells_subscribers_which_pet():
+    s, _, stage = shop(active="cat")
+    seen = []
+    s.subscribe(lambda: seen.append(s.redrawn))
+    s.redraw("cat")
+    s.redraw("pony")  # at home: nothing on screen to redraw
+    assert [c for c in stage.calls if c[0] == "redraw"] == [("redraw", "cat")]
+    assert seen == ["cat", "pony"] and s.redrawn is None

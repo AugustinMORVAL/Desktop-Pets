@@ -181,3 +181,32 @@ def test_flat_pets_move_into_species_folders(tmp_path, sheet):
     assert not (tmp_path / "zz" / "zz" / "pet.json").exists()  # nothing left in it
     assert catalogue(tmp_path).pets() == [PetEntry("aa", "zz"), PetEntry("cat", "cat"), PetEntry("zz", "zz")]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["cat", "zz"]
+
+
+def test_frame_edits_rearrange_mirror_and_reset(tmp_path, sheet):
+    folder = make_pet(tmp_path, "cat", sheet)
+    (folder / "pet.json").write_text('{"flip": ["idle"]}')
+    c = catalogue(tmp_path)
+    c.pets()
+    before = [c.frame("cat", "walk", i).read_bytes() for i in range(FRAMES)]
+    run = c.frame("cat", "run", 0).read_bytes()
+    order = c.frame_order("cat", "walk")
+    order[0], order[1], order[2] = (1, False), (0, False), (4, True)
+    c.set_frame_order("cat", "walk", order)
+    after = [c.frame("cat", "walk", i).read_bytes() for i in range(FRAMES)]
+    assert after[:2] == [before[1], before[0]] and after[3:] == before[3:]
+    assert after[2] not in before  # mirrored
+    assert c.frame("cat", "run", 0).read_bytes() == run
+    assert extract_frames.up_to_date(folder)
+    assert catalogue(tmp_path).frame_order("cat", "walk") == order  # kept for the next launch
+    c.set_frame_order("cat", "walk", extract_frames.SHEET_ORDER)
+    assert [c.frame("cat", "walk", i).read_bytes() for i in range(FRAMES)] == before
+    assert json.loads((folder / "pet.json").read_text()) == {"flip": ["idle"]}
+
+
+def test_broken_frame_edits_are_ignored(tmp_path, sheet):
+    folder = make_pet(tmp_path, "cat", sheet)
+    (folder / "pet.json").write_text('{"order": {"walk": [[9, false]], "fly": [], "run": 3}}')
+    c = catalogue(tmp_path)
+    assert [p.name for p in c.pets()] == ["cat"]
+    assert c.frame_order("cat", "walk") == extract_frames.SHEET_ORDER

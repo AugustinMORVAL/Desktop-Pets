@@ -1,6 +1,6 @@
 """The pets folder on disk: every pet's sprite sheet, frames and species. No Qt here (docs/adr/0001).
 
-    <root>/<species>/<name>/   sheet.*, optional pet.json (flip) and frames/ cut from the sheet
+    <root>/<species>/<name>/   sheet.*, optional pet.json (flip, frame order) and frames/ cut from the sheet
 
 A pet's species is the folder it sits in; a pet with no species of its own lives in <root>/<name>/<name>/.
 (Families are lineups the user builds in the shop, not folders.) Pet names are unique across species: the shop knows a pet by its name alone."""
@@ -150,6 +150,19 @@ class Catalogue:
     def sheet(self, name) -> Path | None:
         """The sprite sheet a pet is cut from."""
         return extract_frames.sheet_of(self._folder(name))
+
+    def frame_order(self, name, anim) -> list[tuple[int, bool]]:
+        """The frame of the sheet each place of an animation shows, and whether it is mirrored."""
+        return extract_frames.orders_of(self._folder(name)).get(anim, list(extract_frames.SHEET_ORDER))
+
+    def set_frame_order(self, name, anim, order) -> None:
+        """Rearrange an animation's frames and cut them again; the sheet stays as it is. Raises BadSheet."""
+        folder = self._folder(name)
+        try:
+            extract_frames.set_order(folder, anim, order)
+            extract_frames.extract(folder)
+        except Exception as e:
+            raise BadSheet(str(e)) from e
 
     def unpack(self, sheet: Path) -> Draft:
         """Copy a sheet into root/.incoming/<id>/ and cut it. Raises BadSheet, leaving nothing behind."""

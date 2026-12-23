@@ -32,7 +32,10 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   that takes you to *Make your own*; your families, to let one out in a click; Call, Treat,
   Play, Nap.
 - **Pets:** every pet, grouped by species. A switch lets it out or brings it home;
-  **Rename** edits its name in place; 🗑 removes it (click twice).
+  **Rename** edits its name in place; 🗑 removes it (click twice). **Animations** plays all of
+  them, with **Edit frames** below: pick an animation and a frame, then move it **Earlier** or
+  **Later**, **Mirror** it, or **Replace** it with a copy of another one. Changes show at once and
+  never touch the sprite sheet; **Reset** undoes them for that animation.
 - **Families:** build your own families from any pets, the ones that came with the app or
   your own, as many as you like. A new family starts with the pets out on screen; **Pets**
   picks the rest. **Let out** brings exactly that family onto the screen and sends the
@@ -93,7 +96,7 @@ The species folder groups pets of a kind (`assets/pets/dog/biscuit/`); a pet wit
 gets a folder of its own (`assets/pets/<name>/<name>/`). Pet names must be unique across species.
 Families are not folders: they live in the app's settings.
 Optional `pet.json` next to the sheet: `{"flip": ["idle"]}` or `{"flip": "all"}` mirrors rows
-drawn facing left.
+drawn facing left. Frame edits made in the app are kept there too, under `"order"`.
 
 ## Make sprite sheets with your AI agent
 

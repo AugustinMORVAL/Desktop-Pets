@@ -14,12 +14,13 @@ from pathlib import Path
 from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QKeySequence,
                            QLinearGradient, QShortcut,
-                           QPainter, QPainterPath, QPen, QPixmap)
+                           QPainter, QPainterPath, QPen, QPixmap, QPixmapCache)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
+from extract_frames import SHEET_ORDER
 from pet_life import SCREEN_FPS
 from sheet_prompt import AI_TOOLS, prefills, sheet_prompt, tool_url
 from shop import FamilyError
@@ -683,6 +684,132 @@ class AnimSheet(QWidget):
                         f"{anim}  ·  {SCREEN_FPS[anim]} fps")
 
 
+class FrameEditor(QWidget):
+    """The frames of one animation in a row, to rearrange, mirror or replace with a copy of another one.
+    Every change is saved and shown at once, also by the pet on screen; Reset goes back to the sprite sheet."""
+
+    HINT = "Pick a frame, then move, mirror or replace it. Your sprite sheet is never changed."
+
+    def __init__(self, hub, pet):
+        super().__init__()
+        self.hub, self.pet = hub, pet
+        self.at = 0  # the frame picked
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        top.addWidget(label("Edit frames", "rowTitle"))
+        self.anim = QComboBox()
+        self.anim.setAccessibleName("Animation to edit")
+        for a in ANIMS:
+            self.anim.addItem(a.title(), a)
+        self.anim.currentIndexChanged.connect(lambda _: self.pick_anim())
+        top.addWidget(self.anim)
+        top.addStretch()
+        self.reset_btn = button("Reset", "ghost", self.reset)
+        self.reset_btn.setToolTip("Back to this animation as it is on the sprite sheet")
+        top.addWidget(self.reset_btn)
+        lay.addLayout(top)
+
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.group = QButtonGroup(self)
+        self.thumbs = []
+        for i in range(FRAMES):
+            b = button(str(i + 1), "chip", lambda _=False, i=i: self.pick(i), QToolButton)
+            b.setCheckable(True)
+            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            b.setIconSize(QSize(48, 48))
+            b.setMinimumWidth(56)
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            b.setAccessibleName(f"Frame {i + 1}")
+            self.group.addButton(b)
+            self.thumbs.append(b)
+            row.addWidget(b)
+        lay.addLayout(row)
+
+        tools = QHBoxLayout()
+        tools.setSpacing(6)
+        self.earlier = button("← Earlier", "ghost", lambda: self.move_by(-1))
+        self.later = button("Later →", "ghost", lambda: self.move_by(1))
+        self.mirror_btn = button("Mirror", "ghost", self.mirror)
+        self.replace_btn = button("Replace…", "ghost", self.toggle_replace)
+        self.replace_btn.setToolTip("Show a copy of another frame here instead")
+        for b in (self.earlier, self.later, self.mirror_btn, self.replace_btn):
+            tools.addWidget(b)
+        tools.addStretch()
+        lay.addLayout(tools)
+        self.hint = label("", "rowSub", wordWrap=True)
+        lay.addWidget(self.hint)
+        self.replacing = False
+
+    def order(self):
+        return self.hub.catalogue.frame_order(self.pet, self.anim.currentData())
+
+    def show_frames(self):
+        anim = self.anim.currentData()
+        for i, b in enumerate(self.thumbs):
+            b.setIcon(QIcon(self.hub.look(self.pet, anim, i, 48)))
+            b.setChecked(i == self.at)
+        self.earlier.setEnabled(self.at > 0)
+        self.later.setEnabled(self.at < FRAMES - 1)
+        self.reset_btn.setEnabled(self.order() != SHEET_ORDER)
+        self.replace_btn.setText("Cancel" if self.replacing else "Replace…")
+        self.say(f"Now pick the frame to copy into place {self.at + 1}." if self.replacing else self.HINT)
+
+    def say(self, text, error=False):
+        self.hint.setText(text)
+        self.hint.setProperty("error", error)
+        repolish(self.hint)
+
+    def pick_anim(self):
+        self.at, self.replacing = 0, False
+        self.show_frames()
+
+    def pick(self, i):
+        if self.replacing:
+            self.replacing = False
+            order = self.order()
+            order[self.at] = order[i]
+            self.save(order)
+        else:
+            self.at = i
+            self.show_frames()
+
+    def toggle_replace(self):
+        self.replacing = not self.replacing
+        self.show_frames()
+
+    def move_by(self, step):
+        order, to = self.order(), self.at + step
+        order[self.at], order[to] = order[to], order[self.at]
+        self.at = to
+        self.save(order)
+
+    def mirror(self):
+        order = self.order()
+        frame, mirrored = order[self.at]
+        order[self.at] = (frame, not mirrored)
+        self.save(order)
+
+    def reset(self):
+        self.save(list(SHEET_ORDER))
+
+    def save(self, order):
+        self.replacing = False
+        error = None
+        try:
+            self.hub.catalogue.set_frame_order(self.pet, self.anim.currentData(), order)
+        except BadSheet as e:
+            error = f"Couldn't change the frames: {e.reason}"
+        QPixmapCache.clear()  # Qt remembers files by date to the second: two quick edits could show the first one
+        self.hub.shop.redraw(self.pet)
+        self.show_frames()
+        if error:
+            self.say(error, error=True)
+
+
 # ---------------------------------------------------------------- Pets page
 class PetRow(QFrame):
     """One pet: how it looks now, its name, rename, remove, and a switch to let it out or bring it home."""
@@ -719,7 +846,7 @@ class PetRow(QFrame):
 
         self.looks_btn = button("", "icon", self.toggle_looks, QToolButton)
         show(self.looks_btn, "closed", "Animations")
-        self.looks_btn.setToolTip("See every animation of this pet")
+        self.looks_btn.setToolTip("See every animation of this pet, and fix its frames")
         self.rename_btn = button("", "icon", self.rename, QToolButton)
         show(self.rename_btn, "rename", "Rename")
         self.remove_btn = button("", "icon", self.remove, QToolButton)
@@ -734,14 +861,19 @@ class PetRow(QFrame):
         self.looks = AnimSheet(hub)
         self.looks.hide()
         outer.addWidget(self.looks)
+        self.frames = FrameEditor(hub, pet)
+        self.frames.hide()
+        outer.addWidget(self.frames)
         QuietTools(self)
 
     def toggle_looks(self):
         on = not self.looks.isVisible()
         self.looks.setVisible(on)
+        self.frames.setVisible(on)
         show(self.looks_btn, "open" if on else "closed", "Animations")
         if on:
             self.looks.show_pet(self.pet)
+            self.frames.show_frames()
 
     def show_state(self):
         out = self.hub.shop.is_out(self.pet)
@@ -2334,9 +2466,10 @@ class Hub(QWidget):
         self.page["settings"].refresh()
 
     def refresh(self):
-        """The Shop changed: forget looks of pets that left, then let every page re-read it."""
+        """The Shop changed: forget looks of pets that left or were redrawn, then let every page re-read it."""
         names = set(self.shop.names())
-        self.looks = {k: v for k, v in self.looks.items() if not isinstance(k[0], str) or k[0] in names}
+        keep = names - {self.shop.redrawn}
+        self.looks = {k: v for k, v in self.looks.items() if not isinstance(k[0], str) or k[0] in keep}
         for p in self.page.values():
             p.refresh()
         out = len(self.shop.out())

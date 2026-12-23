@@ -6,10 +6,13 @@ A sheet is 6 columns x 8 rows on a transparent or plain (white, black...) backgr
 idle, walk, run, sit, sleep, jump, play, stretch. Pets should face right; rows drawn
 facing left are mirrored via an optional pet.json next to the sheet:
     {"flip": ["idle"]}   or   {"flip": "all"}
+Its "order" key holds the user's frame edits: for an animation, which cut frame each of its 6 places shows, and
+whether it is mirrored. The sheet itself never changes:
+    {"order": {"walk": [[0, false], [2, false], [1, true], [3, false], [4, false], [5, false]]}}
 
 Every frame of a pet lands on the same canvas. Within a row, frames share the row's
 ground line, so a jump keeps its height and the pet does not bob between frames.
-frames/stamp fingerprints the sheet and flip setting the frames were cut from: frames are
+frames/stamp fingerprints the sheet, flip setting and frame edits the frames were cut from: frames are
 re-cut only when it no longer matches (content, not mtimes: a fresh checkout dates every file alike).
 Run: python src/extract_frames.py   (pets.py also runs it for any pet whose frames are missing or stale)
 """
@@ -43,15 +46,53 @@ def frame_name(anim, i):
     return f"{anim}_{i}.png"
 
 
-def flip_of(pet):
+def config(pet):
     cfg = pet / "pet.json"
-    return json.loads(cfg.read_text()).get("flip", []) if cfg.exists() else []
+    return json.loads(cfg.read_text()) if cfg.exists() else {}
+
+
+def flip_of(pet):
+    return config(pet).get("flip", [])
+
+
+SHEET_ORDER = [(i, False) for i in range(COLS)]
+
+
+def orders_of(pet):
+    """anim -> [(cut frame, mirrored)] for each animation the user edited; entries that make no sense are dropped."""
+    raw = config(pet).get("order")
+    out = {}
+    for anim, order in raw.items() if isinstance(raw, dict) else ():
+        if (anim in ROWS and isinstance(order, list) and len(order) == COLS
+                and all(isinstance(f, list) and len(f) == 2 and f[0] in range(COLS) for f in order)):
+            out[anim] = [(int(i), bool(mirrored)) for i, mirrored in order]
+    return out
+
+
+def set_order(pet, anim, order):
+    """Save an animation's frame edits in pet.json; the sheet's own order is no edit at all."""
+    conf = config(pet)
+    orders = orders_of(pet)
+    orders.pop(anim, None)
+    if list(order) != SHEET_ORDER:
+        orders[anim] = list(order)
+    conf.pop("order", None)
+    if orders:
+        conf["order"] = orders
+    if conf:
+        (pet / "pet.json").write_text(json.dumps(conf))
+    else:
+        (pet / "pet.json").unlink(missing_ok=True)
 
 
 def stamp(pet):
-    """Fingerprint of everything cutting reads: the sheet's bytes and the rows to mirror (not the species)."""
+    """Fingerprint of everything cutting reads: the sheet's bytes, the rows to mirror and the frame edits
+    (not the species)."""
     h = hashlib.sha256(sheet_of(pet).read_bytes())
     h.update(json.dumps(flip_of(pet)).encode())
+    orders = orders_of(pet)
+    if orders:  # only then: pets cut before frame edits existed keep their stamp
+        h.update(json.dumps(orders, sort_keys=True).encode())
     return h.hexdigest()
 
 
@@ -106,7 +147,7 @@ def extract(pet):
     img[..., 3] = alpha
     fg = alpha > 0
 
-    flip = flip_of(pet)
+    flip, orders = flip_of(pet), orders_of(pet)
 
     row_edges = cuts(fg.sum(axis=1), len(ROWS))
     col_edges = [cuts(fg[r0:r1].sum(axis=0), COLS) for r0, r1 in zip(row_edges, row_edges[1:])]
@@ -118,15 +159,15 @@ def extract(pet):
     for r, name in enumerate(ROWS):
         r0, r1 = row_edges[r], row_edges[r + 1]
         baseline = np.where(fg[r0:r1].any(axis=1))[0].max() + 1  # lowest opaque line in the row
-        for c in range(COLS):
+        for place, (c, mirrored) in enumerate(orders.get(name, SHEET_ORDER)):
             c0, c1 = col_edges[r][c], col_edges[r][c + 1]
             frame = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
             # the row's ground line goes to the canvas bottom
             frame.alpha_composite(Image.fromarray(img[r0:r1, c0:c1]),
                                   ((canvas_w - (c1 - c0)) // 2, canvas_h - baseline - 2))
-            if flip == "all" or name in flip:
+            if (flip == "all" or name in flip) != mirrored:
                 frame = frame.transpose(Image.FLIP_LEFT_RIGHT)
-            frame.save(out / frame_name(name, c))
+            frame.save(out / frame_name(name, place))
     (out / STAMP).write_text(stamp(pet) + "\n")
     return canvas_w, canvas_h
 

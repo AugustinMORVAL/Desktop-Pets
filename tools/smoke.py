@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PySide6.QtCore import QCoreApplication, QPoint, QSettings, QTimer  # noqa: E402
+from PySide6.QtGui import QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 errors = []
@@ -122,6 +123,25 @@ def window():
     row.looks_btn.click()
     hub.tick()
     check(row.looks.isVisibleTo(row), "window: a pet row opens its animations")
+    # its frames: move, mirror, replace, reset; the pet on screen shows them at once
+    if not shop.is_out("noodle"):
+        shop.toggle("noodle")
+    ed, stock = row.frames, panel.catalogue
+    ed.anim.setCurrentIndex(ed.anim.findData("walk"))
+    frame = lambda i: stock.frame("noodle", "walk", i).read_bytes()  # noqa: E731
+    first, second, fourth = frame(0), frame(1), frame(3)
+    ed.later.click()
+    check((frame(0), frame(1)) == (second, first) and ed.at == 1, "frames: Later swaps a frame with the next one")
+    ed.replace_btn.click()
+    ed.thumbs[3].click()
+    check(frame(1) == fourth, "frames: Replace copies another frame")
+    ed.mirror_btn.click()
+    check(stock.frame_order("noodle", "walk")[1] == (3, True) and frame(1) != fourth, "frames: Mirror")
+    window_pet = panel.shop.stage.windows["noodle"][0]
+    check(window_pet.raw[("walk", 1)].toImage() == QImage(str(stock.frame("noodle", "walk", 1))).convertToFormat(
+        window_pet.raw[("walk", 1)].toImage().format()), "frames: the pet on screen shows the edit")
+    ed.reset_btn.click()
+    check([frame(0), frame(1)] == [first, second] and not ed.reset_btn.isEnabled(), "frames: Reset")
     row.rename_btn.click()
     row.edit.setText("Gigi")
     row.rename_btn.click()
