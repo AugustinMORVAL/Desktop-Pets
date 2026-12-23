@@ -35,6 +35,8 @@ pets.hide_dock_icon()
 tray, panel = pets.build_tray(app, work / "pets", work / "signals")
 panel.catalogue.trash = lambda p: shutil.rmtree(p) or True  # never the real Trash
 updates = panel.hub.updates
+print(f"this computer asks for less motion: {panel.hub.companion.reduced_motion}")
+panel.hub.companion.set_reduced_motion(False)  # the checks below are about pets that move
 NEWER = (b'{"tag_name": "v99.0.0", "html_url": "https://example.invalid/r", "draft": false, "prerelease": false, '
          b'"assets": []}')
 updates.fetch = lambda url: NEWER  # never GitHub: a pretend release, newer than any
