@@ -33,11 +33,13 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   Play, Nap.
 - **Pets:** every pet, grouped by species. A switch lets it out or brings it home;
   **Rename** edits its name in place; 🗑 removes it (click twice). **Animations** plays all of
-  them, with **Edit frames** below: pick an animation and a frame, then move it **Earlier** or
-  **Later**, **Mirror** it, or **Replace** it with a copy of another one. Changes show at once and
-  never touch the sprite sheet; **Reset** undoes them for that animation. A row holds the wrong
-  animation? **Swap with…** trades two of them. A frame is clipped or shows part of its neighbour?
-  **Adjust cuts** shows the sheet: drag a line to move it, **Reset cuts** puts them all back.
+  them, with **Edit frames…** below, which opens every frame of the pet in one grid:
+  - drag a frame onto another to swap them, also across animations; hold **Option/Alt** to copy it;
+  - drag an animation's name onto another to swap the two;
+  - drag the sides or corners of the blue crop box when a drawing is clipped or shows its neighbour;
+  - arrows pick a frame, **Shift** + arrows move it, **M** mirrors it.
+
+  Changes show at once, also on the pet on screen, and can be undone. The sprite sheet is never changed.
 - **Families:** build your own families from any pets, the ones that came with the app or
   your own, as many as you like. A new family starts with the pets out on screen; **Pets**
   picks the rest. **Let out** brings exactly that family onto the screen and sends the

@@ -124,42 +124,48 @@ def window():
     row.looks_btn.click()
     hub.tick()
     check(row.looks.isVisibleTo(row), "window: a pet row opens its animations")
-    # its frames: move, mirror, replace, reset; the pet on screen shows them at once
+    # the frame manager: drag frames and animations, crop, undo; the pet on screen shows the edits at once
     if not shop.is_out("noodle"):
         shop.toggle("noodle")
-    ed, stock = row.frames, panel.catalogue
-    ed.anim.setCurrentIndex(ed.anim.findData("walk"))
-    frame = lambda i: stock.frame("noodle", "walk", i).read_bytes()  # noqa: E731
-    first, second, fourth = frame(0), frame(1), frame(3)
-    ed.later.click()
-    check((frame(0), frame(1)) == (second, first) and ed.at == 1, "frames: Later swaps a frame with the next one")
-    ed.replace_btn.click()
-    ed.thumbs[3].click()
-    check(frame(1) == fourth, "frames: Replace copies another frame")
-    ed.mirror_btn.click()
-    check(stock.frame_order("noodle", "walk")[1] == (3, True) and frame(1) != fourth, "frames: Mirror")
+    row.frames_btn.click()
+    fm = row.manager
+    QCoreApplication.processEvents()
+    check(fm is not None and fm.isVisible(), "frames: the manager opens")
+    stock = panel.catalogue
+    frame = lambda a, i: stock.frame("noodle", a, i).read_bytes()  # noqa: E731
+
+    def drag(widget, start, end, mods=Qt.NoModifier):
+        QTest.mousePress(widget, Qt.LeftButton, mods, start)
+        QCoreApplication.sendEvent(widget, QMouseEvent(QEvent.MouseMove, QPointF(end),
+                                                       QPointF(widget.mapToGlobal(end)), Qt.NoButton, Qt.LeftButton, mods))
+        widget.grab()  # paints the drag
+        QTest.mouseRelease(widget, Qt.LeftButton, mods, end)
+
+    at = lambda a, i=None: fm.grid.rect_of(a, i).center().toPoint()  # noqa: E731
+    walk, run = frame("walk", 0), frame("run", 0)
+    drag(fm.grid, at("walk", 0), at("run", 0))
+    check((frame("walk", 0), frame("run", 0)) == (run, walk), "frames: dragging swaps two frames")
     window_pet = panel.shop.stage.windows["noodle"][0]
-    check(window_pet.raw[("walk", 1)].toImage() == QImage(str(stock.frame("noodle", "walk", 1))).convertToFormat(
-        window_pet.raw[("walk", 1)].toImage().format()), "frames: the pet on screen shows the edit")
-    ed.reset_btn.click()
-    check([frame(0), frame(1)] == [first, second] and not ed.reset_btn.isEnabled(), "frames: Reset")
-    next(a for a in ed.swap_menu.actions() if a.data() == "run").trigger()
-    check(stock.source_row("noodle", "walk") == "run" and frame(0) != first, "frames: Swap with another animation")
-    ed.reset_btn.click()
-    check(frame(0) == first, "frames: Reset undoes a swap")
-    ed.cuts_btn.click()
-    check(ed.cuts.isVisibleTo(ed) and ed.cuts.height() > 0, "frames: the sheet shows its cut lines")
-    s, y = ed.cuts.scale(), (ed.cuts.rows[1] + ed.cuts.rows[2]) / 2
-    start = QPoint(round(ed.cuts.cols[1][1] * s), round(y * s))
-    end = start + QPoint(-6, 0)
-    QTest.mousePress(ed.cuts, Qt.LeftButton, Qt.NoModifier, start)
-    QCoreApplication.sendEvent(ed.cuts, QMouseEvent(QEvent.MouseMove, QPointF(end), QPointF(ed.cuts.mapToGlobal(end)),
-                                                    Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
-    QTest.mouseRelease(ed.cuts, Qt.LeftButton, Qt.NoModifier, end)
-    check(stock.cuts_edited("noodle") and frame(0) != first, "frames: a dragged cut line cuts the frames again")
-    ed.auto_btn.click()
-    check(not stock.cuts_edited("noodle") and frame(0) == first, "frames: Reset cuts")
-    ed.cuts_btn.click()
+    shown = window_pet.raw[("walk", 0)].toImage()
+    check(shown == QImage(str(stock.frame("noodle", "walk", 0))).convertToFormat(shown.format()),
+          "frames: the pet on screen shows the edit")
+    fm.undo_btn.click()
+    check((frame("walk", 0), frame("run", 0)) == (walk, run), "frames: Undo")
+    drag(fm.grid, at("walk", 0), at("walk", 1), Qt.AltModifier)
+    check(frame("walk", 1) == walk, "frames: Alt-drag copies a frame")
+    drag(fm.grid, at("walk"), at("run"))
+    check(frame("run", 0) == walk, "frames: dragging a name swaps animations")
+    fm.all_btn.click()
+    check((frame("walk", 0), frame("run", 0)) == (walk, run), "frames: Reset all")
+    fm.select(("walk", 0))
+    r = fm.crop.box_rect()
+    drag(fm.crop, QPointF(r.right(), r.center().y()).toPoint(), QPointF(r.center().x(), r.center().y()).toPoint())
+    check(frame("walk", 0) != walk, "frames: dragging the crop's side cuts the frame again")
+    if os.environ.get("SHOT"):
+        fm.grab().save(os.environ["SHOT"])
+    fm.crop_btn.click()
+    check(frame("walk", 0) == walk, "frames: Reset crop")
+    fm.accept()
     row.rename_btn.click()
     row.edit.setText("Gigi")
     row.rename_btn.click()

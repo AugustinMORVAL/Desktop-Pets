@@ -6,12 +6,10 @@ A sheet is 6 columns x 8 rows on a transparent or plain (white, black...) backgr
 idle, walk, run, sit, sleep, jump, play, stretch. Pets should face right; rows drawn
 facing left are mirrored via an optional pet.json next to the sheet:
     {"flip": ["idle"]}   or   {"flip": "all"}
-Its "order" key holds the user's frame edits: for an animation, which cut frame each of its 6 places shows, and
-whether it is mirrored. The sheet itself never changes:
-    {"order": {"walk": [[0, false], [2, false], [1, true], [3, false], [4, false], [5, false]]}}
-"rows" holds animations the user swapped, each naming the sheet row it is drawn from, and "cuts" the cut lines
-the user moved, in sheet pixels (9 row edges, then 7 column edges for each row):
-    {"rows": {"walk": "run", "run": "walk"}, "cuts": {"rows": [0, ...], "cols": [[0, ...], ...]}}
+The user's frame edits are kept there too; the sheet itself never changes. "frames" holds, for each edited
+animation, the sheet cell each of its 6 places shows (row, column, mirrored), and "boxes" the cells whose crop
+the user changed, in sheet pixels:
+    {"frames": {"walk": [["run", 0, false], ["walk", 1, true], ...]}, "boxes": {"walk:2": [412, 190, 640, 380]}}
 
 Every frame of a pet lands on the same canvas. Within a row, frames share the row's
 ground line, so a jump keeps its height and the pet does not bob between frames.
@@ -58,73 +56,55 @@ def flip_of(pet):
     return config(pet).get("flip", [])
 
 
-SHEET_ORDER = [(i, False) for i in range(COLS)]
+def default_layout():
+    """anim -> the (sheet row, column, mirrored) each of its places shows, as drawn on the sheet."""
+    return {a: [(a, c, False) for c in range(COLS)] for a in ROWS}
 
 
-def orders_of(pet):
-    """anim -> [(cut frame, mirrored)] for each animation the user edited; entries that make no sense are dropped."""
-    raw = config(pet).get("order")
-    out = {}
-    for anim, order in raw.items() if isinstance(raw, dict) else ():
-        if (anim in ROWS and isinstance(order, list) and len(order) == COLS
-                and all(isinstance(f, list) and len(f) == 2 and f[0] in range(COLS) for f in order)):
-            out[anim] = [(int(i), bool(mirrored)) for i, mirrored in order]
+def layout_of(pet):
+    """default_layout() with the user's edits; entries that make no sense are dropped."""
+    out, raw = default_layout(), config(pet).get("frames")
+    for anim, slots in raw.items() if isinstance(raw, dict) else ():
+        if (anim in ROWS and isinstance(slots, list) and len(slots) == COLS
+                and all(isinstance(f, list) and len(f) == 3 and f[0] in ROWS and f[1] in range(COLS) for f in slots)):
+            out[anim] = [(row, int(col), bool(mirrored)) for row, col, mirrored in slots]
     return out
 
 
-def save_config(pet, key, value):
-    """Set one key of pet.json; an empty value drops it, and an empty file goes."""
-    conf = config(pet)
-    conf.pop(key, None)
-    if value:
-        conf[key] = value
+def boxes_of(pet, width, height):
+    """(row, column) -> (x0, y0, x1, y1) for each crop the user changed that fits this sheet."""
+    out, raw = {}, config(pet).get("boxes")
+    for key, box in raw.items() if isinstance(raw, dict) else ():
+        row, _, col = key.partition(":")
+        if (row in ROWS and col.isdigit() and int(col) < COLS and isinstance(box, list) and len(box) == 4
+                and all(type(v) is int for v in box)
+                and 0 <= box[0] < box[2] <= width and 0 <= box[1] < box[3] <= height):
+            out[row, int(col)] = tuple(box)
+    return out
+
+
+def save_edits(pet, layout, boxes):
+    """Write what differs from the sheet to pet.json; with nothing left to say, the file goes."""
+    conf, default = config(pet), default_layout()
+    edits = {"frames": {a: slots for a, slots in layout.items() if slots != default[a]},
+             "boxes": {f"{row}:{col}": list(box) for (row, col), box in sorted(boxes.items())}}
+    for key, value in edits.items():
+        conf.pop(key, None)
+        if value:
+            conf[key] = value
     if conf:
         (pet / "pet.json").write_text(json.dumps(conf))
     else:
         (pet / "pet.json").unlink(missing_ok=True)
 
 
-def set_order(pet, anim, order):
-    """Save an animation's frame edits; the sheet's own order is no edit at all."""
-    orders = orders_of(pet)
-    orders.pop(anim, None)
-    if list(order) != SHEET_ORDER:
-        orders[anim] = list(order)
-    save_config(pet, "order", orders)
-
-
-def rows_of(pet):
-    """anim -> the sheet row it is drawn from, for each animation the user swapped."""
-    raw = config(pet).get("rows")
-    return {a: r for a, r in raw.items() if a in ROWS and r in ROWS and a != r} if isinstance(raw, dict) else {}
-
-
-def swap(pet, a, b):
-    """Two animations trade their drawings; frame edits go with the drawing they were made on."""
-    rows, orders = rows_of(pet), orders_of(pet)
-    for d, default in ((rows, lambda x: x), (orders, lambda x: SHEET_ORDER)):
-        d[a], d[b] = d.get(b, default(b)), d.get(a, default(a))
-    save_config(pet, "rows", {x: r for x, r in rows.items() if x != r})
-    save_config(pet, "order", {x: o for x, o in orders.items() if o != SHEET_ORDER})
-
-
-def reset(pet, anim):
-    """An animation as it is on the sheet: its own row back (from whoever has it), in the sheet's order."""
-    holder = next((a for a in ROWS if rows_of(pet).get(a, a) == anim), anim)
-    if holder != anim:
-        swap(pet, anim, holder)
-    save_config(pet, "rows", {a: r for a, r in rows_of(pet).items() if a != anim})
-    set_order(pet, anim, SHEET_ORDER)
-
-
 def stamp(pet):
-    """Fingerprint of everything cutting reads: the sheet's bytes, the rows to mirror and the user's edits
+    """Fingerprint of everything cutting reads: the sheet's bytes, the rows to mirror and the frame edits
     (not the species)."""
     h = hashlib.sha256(sheet_of(pet).read_bytes())
     h.update(json.dumps(flip_of(pet)).encode())
-    # only the edits there are: pets cut before an edit existed keep their stamp
-    for edit in (orders_of(pet), rows_of(pet), config(pet).get("cuts")):
-        if edit:
+    for key in ("frames", "boxes"):  # only when there: pets cut before frame edits existed keep their stamp
+        if edit := config(pet).get(key):
             h.update(json.dumps(edit, sort_keys=True).encode())
     return h.hexdigest()
 
@@ -182,53 +162,55 @@ def read_sheet(pet):
     return img
 
 
-def edges_ok(edges, n, size):
-    return (isinstance(edges, list) and len(edges) == n + 1 and all(type(e) is int for e in edges)
-            and edges[0] == 0 and edges[-1] == size and all(a < b for a, b in zip(edges, edges[1:])))
-
-
-def cut_lines(pet, img=None):
-    """(row edges, column edges of each row): the user's if they moved any and they fit this sheet, else found."""
-    img = read_sheet(pet) if img is None else img
-    h, w = img.shape[:2]
-    saved = config(pet).get("cuts")
-    if isinstance(saved, dict):
-        rows, cols = saved.get("rows"), saved.get("cols")
-        if (edges_ok(rows, len(ROWS), h) and isinstance(cols, list) and len(cols) == len(ROWS)
-                and all(edges_ok(c, COLS, w) for c in cols)):
-            return rows, cols
+def auto_boxes(img):
+    """(row, column) -> (x0, y0, x1, y1) of every cell, cut where the sheet is emptiest."""
     fg = img[..., 3] > 0
     rows = cuts(fg.sum(axis=1), len(ROWS))
-    return rows, [cuts(fg[r0:r1].sum(axis=0), COLS) for r0, r1 in zip(rows, rows[1:])]
+    boxes = {}
+    for name, y0, y1 in zip(ROWS, rows, rows[1:]):
+        cols = cuts(fg[y0:y1].sum(axis=0), COLS)
+        boxes.update({(name, c): (cols[c], y0, cols[c + 1], y1) for c in range(COLS)})
+    return boxes
 
 
-def extract(pet):
+def extract(pet, img=None, auto=None):
+    """Cut every frame. img and auto spare a caller that already read the sheet from doing it again."""
     import numpy as np
     from PIL import Image
-    img = read_sheet(pet)
+    img = read_sheet(pet) if img is None else img
+    auto = auto_boxes(img) if auto is None else auto
     fg = img[..., 3] > 0
+    height, width = fg.shape
+    flip, layout = flip_of(pet), layout_of(pet)
+    boxes = {**auto, **boxes_of(pet, width, height)}
 
-    flip, orders, sources = flip_of(pet), orders_of(pet), rows_of(pet)
+    def lowest(box):
+        x0, y0, x1, y1 = box
+        ys = np.where(fg[y0:y1, x0:x1].any(axis=1))[0]
+        return y0 + int(ys.max()) + 1 if ys.size else None
 
-    row_edges, col_edges = cut_lines(pet, img)
-    canvas_w = max(c1 - c0 for ce in col_edges for c0, c1 in zip(ce, ce[1:])) + 8
-    canvas_h = max(r1 - r0 for r0, r1 in zip(row_edges, row_edges[1:])) + 8
+    # the frames of a row of the sheet share its ground line
+    ground = {row: max((g for c in range(COLS) if (g := lowest(boxes[row, c])) is not None),
+                       default=auto[row, 0][3]) for row in ROWS}
+    cell_w = max(x1 - x0 for x0, _, x1, _ in auto.values())
+    cell_h = max(y1 - y0 for _, y0, _, y1 in auto.values())
+    # a crop widened past its cell makes room on both sides, so the drawing stays centred
+    beyond = max(max(auto[k][0] - b[0], b[2] - auto[k][2], 0) for k, b in boxes.items())
+    canvas_w = cell_w + 2 * beyond + 8
+    canvas_h = max(cell_h, max(ground[k[0]] - b[1] for k, b in boxes.items())) + 8
 
     out = pet / "frames"
     out.mkdir(exist_ok=True)
     for name in ROWS:
-        source = sources.get(name, name)
-        r = ROWS.index(source)
-        r0, r1 = row_edges[r], row_edges[r + 1]
-        opaque = np.where(fg[r0:r1].any(axis=1))[0]
-        baseline = opaque.max() + 1 if opaque.size else r1 - r0  # lowest opaque line in the row
-        for place, (c, mirrored) in enumerate(orders.get(name, SHEET_ORDER)):
-            c0, c1 = col_edges[r][c], col_edges[r][c + 1]
+        for place, (row, col, mirrored) in enumerate(layout[name]):
+            x0, y0, x1, y1 = boxes[row, col]
+            ax0, _, ax1, _ = auto[row, col]
             frame = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-            # the row's ground line goes to the canvas bottom
-            frame.alpha_composite(Image.fromarray(img[r0:r1, c0:c1]),
-                                  ((canvas_w - (c1 - c0)) // 2, canvas_h - baseline - 2))
-            if (flip == "all" or source in flip) != mirrored:
+            if lowest(boxes[row, col]) is not None:
+                # placed from its cell, so changing the crop never moves the drawing; ground to the canvas bottom
+                frame.alpha_composite(Image.fromarray(img[y0:y1, x0:x1]),
+                                      ((canvas_w - (ax1 - ax0)) // 2 + x0 - ax0, canvas_h - 2 - (ground[row] - y0)))
+            if (flip == "all" or row in flip) != mirrored:
                 frame = frame.transpose(Image.FLIP_LEFT_RIGHT)
             frame.save(out / frame_name(name, place))
     (out / STAMP).write_text(stamp(pet) + "\n")
