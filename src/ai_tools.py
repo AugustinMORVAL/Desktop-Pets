@@ -89,7 +89,8 @@ def ps_command(tool, state, signals):
         f"[IO.File]::WriteAllText($f, '{state}' + [char]10 + $p + [char]10)"
     skip = "-not $env:CURSOR_VERSION -and " if tool.key == "claude" else ""
     reply = "" if tool.key == "claude" else "; '{}'"
-    return (f"<# {MARK} #> $d = '{quoted}'; $p = if ($env:CLAUDE_PROJECT_DIR) {{ $env:CLAUDE_PROJECT_DIR }} "
+    # its "preparing modules" notice would land on stderr
+    return (f"<# {MARK} #> $ProgressPreference = 'SilentlyContinue'; $d = '{quoted}'; $p = if ($env:CLAUDE_PROJECT_DIR) {{ $env:CLAUDE_PROJECT_DIR }} "
             f"else {{ (Get-Location).Path }}; $n = $p -replace '\\W', '_'; "
             f"$f = Join-Path $d ('{tool.key}-' + $n.Substring([Math]::Max(0, $n.Length - 80))); "
             f"if ({skip}(Test-Path -LiteralPath $d)) {{ {act} }}; "
@@ -108,7 +109,7 @@ def hook(tool, state, matcher, signals, windows):
     if windows and tool.key == "claude":
         entry["shell"] = "powershell"
     elif windows:  # Codex: `command` is for sh, this one for Windows, encoded so that any shell passes it on whole
-        entry.update(command=sh_command(tool, state, signals), commandWindows="powershell -NoProfile -EncodedCommand "
+        entry.update(command=sh_command(tool, state, signals), commandWindows="powershell -NoProfile -OutputFormat Text -EncodedCommand "
                      + base64.b64encode(command.encode("utf-16-le")).decode())
     return {**match, "hooks": [entry]}
 
