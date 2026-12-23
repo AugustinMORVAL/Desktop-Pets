@@ -35,7 +35,7 @@ export function deploy(wrangler, adminKey, here = HERE) {
     .replace('binding = "DB"', `binding = "DB"\ndatabase_name = "${NAME}"\ndatabase_id = "${db}"`)
     .replace('binding = "FILES"', `binding = "FILES"\nid = "${kv}"`);
   writeFileSync(join(here, CONFIG), config);
-  wrangler(["d1", "execute", "DB", "--remote", "--yes", "--file=schema.sql", "-c", CONFIG]);
+  wrangler(["d1", "migrations", "apply", "DB", "--remote", "-c", CONFIG]);  // migrations/ not applied yet
   const out = wrangler(["deploy", "-c", CONFIG]);
   const url = out.match(new RegExp(`https://${NAME}\\.[\\w-]+\\.workers\\.dev`))?.[0];
   if (!url) {

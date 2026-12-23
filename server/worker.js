@@ -223,11 +223,57 @@ async function removeCreator(env, id) {
   return json({ ok: true });
 }
 
+// ---------------------------------------------------------------- backup and restore (backup.js)
+const TABLES = {  // a column added by a migration goes here too, or backups leave it out (test.js checks)
+  creators: ["id", "name", "approved"],
+  pets: ["id", "creator_id", "name", "species", "config", "version", "downloads", "created"],
+  families: ["id", "creator_id", "name", "pets", "created"],
+};
+
+async function exportRows(env) {
+  const out = {};
+  for (const [table, columns] of Object.entries(TABLES)) {
+    out[table] = (await env.DB.prepare(`SELECT ${columns} FROM ${table}`).all()).results;
+  }
+  return json(out);
+}
+
+/** Adds back rows that are missing; what is there now is never overwritten. */
+async function importRows(request, env) {
+  const { table, rows } = (await request.json().catch(() => null)) ?? {};
+  if (!Object.hasOwn(TABLES, table) || !Array.isArray(rows) || rows.length > 40) {
+    throw new Fail(400, "That backup is damaged.");
+  }
+  const columns = TABLES[table];
+  let added = 0;
+  for (const row of rows) {
+    const done = await env.DB.prepare(`INSERT OR IGNORE INTO ${table} (${columns}) VALUES (${columns.map(() => "?")})`)
+      .bind(...columns.map((c) => row[c] ?? null)).run();
+    added += done.meta.changes;
+  }
+  return json({ added });
+}
+
+async function readFile(env, kind, id, version) {
+  const bytes = await env.FILES.get(`${kind}/${id}/${version}`, "arrayBuffer");  // not counted as a download
+  if (!bytes) throw new Fail(404, "No such file.");
+  return new Response(bytes, { headers: { "content-type": "image/webp" } });
+}
+
+async function writeFile(request, env, kind, id, version) {
+  const key = `${kind}/${id}/${version}`;
+  if (await env.FILES.get(key, "arrayBuffer")) return json({ written: false });
+  const bytes = await webp(await request.blob(), kind === "sheet" ? MAX_SHEET : MAX_THUMB, "That file");
+  await env.FILES.put(key, bytes);
+  return json({ written: true });
+}
+
 // ---------------------------------------------------------------- routes
 const UUID = "([0-9a-f-]{36})", HASH = "([0-9a-f]{32})";
+const FILE = `(sheet|thumb)/${UUID}/([0-9a-f]{8})`;
 const ROUTES = [
   ["GET", "/catalog", (rq, env) => catalog(env)],
-  ["GET", `/(sheet|thumb)/${UUID}/([0-9a-f]{8})`, (rq, env, ctx, kind, id, v) => picture(env, ctx, kind, id, v)],
+  ["GET", `/${FILE}`, (rq, env, ctx, kind, id, v) => picture(env, ctx, kind, id, v)],
   ["POST", "/pets", (rq, env) => sharePet(rq, env)],
   ["POST", "/families", (rq, env) => shareFamily(rq, env)],
   ["DELETE", `/pets/${UUID}`, async (rq, env, ctx, id) => removePet(env, id, await creatorOf(rq))],
@@ -242,6 +288,10 @@ const ROUTES = [
   ["POST", `/admin/approve/${HASH}`, async (rq, env, ctx, id) => (await adminOnly(rq, env), approve(env, id))],
   ["DELETE", `/admin/creators/${HASH}`, async (rq, env, ctx, id) => (await adminOnly(rq, env), removeCreator(env, id))],
   ["DELETE", `/admin/pets/${UUID}`, async (rq, env, ctx, id) => (await adminOnly(rq, env), removePet(env, id))],
+  ["GET", "/admin/export", async (rq, env) => (await adminOnly(rq, env), exportRows(env))],
+  ["POST", "/admin/import", async (rq, env) => (await adminOnly(rq, env), importRows(rq, env))],
+  ["GET", `/admin/files/${FILE}`, async (rq, env, ctx, kind, id, v) => (await adminOnly(rq, env), readFile(env, kind, id, v))],
+  ["PUT", `/admin/files/${FILE}`, async (rq, env, ctx, kind, id, v) => (await adminOnly(rq, env), writeFile(rq, env, kind, id, v))],
 ].map(([method, path, run]) => [method, new RegExp(`^${path}$`), run]);
 
 export default {

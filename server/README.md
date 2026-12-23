@@ -32,11 +32,26 @@ From your own computer instead: `npx wrangler login`, then `ADMIN_KEY='your pass
 Open `<address>/admin` and type the password. A new creator's pets stay hidden until you press **Approve**; after
 that their pets appear as soon as they share them. **Reject** and **Remove** delete for good.
 
+## Back up and restore
+
+```bash
+node backup.js save                 # every record and picture, into ~/DesktopPets-backups/<date>/
+node backup.js restore <folder>     # adds back what is missing; never overwrites
+```
+
+Both use the password in `~/.desktop-pets-market-password` (or `ADMIN_KEY`). Keep backups out of this repository.
+**Reject** and **Remove** delete pictures for good, so back up first when in doubt.
+
+## Change the database
+
+`npx wrangler d1 migrations create DB <what_changes>`, write the SQL, and deploy: what isn't applied yet is applied
+first. Add only, since released apps keep talking to the server, and list a new column in `TABLES` in `worker.js`.
+
 ## Work on it
 
 ```bash
 node --test test.js                                                  # the tests, no account needed
-npx wrangler d1 execute DB --local --file=schema.sql                 # a local database
+npx wrangler d1 migrations apply DB --local                          # a local database
 npx wrangler dev --var ADMIN_KEY:local-test-password                 # http://localhost:8787
 PETS_MARKET_URL=http://localhost:8787 python ../src/pets.py          # the app against it
 ```
