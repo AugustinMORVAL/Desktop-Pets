@@ -1,6 +1,7 @@
 import random
 
-from pet_life import (Command, PetLife, PointerDown, PointerMove, PointerUp, Rect, World)
+from pet_life import (Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World,
+                      breathing_time)
 
 LEFT = Rect(0, 0, 1919, 1040)       # floor at y = 1040
 RIGHT = Rect(1920, 0, 3839, 1400)   # a lower monitor to its right
@@ -261,3 +262,61 @@ def test_run_away_alarm_shows_at_once_even_when_sitting():
     life.handle(PointerDown(life.x, life.y - 20), w)
     frame = life.handle(PointerUp(life.x, life.y - 20), w)
     assert any(p.text == "!" and p.rgb == RED for p in frame.particles)
+
+
+# ---------------------------------------------------------------- paces and breathing
+def test_calm_pet_never_runs_hops_or_chases():
+    life = make(seed=6)
+    life.handle(Configure(pace="calm"), world())
+    settle(life)
+    frames = run(life, 400) + run(life, 5, wave_near(life))
+    assert not any(f.sprite[0] in ("run", "jump") for f in frames) and not has(frames, "!", ORANGE)
+    assert any(f.sprite[0] == "walk" for f in frames)  # but it does get about
+
+
+def test_still_pet_keeps_its_place_from_the_start():
+    life = PetLife((200, 200), world(), size=0.45, chase=True, rng=random.Random(3), pace="still")
+    at = life.x, life.y
+    frames = run(life, 200) + run(life, 5, wave_near(life))
+    assert (life.x, life.y) == at and life.y == LEFT.bottom
+    assert not any(f.particles for f in frames)
+
+
+def test_asleep_pet_sleeps_on_and_goes_back_to_sleep_after_a_click():
+    life = make(seed=8)
+    settle(life)
+    life.handle(Configure(pace="asleep"), world())
+    run(life, 10)
+    assert all(f.sprite[0] == "sleep" and not f.particles for f in run(life, 600))
+    click(life, world())
+    assert any(f.sprite[0] == "stretch" for f in run(life, 20))
+    run(life, 20)
+    assert life.cur[0] == "sleep"
+    life.handle(Configure(pace="balanced"), world())
+    assert any(f.sprite[0] == "stretch" for f in run(life, 8))
+
+
+def test_breathing_follows_the_breath_then_ends():
+    life = make(seed=9)
+    settle(life)
+    life.handle(Command("breathe", 60), world())
+    assert life.breathing()
+    run(life, 3)  # sits down first
+    frames = run(life, breathing_time(60) - 3)
+    says = [f.says for f in frames if f.says]
+    assert sum(a != b and b == "Breathe in…" for a, b in zip(says, says[1:])) == 6  # six breaths a minute
+    sizes = [f.swell for f in frames]
+    assert min(sizes) < 0.85 and max(sizes) <= 1.0
+    assert max(abs(a - b) for a, b in zip(sizes, sizes[1:])) < 0.01  # never jerks
+    run(life, 5)
+    assert not life.breathing() and life.frame().swell == 1.0 and life.frame().says == ""
+
+
+def test_a_click_ends_breathing():
+    life = make(seed=9)
+    settle(life)
+    life.handle(Command("breathe", 60), world())
+    run(life, 8)
+    click(life, world())
+    life.advance(DT, world())
+    assert not life.breathing() and life.frame().says == ""

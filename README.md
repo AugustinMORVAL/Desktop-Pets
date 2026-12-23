@@ -35,6 +35,10 @@ they never steal keyboard focus.
 - **A little family to start with:** a cat, three dogs, a giraffe, a raccoon, a rabbit and a pony.
 - **They react to you:** wave the mouse and they chase it, click them for a heart, rest the cursor
   on them and they purr, pick one up and throw it.
+- **They help you breathe:** follow a pet's slow breaths for a minute, focus while they nap, and take a break when they
+  stretch. Calm, Balanced or Playful: you set the pace.
+- **They watch your AI tools:** connect Claude Code, Codex, Copilot CLI, Cursor or Gemini CLI and a pet tells you when
+  one needs you or is done. Your prompts and code are never read.
 - **Families:** group pets however you like and let a whole family out in one click.
 - **Make your own pet:** describe an animal or character (or add a photo), and the app hands a
   ready-made prompt to ChatGPT, Gemini or Copilot. Drop in the image it draws and your new pet
@@ -74,6 +78,7 @@ them (Call, Treat, Play, Nap) and change their size.
 | Click it 4 times fast | Gets annoyed and runs off |
 | Rest the mouse on it | Purrs, with hearts floating up |
 | Drag it | Picks it up by the scruff; let go and it falls (or flies, if you throw it) |
+| Right-click it | Breathe, focus, quiet time, pace, or send it home |
 
 The [full guide](docs/GUIDE.md) covers every page, the pets folder, and the sprite sheet format.
 
@@ -118,6 +123,7 @@ CI runs both on Linux, macOS and Windows.
 |---|---|
 | `src/pets.py` | Entry point: the pet windows, pet shop and tray (PySide6) |
 | `src/pet_life.py`, `shop.py`, `catalogue.py` | Pet behaviour, shop rules and the pets folder, free of Qt ([ADR 0001](docs/adr/0001-qt-free-core-behind-qt-adapters.md)) |
+| `src/companion.py`, `ai_tools.py` | Focus, breaks, quiet time and what pets say; connecting AI tools ([ADR 0002](docs/adr/0002-ai-tools-signal-through-files.md)); free of Qt too |
 | `src/hub.py` | The Desktop Pets window |
 | `assets/pets/<species>/<name>/` | The pets that ship with the app |
 | `site/` | The download page |

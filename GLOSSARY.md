@@ -62,6 +62,44 @@ _Avoid_: action, command (in user-facing talk)
 How big pets are drawn, from Tiny to Large.
 _Avoid_: scale, zoom
 
+**Pace**:
+How lively pets are: Calm, Balanced or Playful. The user's choice, for every pet.
+_Avoid_: mood, energy (that is how rested one pet is), mode
+
+**Rest**:
+What goes over the pace for a while: every pet *asleep* (focus, quiet time) or *still* (the system asks for less motion).
+_Avoid_: pause, freeze
+
+## The work day
+
+**Focus**:
+A stretch of work the user times, pets asleep beside them, followed by a **break** when they wake up and stretch, then again until stopped.
+_Avoid_: pomodoro, session (that is an AI tool's), timer
+
+**Quiet time**:
+A while during which every pet sleeps and nobody says anything.
+_Avoid_: do not disturb, mute, snooze
+
+**Breathe with me**:
+A pet sitting and swelling and shrinking with slow breaths, for the user to follow.
+_Avoid_: meditation, exercise
+
+**Bubble**:
+What a pet has to say, over its head. A click takes it away.
+_Avoid_: notification, toast, popup
+
+**AI tool**:
+A coding agent the user can connect: Claude Code, Codex, Copilot CLI, Cursor, Gemini CLI.
+_Avoid_: agent (in user-facing talk), assistant, bot
+
+**Session**:
+One conversation at work in an AI tool, in one project folder: *working*, *needs you*, *hit a problem* or *done*.
+_Avoid_: thread, task, job
+
+**Signal**:
+The two lines a connected tool leaves when a session changes: its state and its project folder.
+_Avoid_: event, message
+
 ## A pet's life on screen
 
 **Posture**:

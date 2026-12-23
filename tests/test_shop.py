@@ -21,18 +21,18 @@ class FakeStage:
     def __init__(self):
         self.out, self.calls = set(), []
 
-    def let_out(self, pet, size, chase):
+    def let_out(self, pet, size, chase, pace):
         self.out.add(pet)
-        self.calls.append(("let_out", pet, size, chase))
+        self.calls.append(("let_out", pet, size, chase, pace))
 
     def bring_home(self, pet):
         self.out.remove(pet)
         self.calls.append(("bring_home", pet))
 
-    def configure(self, pet, size, chase):
-        self.calls.append(("configure", pet, size, chase))
+    def configure(self, pet, size, chase, pace):
+        self.calls.append(("configure", pet, size, chase, pace))
 
-    def perform(self, pet, action):
+    def perform(self, pet, action, **how):
         self.calls.append(("perform", pet, action))
 
     def rename(self, old, new):
@@ -96,18 +96,18 @@ def test_first_launch_lets_the_first_pet_out():
 def test_size_round_trips_string_store_and_reaches_pets_out():
     s, store, stage = shop(active="cat")
     s.set_size(0.6)
-    assert store["scale"] == "0.6" and ("configure", "cat", 0.6, True) in stage.calls
+    assert store["scale"] == "0.6" and ("configure", "cat", 0.6, True, "balanced") in stage.calls
     again, _, stage = shop(store)
     assert again.size == 0.6
     again.toggle("pony")
-    assert ("let_out", "pony", 0.6, True) in stage.calls
+    assert ("let_out", "pony", 0.6, True, "balanced") in stage.calls
 
 
 def test_chase_false_string_is_false():
     s, store, stage = shop(DictStore(active="cat", chase="false"))
-    assert s.chase is False and stage.calls[0] == ("let_out", "cat", 0.45, False)
+    assert s.chase is False and stage.calls[0] == ("let_out", "cat", 0.45, False, "balanced")
     s.set_chase(True)
-    assert store["chase"] == "true" and ("configure", "cat", 0.45, True) in stage.calls
+    assert store["chase"] == "true" and ("configure", "cat", 0.45, True, "balanced") in stage.calls
 
 
 def test_interact_reaches_every_pet_out():
@@ -229,3 +229,15 @@ def test_redraw_reaches_the_screen_and_tells_subscribers_which_pet():
     s.redraw("pony")  # at home: nothing on screen to redraw
     assert [c for c in stage.calls if c[0] == "redraw"] == [("redraw", "cat")]
     assert seen == ["cat", "pony"] and s.redrawn is None
+
+
+def test_pace_is_saved_and_a_rest_goes_over_it_for_a_while():
+    s, store, stage = shop(active="cat")
+    s.set_pace("calm")
+    assert store["pace"] == "calm" and stage.calls[-1] == ("configure", "cat", 0.45, True, "calm")
+    s.set_rest("asleep")
+    s.toggle("pony")
+    assert stage.calls[-1] == ("let_out", "pony", 0.45, True, "asleep") and store["pace"] == "calm"
+    s.set_rest(None)
+    assert ("configure", "pony", 0.45, True, "calm") in stage.calls
+    assert shop(DictStore(pace="hyper"))[0].pace == "balanced"  # not one we know

@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import traceback
 from pathlib import Path
 
@@ -15,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QSettings, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QImage, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMenu  # noqa: E402
 
 errors = []
 sys.excepthook = lambda *e: errors.append("".join(traceback.format_exception(*e)))
@@ -28,8 +29,10 @@ import pets  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 work = Path(tempfile.mkdtemp(prefix="pets-smoke-"))
 shutil.copytree(ROOT / "assets" / "pets", work / "pets")
+(work / "home" / ".claude").mkdir(parents=True)  # never your own AI tools' settings
+Path.home = lambda: work / "home"
 pets.hide_dock_icon()
-tray, panel = pets.build_tray(app, work / "pets")
+tray, panel = pets.build_tray(app, work / "pets", work / "signals")
 panel.catalogue.trash = lambda p: shutil.rmtree(p) or True  # never the real Trash
 updates = panel.hub.updates
 NEWER = (b'{"tag_name": "v99.0.0", "html_url": "https://example.invalid/r", "draft": false, "prerelease": false, '
@@ -81,6 +84,48 @@ def adopt():
     check(shop.species_of("smokey") == "dog" and shop.is_out("smokey"), "adopt")
     check((work / "pets" / "dog" / "smokey").is_dir(), "a new arrival lands in its species' folder")
     check(not any((work / "pets" / ".incoming").iterdir()), "no draft left behind")
+
+
+def day():
+    """Focus, breathing, and an AI tool that needs the user, as told by a pet in its bubble."""
+    hub, shop, it = panel.hub, panel.shop, panel.hub.companion
+    windows = shop.stage.windows
+    first = shop.out()[0]
+    hub.go("focus")
+    focus = hub.page["focus"]
+    focus.start.click()
+    check(shop.rest == "asleep" and "Focusing" in focus.hero.sub.text(), "focus: pets sleep while it lasts")
+    hub.tick()
+    focus.skip.click()
+    check(windows[first][0].bubble.isVisible() and "break" in windows[first][0].bubble.text, "focus: a pet says it's a break")
+    windows[first][0].bubble.grab()  # draws it
+    focus.stop.click()
+    check(not windows[first][0].bubble.isVisible(), "focus: stopped, the pet has nothing more to say")
+    menu = QMenu()
+    pets.fill_day_menu(menu, it, shop, first)
+    check([a.text() for a in menu.actions()][:2] == ["Breathe with me", "Start focus (25 min)"], "a pet's menu")
+    windows[first][0].on_menu(QPoint(200, 200))
+    check(shop.stage.menu.actions()[-1].text().endswith("goes home"), "a right-click opens the pet's menu")
+    shop.stage.menu.close()
+    hub.go("play")
+    next(b for b in hub.page["play"].paces.buttons() if b.value == "calm").click()
+    check(shop.pace == "calm" and windows[first][0].life.pace == "calm", "play: the pace reaches the pets")
+    shop.set_pace("balanced")
+    # AI tools: connect one in a pretend home folder, then let it signal
+    hub.go("ai")
+    ai = hub.page["ai"]
+    check("claude" in ai.switches, "ai: a tool found on the computer can be connected")
+    ai.switches["claude"].click()
+    check(hub.tools.connected("claude") and ai.message.property("tone") == "success", "ai: connect")
+    (work / "signals" / "claude-1").write_text("needs\n/work/my app\n")
+    it.tick(time.time())
+    check("my app" in windows[first][0].bubble.text and "claude-1" in ai.times, "ai: a pet says who needs you, and the page")
+    hub.tick()
+    windows[first][0].bubble.clicked()
+    check(not windows[first][0].bubble.isVisible(), "ai: a click takes the bubble away")
+    ai.switches["claude"].click()
+    check(not hub.tools.connected("claude") and not (work / "signals" / "claude-1").exists(), "ai: disconnect")
+    hub.go("home")
 
 
 def window():
@@ -218,7 +263,8 @@ def window():
 
 QTimer.singleShot(500, poke)
 QTimer.singleShot(3000, adopt)
-QTimer.singleShot(4000, window)
+QTimer.singleShot(4000, day)
+QTimer.singleShot(4200, window)
 
 
 def when_idle(then, wait=10_000):

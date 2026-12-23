@@ -54,6 +54,52 @@ class Sleep:
     length: float
 
 
+@dataclass(frozen=True)
+class Breathe:
+    """Sit, swelling and shrinking for `length` seconds, for the user to breathe along with."""
+    length: float
+
+
+# Breathing: a full breath in, a little more on top, a long breath out (cyclic sighing), 6 breaths a minute.
+BREATH_IN, BREATH_TOP, BREATH_OUT = 3.0, 1.0, 6.0
+BREATH = BREATH_IN + BREATH_TOP + BREATH_OUT
+SETTLE, THANKS = 4.0, 3.0  # s before the first breath and after the last one
+EMPTY, NEARLY = 0.84, 0.96  # the pet's size with its lungs empty, and before the little more; full is 1
+
+
+def breathing_time(seconds):
+    """How long a Breathe lasts: whole breaths filling about `seconds`, with its start and end."""
+    return SETTLE + max(1, round(seconds / BREATH)) * BREATH + THANKS
+
+
+def breath(t, length):
+    """(how big the pet is drawn, what it says) `t` seconds into a Breathe of `length`."""
+    def ease(a, b, k):
+        return a + (b - a) * (1 - math.cos(math.pi * min(1.0, max(0.0, k)))) / 2
+    if t < SETTLE:
+        return ease(1.0, EMPTY, t / SETTLE), "Breathe out…"
+    if t >= length - THANKS:
+        return ease(EMPTY, 1.0, (t - length + THANKS) / (THANKS / 2)), "Well done"
+    t = (t - SETTLE) % BREATH
+    if t < BREATH_IN:
+        return ease(EMPTY, NEARLY, t / BREATH_IN), "Breathe in…"
+    if t < BREATH_IN + BREATH_TOP:
+        return ease(NEARLY, 1.0, (t - BREATH_IN) / BREATH_TOP), "…a little more"
+    return ease(1.0, EMPTY, (t - BREATH_IN - BREATH_TOP) / BREATH_OUT), "…and slowly out"
+
+
+# How lively pets are: what each thing they may choose weighs, against "balanced". The user picks one of the
+# first three; "still" (less motion) keeps a pet in its place, "asleep" is for focus and quiet time.
+PACES = {
+    "calm": {"wander": 0.6, "dash": 0, "zoomies": 0, "hop": 0, "play": 0.4, "sit": 2, "nap": 4},
+    "balanced": {},
+    "playful": {"idle": 0.6, "dash": 2.5, "zoomies": 3, "hop": 2.5, "play": 2, "nap": 0.4},
+    "still": {},
+    "asleep": {},
+}
+RESTFUL = ("still", "asleep")  # paces at which a pet never walks about on its own
+CALM_STEP = 0.65  # a calm pet's walk, against its usual one
+
 MAX_STEP = 20.0  # safety net: no step lasts longer
 
 
@@ -61,7 +107,7 @@ def limit_of(kind):
     """Safety net: the longest a step may run (a nap runs its full length)."""
     if isinstance(kind, Chase):
         return kind.max_time
-    if isinstance(kind, Sleep):
+    if isinstance(kind, (Sleep, Breathe)):
         return kind.length + 1
     return MAX_STEP
 
@@ -72,6 +118,8 @@ def posture_of(kind):
             return kind.posture
         case Sleep():
             return "lie"
+        case Breathe():
+            return "sit"
         case Move() | Airborne() | Chase():
             return "stand"
 
@@ -83,7 +131,7 @@ def distractible(kind) -> bool:
             return not kind.firm
         case Move():
             return True
-        case Airborne() | Chase() | Sleep():
+        case Airborne() | Chase() | Sleep() | Breathe():
             return False
 
 
@@ -195,13 +243,15 @@ class PointerUp:
 
 @dataclass(frozen=True)
 class Command:
-    kind: Literal["call", "treat", "play", "nap"]
+    kind: Literal["call", "treat", "play", "nap", "breathe", "stretch", "notice"]
+    seconds: float = 60  # breathe: for about how long
 
 
 @dataclass(frozen=True)
 class Configure:
     size: float | None = None
     chase: bool | None = None
+    pace: str | None = None  # a PACES key
 
 
 @dataclass(frozen=True)
@@ -220,6 +270,8 @@ class Frame:
     facing: int                        # -1 | 1
     window: tuple[int, int, int, int]  # x, y, w, h in logical px
     particles: tuple[Particle, ...]
+    swell: float = 1.0                 # the sprite's size, around its feet: breathing
+    says: str = ""                     # breathing's cue
 
 
 RANGE6 = (0, 1, 2, 3, 4, 5)
@@ -230,13 +282,14 @@ RED, ORANGE, PINK, PURPLE, BLUE = (230, 80, 60), (240, 170, 40), (240, 90, 130),
 class PetLife:
     """Everything a pet does on screen. Time only moves through advance(dt); every draw goes through rng."""
 
-    def __init__(self, frame_size, world, *, size, chase, rng):
+    def __init__(self, frame_size, world, *, size, chase, rng, pace="balanced"):
         if not frame_size[0] or not frame_size[1]:
             raise ValueError(f"empty frame size {frame_size}")
         self.src_w, self.src_h = frame_size
         self.rng = rng
         self.world = world
         self.chase_enabled = chase
+        self.pace = pace
         self.set_size(size)
         self.t = 0.0
 
@@ -274,6 +327,8 @@ class PetLife:
         self.zzz_t = 0.0
 
         self.queue = self.land_steps(Routine("stand")).steps
+        if pace == "still":  # no dropping in: already there
+            self.y, self.airborne, self.queue, self.cur = self.ground_at(self.x), False, [], ("idle", 0)
 
     # ------------------------------------------------------------ interface
     def advance(self, dt, world):
@@ -314,21 +369,26 @@ class PetLife:
                 elif self.press_pos is not None:
                     self.on_click()
                 self.press_pos = None
-            case Command(kind):
-                {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap}[kind]()
-            case Configure(size, chase):
+            case Command(kind, seconds):
+                {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap,
+                 "breathe": lambda: self.breathe(seconds), "stretch": self.stretch, "notice": self.notice}[kind]()
+            case Configure(size, chase, pace):
                 if size is not None:
                     self.set_size(size)
                 if chase is not None:
                     self.chase_enabled = chase
+                if pace is not None and pace != self.pace:
+                    self.set_pace(pace)
         return self.frame()
 
     def frame(self):
         x, y = self.window_pos()
+        s = self.step
+        swell, says = breath(self.step_t, s.length) if isinstance(s, Breathe) and not self.held else (1.0, "")
         return Frame(self.override or self.cur, self.facing, (x, y, self.sw, self.sh + self.margin),
                      tuple(Particle(p["text"], p["rgb"], max(0.0, 1 - p["age"] / p["life"]), p["size"],
                                     self.sw / 2 + p["x"], self.margin + self.sh + p["y"])
-                           for p in self.particles))
+                           for p in self.particles), swell, says)
 
     def wants_fast(self):
         """Whether the next ticks need the full rate: the pet moves, is in the air or held, or animates
@@ -342,6 +402,16 @@ class PetLife:
         size = self.scale * self.src_h / REF_H
         self.src_w, self.src_h = frame_size
         self.set_size(size)
+
+    def set_pace(self, pace):
+        """Falling asleep, waking up and keeping still show at once; the rest from the pet's next choice on."""
+        was, self.pace = self.pace, pace
+        if self.airborne or self.held or self.breathing():
+            return
+        if pace in RESTFUL:
+            self.interrupt(self.choose())
+        elif was == "asleep":
+            self.stretch()
 
     def set_size(self, size):
         self.scale = size * REF_H / self.src_h
@@ -400,7 +470,9 @@ class PetLife:
         if self.x + direction * dist > hi or self.x + direction * dist < lo:
             direction = -direction
         target = min(hi, max(lo, self.x + direction * dist))
-        r.do("stand", Move("run", 14, RUN, to=target) if fast else Move("walk", 10, WALK, to=target))
+        calm = CALM_STEP if self.pace == "calm" else 1
+        r.do("stand", Move("run", 14, RUN, to=target) if fast
+             else Move("walk", 10 * calm, WALK * calm, to=target))
         if fast and self.rng.random() < 0.5:
             r = self.jump_steps(r, self.facing * self.k(260), -self.k(900))
         return r
@@ -430,6 +502,12 @@ class PetLife:
         if self.rng.random() < 0.7:
             self.stretch_steps(r)
         return r
+
+    def rest_steps(self, r):
+        """Keeping its place: mostly sitting, sometimes lying down."""
+        if self.rng.random() < 0.7:
+            return r.do("sit", Pose("sit", (5,), 2, hold=self.rng.uniform(12, 19)))
+        return r.do("lie", Sleep(self.rng.uniform(40, 90)))
 
     def hop_steps(self, r):
         return self.jump_steps(r, self.facing * self.k(self.rng.uniform(0, 260)),
@@ -465,19 +543,25 @@ class PetLife:
 
     # ------------------------------------------------------------ brain
     def choose(self):
+        if self.pace == "asleep":
+            return lambda r: r.do("lie", Sleep(self.rng.uniform(120, 300)))
+        if self.pace == "still":
+            return self.rest_steps
         if self.energy < 25 and self.rng.random() < 0.75:
             return self.nap_steps
         options = [
-            (self.idle_steps, 22),
-            (self.wander_steps, 30),
-            (lambda r: self.wander_steps(r, fast=True), 7 if self.energy > 40 else 2),
-            (self.zoomies_steps, 4 if self.energy > 60 else 0),
-            (self.sit_steps, 16),
-            (lambda r: self.sit_steps(self.play_steps(r)), 7),
-            (self.stretch_steps, 6),
-            (self.hop_steps, 5 if self.energy > 30 else 1),
-            (self.nap_steps, 3 if self.energy < 70 else 0),
+            ("idle", self.idle_steps, 22),
+            ("wander", self.wander_steps, 30),
+            ("dash", lambda r: self.wander_steps(r, fast=True), 7 if self.energy > 40 else 2),
+            ("zoomies", self.zoomies_steps, 4 if self.energy > 60 else 0),
+            ("sit", self.sit_steps, 16),
+            ("play", lambda r: self.sit_steps(self.play_steps(r)), 7),
+            ("stretch", self.stretch_steps, 6),
+            ("hop", self.hop_steps, 5 if self.energy > 30 else 1),
+            ("nap", self.nap_steps, 3 if self.energy < 70 else 0),
         ]
+        likes = PACES[self.pace]
+        options = [(fn, w * likes.get(name, 1)) for name, fn, w in options]
         x = self.rng.uniform(0, sum(w for _, w in options))
         for fn, w in options:
             x -= w
@@ -536,11 +620,13 @@ class PetLife:
             case Move():
                 return s.gait, RANGE6, s.fps, s.speed
             case Chase():
-                if abs(self.world.cursor[0] - self.x) > self.k(320):
+                if self.pace != "calm" and abs(self.world.cursor[0] - self.x) > self.k(320):
                     return "run", RANGE6, 15, RUN
                 return "walk", RANGE6, 11, WALK * 1.3
             case Sleep():
                 return "sleep", (3, 4, 5, 4), 0.9, 0.0
+            case Breathe():
+                return "sit", (5,), 2, 0.0
             case Airborne():
                 if self.vy < -self.k(150):
                     return "jump", (2,), 10, 0.0
@@ -559,7 +645,7 @@ class PetLife:
                 return not self.airborne
             case Chase():
                 return abs(self.world.cursor[0] - self.x) < self.k(30) or self.hit_wall
-            case Sleep():
+            case Sleep() | Breathe():
                 return self.step_t >= s.length
 
     def run_step(self, dt):
@@ -571,7 +657,7 @@ class PetLife:
             case Sleep():
                 self.energy = min(100, self.energy + dt * 100 / max(20, s.length))
                 self.zzz_t += dt
-                if self.zzz_t > 1.6:
+                if self.zzz_t > 1.6 and self.pace not in RESTFUL:  # nothing drifting up while you work
                     self.zzz_t = 0
                     self.emit(self.rng.choice("zZ"), BLUE, size=0.11)
             case Chase():
@@ -631,7 +717,7 @@ class PetLife:
 
     def curiosity(self, c, dt):
         self.chase_cooldown = max(0.0, self.chase_cooldown - dt)
-        if not self.chase_enabled or self.chase_cooldown > 0:
+        if not self.chase_enabled or self.chase_cooldown > 0 or self.pace in ("calm", *RESTFUL):
             self.interest = 0
             return
         dist = math.hypot(c[0] - self.x, c[1] - (self.y - self.k(80)))
@@ -726,7 +812,9 @@ class PetLife:
         else:
             self.emit("♥", PINK, size=0.14)
             choice = self.rng.random()
-            if choice < 0.4:
+            if self.pace in RESTFUL:
+                self.interrupt(self.rest_steps)
+            elif choice < 0.4:
                 self.interrupt(lambda r: self.idle_steps(self.hop_steps(r)))
             elif choice < 0.75:
                 self.interrupt(lambda r: self.sit_steps(self.play_steps(r, rounds=1)))
@@ -740,7 +828,7 @@ class PetLife:
             self.emit("♥", PINK, size=0.14)
             self.emit("♪", PURPLE, size=0.12)
             self.energy = min(100, self.energy + 5)
-            self.interrupt(lambda r: self.idle_steps(self.hop_steps(r)))
+            self.interrupt(self.rest_steps if self.pace in RESTFUL else lambda r: self.idle_steps(self.hop_steps(r)))
 
     def force_nap(self):
         if not self.airborne and not self.held:
@@ -753,3 +841,21 @@ class PetLife:
     def come_here(self):
         if not self.airborne and not self.held:
             self.interrupt(self.chase_steps)
+
+    def breathing(self):
+        """Breathing with the user, or about to."""
+        return any(isinstance(s, Breathe) for s in (self.step, *self.queue))
+
+    def breathe(self, seconds):
+        """Breathe with the user; a click ends it early, like anything else a pet does."""
+        if not self.airborne and not self.held:
+            self.interrupt(lambda r: r.do("sit", Breathe(breathing_time(seconds)), Pose("sit", (5,), 2, hold=3)))
+
+    def stretch(self):
+        if not self.airborne and not self.held:
+            self.interrupt(lambda r: self.idle_steps(self.stretch_steps(r)))
+
+    def notice(self):
+        """Sit up beside something it has to say, without startling anyone."""
+        if not self.airborne and not self.held:
+            self.interrupt(lambda r: r.do("sit", Pose("sit", (5,), 2, hold=15)))

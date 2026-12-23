@@ -19,10 +19,12 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
+from ai_tools import DONE, FAILED, NEEDS, TOOLS, WORKING, ToolError, name_of
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
+from companion import CHOICES
 from pet_life import SCREEN_FPS
 from sheet_prompt import AI_TOOLS, prefills, sheet_prompt, tool_url
-from shop import FamilyError
+from shop import PACES, FamilyError
 from version import __version__
 
 
@@ -155,6 +157,7 @@ QLabel#groupSub { color: $sub; font-size: 12px; }
 QLabel#navHeading { color: #9d9d9d; font-size: 12px; font-weight: 600; padding: 0 12px 2px 12px; }
 QFrame#row[link="true"]:hover { background: rgba(255, 255, 255, 10); }
 QLabel#note { background: rgba(255, 255, 255, 10); border-radius: 8px; padding: 8px 12px; color: $sub; font-size: 12px; }
+QLabel#note[tone="error"] { background: rgba(255, 153, 164, 25); color: #ff99a4; }
 QLabel#note[tone="success"] { background: rgba(108, 203, 95, 30); color: #6ccb5f; }
 QLabel#mark { background: transparent; }
 QToolTip { background: #2c2c2c; color: #ffffff; border: 1px solid rgba(0, 0, 0, 51); padding: 4px 8px; }
@@ -206,6 +209,7 @@ def button(text, name, slot, kind=QPushButton):
 # Segoe Fluent Icons (Windows 11; Segoe MDL2 Assets on Windows 10): the glyphs Windows' own apps use.
 # Elsewhere, an emoji stands in.
 GLYPHS = {"pets": ("\uEB51", "🐶"), "families": ("\uE716", "🏠"), "add": ("\uE710", "＋"), "play": ("\uE7FC", "🧶"),
+          "focus": ("\uE823", "⏳"), "ai": ("\uE99A", "🤖"),
           "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
           "members": ("\uE716", "🐾"), "closed": ("\uE76C", "▸"), "open": ("\uE70D", "▾"),
           "home": ("\uE80F", "⌂"), "general": ("\uE713", "⚙"), "appearance": ("\uE790", "🎨"), "about": ("\uE946", "ℹ"), "back": ("\uE72B", "←"),
@@ -1614,6 +1618,23 @@ def cast_tiles(hub, tiles):
             t.set_pet(pet)
 
 
+def segments(page, options, slot):
+    """Buttons side by side, one of them on: options is {name: value}; slot(value) runs on a click.
+    Returns (the widget, its QButtonGroup); each button has its .value."""
+    seg = QWidget()
+    lay = QHBoxLayout(seg)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(0)
+    buttons = QButtonGroup(page)
+    for name, value in options.items():
+        b = button(name, "seg", lambda _=False, v=value: slot(v), QToolButton)
+        b.setCheckable(True)
+        b.value = value
+        buttons.addButton(b)
+        lay.addWidget(b)
+    return seg, buttons
+
+
 class PlayPage(QWidget):
     # what each tile says, what it asks every pet out to do, and the animation its pet shows
     INTERACTIONS = (("Call", "call", "run"), ("Treat", "treat", "sit"), ("Play", "play", "play"), ("Nap", "nap", "sleep"))
@@ -1634,21 +1655,18 @@ class PlayPage(QWidget):
 
         lay.addWidget(label("Behaviour", "section"))
         box = group()
+        seg, self.paces = segments(self, {p.capitalize(): p for p in PACES}, hub.shop.set_pace)
+        add_row(box, setting("Pace", "Calm pets stroll, sit and nap. Playful ones dash about.", seg))
         self.chase = Switch(hub.shop.chase)
         self.chase.toggled.connect(hub.shop.set_chase)
-        add_row(box, setting("Chase the mouse", "Wave the mouse quickly near a pet and it runs after it.", self.chase))
-        seg = QWidget()
-        seg_lay = QHBoxLayout(seg)
-        seg_lay.setContentsMargins(0, 0, 0, 0)
-        seg_lay.setSpacing(0)
-        self.sizes = QButtonGroup(self)
-        for name, scale in sizes.items():
-            b = button(name, "seg", lambda _=False, s=scale: hub.shop.set_size(s), QToolButton)
-            b.setCheckable(True)
-            b.scale = scale
-            self.sizes.addButton(b)
-            seg_lay.addWidget(b)
+        add_row(box, setting("Chase the mouse", "Wave the mouse quickly near a pet and it runs after it. "
+                                             "Calm pets don't.", self.chase))
+        seg, self.sizes = segments(self, sizes, hub.shop.set_size)
         add_row(box, setting("Size", "How big pets are drawn on screen.", seg))
+        still = Switch(hub.companion.settings["less_motion"])
+        still.toggled.connect(lambda on: hub.companion.set("less_motion", on))
+        add_row(box, setting("Keep still when my computer asks for less motion",
+                             "Follows the reduced motion setting of your system.", still))
         lay.addWidget(box)
         lay.addStretch()
         outer = QVBoxLayout(self)
@@ -1661,12 +1679,185 @@ class PlayPage(QWidget):
         self.chase.setChecked(shop.chase)
         self.chase.blockSignals(False)
         for b in self.sizes.buttons():
-            b.setChecked(abs(b.scale - shop.size) < 1e-3)
+            b.setChecked(abs(b.value - shop.size) < 1e-3)
+        for b in self.paces.buttons():
+            b.setChecked(b.value == shop.pace)
         cast_tiles(self.hub, self.tiles)
 
     def tick(self, i):
         for t in self.tiles:
             t.tick(i)
+
+
+# ---------------------------------------------------------------- Focus page
+def minutes_choice(companion, key):
+    """A drop-down for one of the companion's minutes."""
+    def name(m):
+        return f"{m} min" if m < 60 or m % 60 else f"{m // 60} hour{'s' * (m > 60)}"
+    return choice([(m, name(m)) for m in CHOICES[key][1]], companion.settings[key], lambda m: companion.set(key, m))
+
+
+class FocusPage(QWidget):
+    """Focus and breaks, breathing with a pet, quiet time."""
+
+    def __init__(self, hub):
+        super().__init__()
+        self.hub = hub
+        day = hub.companion
+        body, lay = page_body()
+        self.hero = Hero("Focus", " ")
+        self.start = button("Start focus", "primary", day.start_focus)
+        self.skip = button("", "primary", day.skip)
+        self.stop = button("Stop", "ghost", day.stop_focus)
+        for b in (self.start, self.skip, self.stop):
+            self.hero.add_action(b)
+        self.hero.finish_actions()
+        lay.addWidget(self.hero)
+
+        box = settings_group(lay, "Your rhythm", "Your pets sleep while you focus, and wake up and stretch when it's time "
+                                                 "to pause. Nothing ever blocks your screen.")
+        add_row(box, setting("Work for", "", minutes_choice(day, "focus")))
+        add_row(box, setting("Then a break of", "", minutes_choice(day, "break")))
+
+        box = settings_group(lay, "Breathe with me", "A pet sits down and swells and shrinks with each slow breath. "
+                                                     "Follow along; click the pet to stop.")
+        self.breathe = button("Breathe now", "ghost", lambda: day.breathe())
+        self.breathe_row = setting("Length", " ", minutes_choice(day, "breathe"), self.breathe)
+        self.breathe_hint = self.breathe_row.findChild(QLabel, "rowSub")
+        add_row(box, self.breathe_row)
+
+        box = settings_group(lay, "Quiet time", "Everyone sleeps and nobody says anything until it ends.")
+        self.quiet = button("", "ghost", lambda: day.end_quiet() if day.quiet() else day.start_quiet())
+        add_row(box, setting("Length", "", minutes_choice(day, "quiet"), self.quiet))
+        lay.addWidget(note("Right-click a pet for all of these, wherever you are."))
+        lay.addStretch()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolling(body))
+
+    def refresh(self):
+        day, out = self.hub.companion, self.hub.shop.out()
+        self.hero.sub.setText(day.status())
+        self.start.setVisible(day.phase is None)
+        self.skip.setVisible(day.phase is not None)
+        self.stop.setVisible(day.phase is not None)
+        self.skip.setText("Take a break now" if day.phase == "focus" else "Back to work")
+        self.quiet.setText("End it" if day.quiet() else "Start")
+        self.breathe.setEnabled(bool(out) and not day.breathing)
+        self.breathe_hint.setText("About six breaths a minute." if out else "Let a pet out first.")
+
+    def tick(self, i):
+        self.hero.set_walkers([self.hub.look(p, "sleep" if self.hub.shop.rest == "asleep" else "walk", i, 56)
+                               for p in self.hub.shop.out()[:6]])
+
+
+# ---------------------------------------------------------------- AI tools page
+def ago(seconds):
+    m = int(seconds // 60)
+    return "just now" if m < 1 else f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02} min"
+
+
+class AiPage(QWidget):
+    """Connecting AI tools, what each of their sessions is doing, and what pets tell about it."""
+    SAYS = {NEEDS: "Needs you", FAILED: "Hit a problem", DONE: "Done", WORKING: "Working"}
+
+    def __init__(self, hub):
+        super().__init__()
+        self.hub = hub
+        day = hub.companion
+        body, lay = page_body()
+        lay.addWidget(Hero("AI tools", "Your pets tell you when an AI tool needs you or is done, "
+                                       "so you don't have to keep checking."))
+        self.now_box = settings_group(lay, "Right now")
+        self.shown = None  # the sessions listed
+
+        box = settings_group(lay, "Your tools", "Connect one, and choose the pet that speaks for it.")
+        self.switches, self.pets = {}, {}
+        for t in TOOLS:
+            if not hub.tools.available(t.key):
+                there = t.windows or not hub.tools.windows
+                add_row(box, setting(t.name, "Not found on this computer." if there else "Not on Windows yet."))
+                continue
+            pet = self.pets[t.key] = QComboBox()
+            pet.setCursor(Qt.PointingHandCursor)
+            pet.setAccessibleName(f"Pet for {t.name}")
+            pet.activated.connect(lambda _, k=t.key: day.choose_pet(k, self.pets[k].currentData()))
+            sw = self.switches[t.key] = Switch(hub.tools.connected(t.key), f"Connect {t.name}")
+            sw.toggled.connect(lambda on, k=t.key: self.connect_tool(k, on))
+            add_row(box, setting(t.name, t.note, pet, sw))
+        self.message = note("")
+        self.message.hide()
+        lay.addWidget(self.message)
+
+        box = settings_group(lay, "What your pets tell you", "That a tool needs you or hit a problem, always. The rest is "
+                                                             "up to you.")
+        says = {0: "Every time", 30: "After 30 seconds of work", 120: "After 2 minutes of work", -1: "Never"}
+        add_row(box, setting("When a tool is done", "Quick answers aren't worth a word.",
+                             choice([(k, says[k]) for k in CHOICES["finished"][1]], day.settings["finished"],
+                                    lambda v: day.set("finished", v))))
+        says = {"needs": "Only if a tool is stuck", "all": "Everything", "none": "Nothing"}
+        add_row(box, setting("While you focus", "The rest waits for your break, all in one message.",
+                             choice([(k, says[k]) for k in CHOICES["during_focus"][1]], day.settings["during_focus"],
+                                    lambda v: day.set("during_focus", v))))
+        tip = Switch(day.settings["wait_tip"])
+        tip.toggled.connect(lambda on: day.set("wait_tip", on))
+        add_row(box, setting("Use the wait", "When a tool has worked for 2 minutes, a pet offers to breathe with you.", tip))
+        lay.addWidget(note("Connecting adds a few hooks to the tool's own settings file, and keeps a copy of the file as it "
+                           "was. Your pets only learn the tool, whether it is working, and the project's folder: never "
+                           "your prompts or your code. Nothing leaves your computer."))
+        lay.addStretch()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolling(body))
+
+    def connect_tool(self, key, on):
+        tools = self.hub.tools
+        text, tone = f"{name_of(key)} is connected. Sessions show up here from their next message on.", "success"
+        try:
+            tools.connect(key) if on else tools.disconnect(key)
+            if not on:
+                text = f"{name_of(key)} is disconnected, and its settings file is free of our hooks."
+        except ToolError as e:
+            text, tone = str(e), "error"
+            sw = self.switches[key]
+            sw.blockSignals(True)
+            sw.setChecked(not on)
+            sw.blockSignals(False)
+        self.message.setText(text)
+        self.message.setProperty("tone", tone)
+        repolish(self.message)
+        self.message.show()
+
+    def refresh(self):
+        shop, day = self.hub.shop, self.hub.companion
+        choices = [("", "Whoever is out")] + [(p, title_of(p)) for p in shop.names()]
+        for key, box in self.pets.items():
+            if [(box.itemData(i), box.itemText(i)) for i in range(box.count())] != choices:
+                box.clear()
+                for value, text in choices:
+                    box.addItem(text, value)
+            box.setCurrentIndex(max(0, box.findData(day.chosen_pet(key))))
+        sessions = day.sessions.all()
+        ids = [(s.id, s.state, s.folder) for s in sessions]
+        if ids != self.shown:
+            self.shown = ids
+            self.list_sessions(sessions)
+        for s in sessions:
+            self.times[s.id].setText(ago(day.now - s.since))
+
+    def list_sessions(self, sessions):
+        lay = self.now_box.layout()
+        while lay.count():
+            w = lay.takeAt(0).widget()
+            w.hide()
+            w.deleteLater()
+        self.times = {}
+        if not sessions:
+            add_row(self.now_box, setting("No session yet", "Once a tool is connected, what it is doing shows here."))
+        for s in sessions:
+            state = label(self.SAYS[s.state], "pill")
+            time = self.times[s.id] = label("", "rowSub")
+            add_row(self.now_box, setting(name_of(s.tool), s.folder, state, time))
 
 
 # ---------------------------------------------------------------- Settings page
@@ -2023,6 +2214,8 @@ class HomePage(QWidget):
         self.hero = Hero("Hello")
         self.hero.add_action(button("Everyone out", "primary", lambda: hub.shop.set_all(True)))
         self.hero.add_action(button("All home", "ghost", lambda: hub.shop.set_all(False)))
+        self.breathe = button("Breathe with me", "ghost", lambda: hub.companion.breathe())
+        self.hero.add_action(self.breathe)
         self.hero.finish_actions()
         lay.addWidget(self.hero)
 
@@ -2113,6 +2306,7 @@ class HomePage(QWidget):
         out = len(shop.out())
         self.hero.sub.setText(f"{pets_line(len(shop.names()))}  ·  "
                               + (f"{out} out on screen." if out else "all at home. Let someone out?"))
+        self.breathe.setEnabled(out > 0)
         cast_tiles(self.hub, self.tiles)
         names = [f.name for f in shop.families()]
         if names != self.fam_names:
@@ -2222,8 +2416,9 @@ def native_frame(w, mica):
 class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
-    def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None):
+    def __init__(self, shop, catalogue, sizes, quit, companion, tools, autostart=None, icon=None, updates=None):
         super().__init__(objectName="hub")
+        self.companion, self.tools = companion, tools  # focus and AI tools (companion.py); connecting them (ai_tools.py)
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.setWindowTitle("Desktop Pets")
@@ -2269,7 +2464,8 @@ class Hub(QWidget):
         self.pages = QStackedWidget()
         self.page = {}
         top = (("home", "Home", HomePage(self)), ("pets", "Pets", PetsPage(self)), ("families", "Families", FamiliesPage(self)),
-               ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes)))
+               ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes)),
+               ("focus", "Focus", FocusPage(self)), ("ai", "AI tools", AiPage(self)))
         bottom = (("settings", "Settings", SettingsPage(self, autostart, quit)),)
         for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
             for key, text, page in items:
@@ -2311,6 +2507,7 @@ class Hub(QWidget):
             for k in keys:
                 QShortcut(QKeySequence(k), self, lambda step=step: self.step_zoom(step))
         shop.subscribe(self.refresh)
+        companion.subscribe(self.refresh_day)
         self.refresh()
         self.go("home")
 
@@ -2361,6 +2558,14 @@ class Hub(QWidget):
             if b.key == "pets":
                 b.set_count(len(names))
         self.tick_status()
+
+    def refresh_day(self):
+        """The companion has news, or a second went by."""
+        self.page["focus"].refresh()
+        self.page["ai"].refresh()
+        for b in self.nav.buttons():
+            if b.key == "ai":  # how many wait for you
+                b.set_count(sum(s.state == NEEDS for s in self.companion.sessions.all()))
 
     def tick_status(self):
         out, names = self.shop.out(), self.shop.names()

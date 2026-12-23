@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from typing import Callable, Protocol
 
 DEFAULT_SIZE = 0.45  # Small
+PACES = ("calm", "balanced", "playful")  # what the user picks from; pet_life.PACES says what they mean
+DEFAULT_PACE = "balanced"
 
 
 @dataclass(frozen=True)
@@ -29,10 +31,12 @@ class FamilyError(Exception):
 
 class Stage(Protocol):
     """Where pets that are out live."""
-    def let_out(self, pet: str, size: float, chase: bool) -> None: ...
+    def let_out(self, pet: str, size: float, chase: bool, pace: str) -> None: ...
     def bring_home(self, pet: str) -> None: ...
-    def configure(self, pet: str, size: float, chase: bool) -> None: ...
-    def perform(self, pet: str, action: str) -> None: ...  # "call" | "treat" | "play" | "nap"
+    def configure(self, pet: str, size: float, chase: bool, pace: str) -> None: ...
+    def perform(self, pet: str, action: str, **how) -> None: ...  # a pet_life.Command
+    def say(self, pet: str, text: str, tone: str) -> None: ...  # a bubble over its head; "" takes it away
+    def breathing(self, pet: str) -> bool: ...  # with the user, or about to
     def rename(self, old: str, new: str) -> None: ...      # a pet that is out keeps its window
     def redraw(self, pet: str) -> None: ...                # its frames changed on disk
 
@@ -69,7 +73,7 @@ def as_families(v, known):
 
 
 class Shop:
-    """The only writer of the store keys `active` (pets out), `families`, `scale` and `chase`.
+    """The only writer of the store keys `active` (pets out), `families`, `scale`, `chase` and `pace`.
     Subscribers get one call after each command and must only read."""
 
     def __init__(self, roster: list[tuple[str, str]], store, stage: Stage):
@@ -78,8 +82,12 @@ class Shop:
         self.pets_out = set()
         self.subscribers = []
         self.redrawn = None  # while subscribers are called after redraw(): the pet whose pictures to load again
+        self.renamed = None  # while subscribers are called after rename(): (old name, new name)
         self.size = as_float(store.value("scale"), DEFAULT_SIZE)
         self.chase = as_bool(store.value("chase"), True)
+        pace = store.value("pace")
+        self.pace = pace if pace in PACES else DEFAULT_PACE
+        self.rest = None  # "asleep" | "still": over the user's pace for a while (companion.py); never saved
         self._families = as_families(store.value("families"), set(self.names()))  # [(name, [pet])]
         for s in self.species():
             store.remove(f"variant/{s.name}")  # each species' lead pet, from before families were built
@@ -151,6 +159,18 @@ class Shop:
         self.store.setValue("chase", "true" if on else "false")
         self._configure()
 
+    def set_pace(self, pace):
+        """How lively pets are: one of PACES."""
+        self.pace = pace
+        self.store.setValue("pace", pace)
+        self._configure()
+
+    def set_rest(self, rest):
+        """Every pet sleeps ("asleep") or keeps its place ("still") whatever the user's pace; None gives it back."""
+        if rest != self.rest:
+            self.rest = rest
+            self._configure()
+
     def interact(self, action):
         for p in self.out():
             self.stage.perform(p, action)
@@ -183,7 +203,9 @@ class Shop:
         for _, ps in self._families:
             ps[:] = [new if p == old else p for p in ps]
         self._save_families()
+        self.renamed = (old, new)
         self._changed()
+        self.renamed = None
 
     def remove(self, pet):
         """The pet leaves the shelf and every family; a family left empty stays, to be filled again."""
@@ -255,7 +277,7 @@ class Shop:
 
     def _let_out(self, pet):
         if pet not in self.pets_out:
-            self.stage.let_out(pet, self.size, self.chase)
+            self.stage.let_out(pet, self.size, self.chase, self.rest or self.pace)
             self.pets_out.add(pet)
 
     def _bring_home(self, pet):
@@ -265,7 +287,7 @@ class Shop:
 
     def _configure(self):
         for p in self.out():
-            self.stage.configure(p, self.size, self.chase)
+            self.stage.configure(p, self.size, self.chase, self.rest or self.pace)
         self._changed()
 
     def _save_active(self):

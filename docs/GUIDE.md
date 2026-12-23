@@ -50,7 +50,11 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   prompt or click **ChatGPT ↗** (opens with the prompt typed in, the photo ready to paste),
   **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
   the image the AI makes.
-- **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
+- **Play:** Call, Treat, Play, Nap for every pet that is out; Pace (Calm, Balanced or Playful); Chase on/off;
+  Size; whether pets keep still when your system asks for less motion.
+- **Focus:** time your work and breaks, breathe with a pet, or ask for quiet. See
+  [Focus and calm](#focus-and-calm).
+- **AI tools:** let your pets tell you when Claude Code, Codex and others need you. See [AI tools](#ai-tools).
 - **Settings:** the sidebar turns into its sections (**Back** returns to where you were):
   - **General:** start with Windows; open the pets folder; **Quit**.
   - **Appearance:** the window's palette, picked from previews (Warm, the default, Neutral or High contrast), and zoom
@@ -76,6 +80,48 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
   **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse).
 - **Size:** from one paw (Tiny) to four paws (Large).
 
+## Focus and calm
+
+Everything here is on the **Focus** page, and in the menu you get by right-clicking a pet.
+
+- **Focus:** your pets sleep while you work. When it's time for a break they wake up, stretch and tell you; when
+  the break is over they go back to sleep, and so on until you stop. Pick the lengths (25 and 5 minutes to begin with).
+- **Breathe with me:** a pet sits down and swells and shrinks with slow breaths, about six a minute, saying when to
+  breathe in and out. Follow it for 1 to 5 minutes. Click the pet to stop.
+- **Quiet time:** every pet sleeps and nobody says anything until it ends. What still matters is told afterwards.
+- **Pace** (Play page): *Calm* pets stroll, sit and nap, and never run, hop or chase. *Playful* ones dash about.
+
+## AI tools
+
+Connect a tool on the **AI tools** page and a pet tells you, in a bubble, when it needs you, hits a problem or is
+done. Click a bubble to put it away. The page also lists what each session is doing.
+
+| Tool | Works | Done | Needs you | Hit a problem |
+|---|---|---|---|---|
+| Claude Code | ✓ | ✓ | ✓ | ✓ |
+| Codex | ✓ | ✓ | ✓ | |
+| Copilot CLI | ✓ | ✓ | ✓ | ✓ |
+| Cursor (Mac, Linux) | ✓ | ✓ | | |
+| Gemini CLI (Mac, Linux) | ✓ | ✓ | ✓ | |
+
+- **Your own cast:** choose which pet speaks for which tool.
+- **Fewer interruptions:** short answers aren't announced, and while you focus only a tool that is stuck gets
+  through. The rest waits for your break, in one message. All of this can be changed.
+- **Use the wait:** if you turn it on, a pet offers to breathe with you when a tool has worked for 2 minutes.
+- **Codex** asks you to trust new hooks: type `/hooks` in it once. **Copilot** reads its hooks when it starts.
+
+**What it changes on your computer:** connecting adds a few hooks to the tool's own settings file (for Claude Code,
+`~/.claude/settings.json`) and keeps a copy of it beside it, ending in `.before-desktop-pets`. Disconnecting takes
+them out. Turn your tools off here before you uninstall Desktop Pets; hooks left behind do nothing.
+
+**What your pets know:** the tool, its state, and the project's folder. Never your prompts, your code or its answers.
+
+**Another tool, or your own script,** can take part by writing a file named `<tool>-<anything>` in the `signals`
+folder, next to your [pets folder](#your-pets), with `working`, `needs`, `failed` or `done` on the first line and a
+project folder on the second. On a Mac, after a long build:
+`printf 'done\n%s\n' "$PWD" > ~/Library/Application\ Support/DesktopPets/DesktopPets/signals/build-1`
+(only builds first marked `working` count towards the 30 seconds; choose *Every time* to hear about all of them).
+
 ## Playing with a pet on screen
 
 | You do | The pet does |
@@ -86,6 +132,7 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 | Click it 4 times fast | Gets annoyed and runs off |
 | Rest the mouse on it | Purrs: hearts float up, eyes close |
 | Drag it | Picks it up by the scruff; let go and it falls (or flies, if you throw it) |
+| Right-click it | Breathe, focus, quiet time, pace, or send it home |
 
 ## Sprite sheets
 
