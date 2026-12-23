@@ -19,6 +19,7 @@ from pathlib import Path
 
 import extract_frames
 from catalogue import clean_name
+from updater import urlopen
 
 URL = "https://desktop-pets-market.augustin-morval-pro.workers.dev"  # the deployed server (server/README.md). Empty: the app has no marketplace. PETS_MARKET_URL overrides it.
 AGENT = "DesktopPets"
@@ -154,7 +155,7 @@ def multipart(meta, files):
 class Market:
     """The server as the app uses it. Calls block: run them off the GUI thread."""
 
-    def __init__(self, prefs, url=None, opener=urllib.request.urlopen):
+    def __init__(self, prefs, url=None, opener=urlopen):
         self.prefs, self.opener = prefs, opener  # prefs: QSettings' value()/setValue()
         self.url = address(os.environ.get("PETS_MARKET_URL") or URL if url is None else url)
 
