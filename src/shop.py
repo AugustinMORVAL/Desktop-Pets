@@ -34,6 +34,7 @@ class Stage(Protocol):
     def configure(self, pet: str, size: float, chase: bool) -> None: ...
     def perform(self, pet: str, action: str) -> None: ...  # "call" | "treat" | "play" | "nap"
     def rename(self, old: str, new: str) -> None: ...      # a pet that is out keeps its window
+    def redraw(self, pet: str) -> None: ...                # its frames changed on disk
 
 
 def as_bool(v, default):
@@ -76,6 +77,7 @@ class Shop:
         self.store, self.stage = store, stage
         self.pets_out = set()
         self.subscribers = []
+        self.redrawn = None  # while subscribers are called after redraw(): the pet whose pictures to load again
         self.size = as_float(store.value("scale"), DEFAULT_SIZE)
         self.chase = as_bool(store.value("chase"), True)
         self._families = as_families(store.value("families"), set(self.names()))  # [(name, [pet])]
@@ -153,6 +155,14 @@ class Shop:
         for p in self.out():
             self.stage.perform(p, action)
         self._changed()
+
+    def redraw(self, pet):
+        """The pet's frames changed on disk: everything showing it loads them again."""
+        if self.is_out(pet):
+            self.stage.redraw(pet)
+        self.redrawn = pet
+        self._changed()
+        self.redrawn = None
 
     def add(self, pet, species):
         """A new pet joins the shelf and comes out."""

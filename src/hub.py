@@ -719,7 +719,7 @@ class PetRow(QFrame):
 
         self.looks_btn = button("", "icon", self.toggle_looks, QToolButton)
         show(self.looks_btn, "closed", "Animations")
-        self.looks_btn.setToolTip("See every animation of this pet")
+        self.looks_btn.setToolTip("See every animation of this pet, and fix its frames")
         self.rename_btn = button("", "icon", self.rename, QToolButton)
         show(self.rename_btn, "rename", "Rename")
         self.remove_btn = button("", "icon", self.remove, QToolButton)
@@ -734,14 +734,28 @@ class PetRow(QFrame):
         self.looks = AnimSheet(hub)
         self.looks.hide()
         outer.addWidget(self.looks)
+        self.frames_btn = button("Edit frames…", "ghost", self.edit_frames)
+        self.frames_btn.hide()
+        outer.addWidget(self.frames_btn, 0, Qt.AlignLeft)
+        self.manager = None  # the frame manager, once opened
         QuietTools(self)
 
     def toggle_looks(self):
         on = not self.looks.isVisible()
         self.looks.setVisible(on)
+        self.frames_btn.setVisible(on)
         show(self.looks_btn, "open" if on else "closed", "Animations")
         if on:
             self.looks.show_pet(self.pet)
+
+    def edit_frames(self):
+        from frame_editor import FrameManager  # here: it builds on this module
+        try:
+            self.manager = FrameManager(self.hub, self.pet)
+        except BadSheet as e:
+            self.frames_btn.setText(f"Couldn't open the frames: {e.reason}")
+            return
+        self.manager.open()
 
     def show_state(self):
         out = self.hub.shop.is_out(self.pet)
@@ -2334,9 +2348,10 @@ class Hub(QWidget):
         self.page["settings"].refresh()
 
     def refresh(self):
-        """The Shop changed: forget looks of pets that left, then let every page re-read it."""
+        """The Shop changed: forget looks of pets that left or were redrawn, then let every page re-read it."""
         names = set(self.shop.names())
-        self.looks = {k: v for k, v in self.looks.items() if not isinstance(k[0], str) or k[0] in names}
+        keep = names - {self.shop.redrawn}
+        self.looks = {k: v for k, v in self.looks.items() if not isinstance(k[0], str) or k[0] in keep}
         for p in self.page.values():
             p.refresh()
         out = len(self.shop.out())

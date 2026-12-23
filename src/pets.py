@@ -154,7 +154,7 @@ def ticker():
 class Pet(QWidget):
     """A pet's window on screen: draws what its PetLife decides. Interface used by the shop: Pet(name, size,
     chase, frame) where frame(anim, i) gives a frame's path, set_size, set_chase, perform(action) with an
-    INTERACTIONS action, place, dispose.
+    INTERACTIONS action, redraw(frame), place, dispose.
     Preferences are saved by the shop, never here."""
 
     def __init__(self, name, size, chase, frame):
@@ -168,9 +168,7 @@ class Pet(QWidget):
         self.setFocusPolicy(Qt.NoFocus)
         self.setWindowTitle(f"Desktop Pet - {name}")
 
-        self.raw = {(a, i): QPixmap(str(frame(a, i)))  # frame(anim, i) -> path, from the catalogue
-                    for a in catalogue.ANIMS for i in range(catalogue.FRAMES)}
-        self.cache = {}
+        self.load(frame)
         self.cache_key = None  # (size, pixel density) the cached sprites were scaled for
         self.pfont = QFont("Segoe UI Symbol" if IS_WIN else "Helvetica", -1, QFont.Bold)  # particle glyphs
         idle = self.raw[("idle", 0)]
@@ -181,7 +179,21 @@ class Pet(QWidget):
         self.topmost_t = 0.0
         ticker().add(self)
 
+    def load(self, frame):
+        self.raw = {(a, i): QPixmap(str(frame(a, i)))  # frame(anim, i) -> path, from the catalogue
+                    for a in catalogue.ANIMS for i in range(catalogue.FRAMES)}
+        self.cache = {}
+
     # ------------------------------------------------------------ the shop's interface
+    def redraw(self, frame):
+        """Its frames changed: draw the new ones from now on, wherever it is and whatever it is doing."""
+        self.load(frame)
+        idle = self.raw[("idle", 0)]
+        self.life.set_frame_size((idle.width(), idle.height()))  # moved cuts change the canvas
+        self.cache_key = None
+        self.apply(self.life.advance(0.0, ticker().world()))
+        self.update()
+
     def set_size(self, scale):
         self.apply(self.life.handle(Configure(size=scale), ticker().world()))
 
@@ -1005,7 +1017,7 @@ class PetsPanel(QWidget):
 
     def restock(self):
         """The Shop changed: rebuild the shelves if pets or families came or went, then redraw."""
-        names = set(self.shop.names())
+        names = set(self.shop.names()) - {self.shop.redrawn}
         self.looks = {p: v for p, v in self.looks.items() if p in names}
         self.small_looks = {p: v for p, v in self.small_looks.items() if p in names}
         sections = self.sections()
@@ -1230,6 +1242,9 @@ class QtStage:
 
     def rename(self, old, new):
         self.windows[new] = self.windows.pop(old)
+
+    def redraw(self, pet):
+        self.windows[pet][0].redraw(lambda a, i: self.stock.frame(pet, a, i))
 
 
 class Updates(QObject):
