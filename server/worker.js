@@ -223,20 +223,11 @@ async function removeCreator(env, id) {
   return json({ ok: true });
 }
 
-async function me(request, env) {
-  const id = await creatorOf(request);
-  const row = await env.DB.prepare("SELECT name, approved FROM creators WHERE id = ?").bind(id).first();
-  const own = async (table) =>
-    (await env.DB.prepare(`SELECT id, name FROM ${table} WHERE creator_id = ?`).bind(id).all()).results;
-  return json({ id, name: row?.name ?? "", approved: !!row?.approved, pets: await own("pets"), families: await own("families") });
-}
-
 // ---------------------------------------------------------------- routes
 const UUID = "([0-9a-f-]{36})", HASH = "([0-9a-f]{32})";
 const ROUTES = [
   ["GET", "/catalog", (rq, env) => catalog(env)],
   ["GET", `/(sheet|thumb)/${UUID}/([0-9a-f]{8})`, (rq, env, ctx, kind, id, v) => picture(env, ctx, kind, id, v)],
-  ["GET", "/me", (rq, env) => me(rq, env)],
   ["POST", "/pets", (rq, env) => sharePet(rq, env)],
   ["POST", "/families", (rq, env) => shareFamily(rq, env)],
   ["DELETE", `/pets/${UUID}`, async (rq, env, ctx, id) => removePet(env, id, await creatorOf(rq))],

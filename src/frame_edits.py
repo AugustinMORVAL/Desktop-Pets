@@ -6,7 +6,6 @@ from pathlib import Path
 
 import extract_frames
 from catalogue import BadSheet
-from extract_frames import COLS, ROWS
 
 MIN_BOX = 4  # sheet pixels: the smallest a crop can get
 

@@ -62,7 +62,7 @@ class FrameGrid(QWidget):
         small = qp.font()
         small.setPixelSize(10)
         normal = qp.font()
-        anim_now, i_now = m.place
+        anim_now = m.place[0]
         for anim in ROWS:
             name = self.rect_of(anim)
             qp.setFont(normal)
