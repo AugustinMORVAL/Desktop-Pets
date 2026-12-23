@@ -1,0 +1,154 @@
+import io
+import json
+import urllib.error
+
+import pytest
+from PIL import Image
+
+import extract_frames
+import market
+from catalogue import Catalogue
+from market import Market, MarketError, SharedPet
+
+
+class Prefs(dict):
+    def value(self, key, default=None):
+        return self.get(key, default)
+
+    def setValue(self, key, value):
+        self[key] = value
+
+
+class Server:
+    """Answers by (method, path); keeps what it was sent."""
+
+    def __init__(self, answers):
+        self.answers, self.sent = answers, []
+
+    def __call__(self, request, timeout):
+        self.sent.append(request)
+        answer = self.answers[request.get_method(), request.full_url.removeprefix("https://market.test")]
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
+
+
+def make_market(answers, **prefs):
+    server = Server(answers)
+    return Market(Prefs(prefs), url="https://market.test/", opener=server), server
+
+
+def webp(sheet, path):
+    png = sheet(path.with_suffix(".png"))
+    Image.open(png).save(path, "WEBP", lossless=True)
+    return path.read_bytes()
+
+
+def test_the_key_is_only_sent_over_https_or_to_this_computer():
+    assert market.address("https://pets.example.workers.dev/") == "https://pets.example.workers.dev"
+    assert market.address("http://127.0.0.1:8787") == "http://127.0.0.1:8787"
+    for bad in ("", "http://pets.example.com", "file:///etc", "http://localhost.evil.com", "ftp://x"):
+        assert market.address(bad) == ""
+    assert not Market(Prefs(), url="").available
+
+
+def test_the_key_is_made_once_and_others_see_only_its_hash():
+    m, _ = make_market({})
+    assert m.creator_id == ""
+    key = m.key()
+    assert key == m.key() and len(key) == 64 and len(m.creator_id) == 32 and m.creator_id not in key
+    assert not m.set_key("nope")
+    assert m.set_key("AB" * 32) and m.key() == "ab" * 32
+
+
+def test_a_taken_name_gets_the_creators():
+    assert market.local_name(set(), "olive", "Zoé") == "olive"
+    assert market.local_name({"olive"}, "olive", "Zoé") == "olive_zoe"
+    assert market.local_name({"olive", "olive_zoe"}, "olive", "Zoé") == "olive_2"
+    assert market.local_name(set(), "../../etc", "x") == "etc"
+
+
+def test_share_sends_the_sheet_and_a_preview_and_remembers_the_listing(tmp_path, sheet):
+    folder = tmp_path / "cat" / "olive"
+    sheet(folder / "sheet.png")
+    (folder / "pet.json").write_text(json.dumps({"flip": ["idle"], "note": "mine"}))
+    m, server = make_market({("POST", "/pets"): {"id": "abc", "version": "v1", "status": "pending"}},
+                            **{"market/name": "Zoé"})
+    assert m.share_pet(folder, "olive", "cat") == "pending"
+    request = server.sent[0]
+    assert request.get_header("Authorization") == f"Bearer {m.key()}"
+    assert b'"agreed": true' in request.data and b'"flip": ["idle"]' in request.data
+    assert b'"note"' not in request.data and request.data.count(b"WEBP") == 2
+    assert market.origin(folder) == {"id": "abc", "version": "v1", "creator": m.creator_id, "by": "Zoé"}
+    assert extract_frames.config(folder)["note"] == "mine"
+    m.share_pet(folder, "olive", "cat")  # again: the server is told which listing to update
+    assert b'"id": "abc"' in server.sent[1].data
+
+
+def test_someone_elses_pet_is_not_shared_again(tmp_path, sheet):
+    folder = tmp_path / "cat" / "olive"
+    sheet(folder / "sheet.png")
+    market.set_origin(folder, {"id": "abc", "creator": "theirs", "by": "Zoé"})
+    m, server = make_market({}, **{"market/name": "Thief"})
+    with pytest.raises(MarketError, match="Zoé"):
+        m.share_pet(folder, "olive", "cat")
+    assert server.sent == []
+
+
+def test_the_shelf_leaves_out_entries_that_make_no_sense():
+    good = {"id": "1", "name": "Olive", "species": "cat", "version": "v", "creator": "c", "by": "Zoé",
+            "downloads": 3, "config": {}}
+    m, _ = make_market({("GET", "/catalog"): {"pets": [good, {"id": "2"}, None],
+                                              "families": [{"id": "f", "name": "Owls", "creator": "c", "by": "H",
+                                                            "pets": ["1"]}, {}]}})
+    pets, families = m.shelf()
+    assert [p.name for p in pets] == ["olive"] and families[0].pets == ("1",)
+
+
+def test_errors_are_words_for_the_user():
+    refused = urllib.error.HTTPError("u", 429, "no", {}, io.BytesIO(b'{"error": "Too many are waiting."}'))
+    m, _ = make_market({("GET", "/catalog"): refused})
+    with pytest.raises(MarketError, match="Too many are waiting."):
+        m.shelf()
+    m, _ = make_market({("GET", "/catalog"): urllib.error.URLError("down")})
+    with pytest.raises(MarketError, match="Couldn't reach"):
+        m.shelf()
+    m, _ = make_market({("GET", "/catalog"): b"<html>"})
+    with pytest.raises(MarketError, match="makes no sense"):
+        m.shelf()
+
+
+def test_a_downloaded_pet_is_cut_with_its_settings_and_says_who_made_it(tmp_path, sheet):
+    data = webp(sheet, tmp_path / "src" / "sheet.webp")
+    stock = Catalogue(tmp_path / "pets", lambda p: False)
+    (tmp_path / "pets").mkdir()
+    pet = SharedPet("abc", "olive", "cat", "v1", "them", "Zoé", 0,
+                    {"flip": "all", "from": {"id": "forged"}, "other": 1})
+    m, _ = make_market({("GET", "/sheet/abc/v1"): data})
+    draft = m.download(pet, stock)
+    entry = stock.adopt(draft, "olive", "cat")
+    folder = stock.folder_of(entry.name)
+    assert market.origin(folder) == {"id": "abc", "version": "v1", "creator": "them", "by": "Zoé"}
+    assert extract_frames.config(folder).keys() == {"flip", "from"}
+    assert extract_frames.up_to_date(folder)
+
+
+@pytest.mark.parametrize("data", [b"not an image", b"RIFF\x00\x00\x00\x00WEBPjunk"])
+def test_a_damaged_download_leaves_nothing_behind(tmp_path, data):
+    stock = Catalogue(tmp_path, lambda p: False)
+    m, _ = make_market({("GET", "/sheet/abc/v1"): data})
+    with pytest.raises(MarketError):
+        m.download(SharedPet("abc", "olive", "cat", "v1", "them", "H", 0, {}), stock)
+    assert not list(tmp_path.rglob("sheet.*"))
+
+
+def test_a_big_png_is_converted_to_fit(tmp_path, sheet, monkeypatch):
+    folder = tmp_path / "cat" / "olive"
+    sheet(folder / "sheet.png")
+    data, preview, config = market.pack(folder)
+    assert market.is_webp(data) and market.is_webp(preview) and config == {}
+    strip = Image.open(io.BytesIO(preview))
+    assert strip.height == market.PREVIEW_H and strip.width % 6 == 0
+    monkeypatch.setattr(market, "MAX_SHEET", 10)
+    with pytest.raises(MarketError, match="too big"):
+        market.pack(folder)

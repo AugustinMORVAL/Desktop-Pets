@@ -1,0 +1,49 @@
+# The marketplace server
+
+A Cloudflare Worker that stores what people share: D1 for who shared what, KV for the pictures
+([why](../docs/adr/0003-marketplace-on-cloudflare.md)). It fits the free plan.
+
+## Put it online (once, about 10 minutes)
+
+A merge to `main` that changes `server/` deploys it ([market.yml](../.github/workflows/market.yml)). Do this first:
+
+1. Make a free [Cloudflare account](https://dash.cloudflare.com/sign-up), then open **Workers & Pages** once and
+   choose your `workers.dev` subdomain.
+2. Create an [API token](https://dash.cloudflare.com/profile/api-tokens) from the **Edit Cloudflare Workers**
+   template, and add the **D1: Edit** permission to it.
+3. Add three repository secrets (GitHub: **Settings → Secrets and variables → Actions**):
+
+   | Secret | What it is |
+   |---|---|
+   | `CLOUDFLARE_API_TOKEN` | the token from step 2 |
+   | `CLOUDFLARE_ACCOUNT_ID` | the account ID, on the Workers & Pages overview |
+   | `MARKET_ADMIN_KEY` | your moderation password, 12 characters or more; make it long |
+
+4. Merge. If the change is already merged: **Actions → Marketplace → Run workflow**.
+
+The first run creates the database and the storage, and commits the server's address into `URL` in
+[`src/market.py`](../src/market.py). Installed apps get the marketplace with the next
+[release](../docs/RELEASING.md). While `URL` is empty, the app has no marketplace.
+
+From your own computer instead: `npx wrangler login`, then `ADMIN_KEY='your password' node deploy.js`.
+
+## Moderate
+
+Open `<address>/admin` and type the password. A new creator's pets stay hidden until you press **Approve**; after
+that their pets appear as soon as they share them. **Reject** and **Remove** delete for good.
+
+## Work on it
+
+```bash
+node --test test.js                                                  # the tests, no account needed
+npx wrangler d1 execute DB --local --file=schema.sql                 # a local database
+npx wrangler dev --var ADMIN_KEY:local-test-password                 # http://localhost:8787
+PETS_MARKET_URL=http://localhost:8787 python ../src/pets.py          # the app against it
+```
+
+## Limits
+
+- Free plan: 1 GB of pictures (roughly 2,000 pets), 100,000 requests and 1,000 new files a day. Past a limit,
+  requests fail until the next day.
+- A shared sheet is at most 2 MB (the app converts larger PNGs), and at most 100 pets wait for approval at once.
+- One request lists the 500 newest pets; add paging past that.

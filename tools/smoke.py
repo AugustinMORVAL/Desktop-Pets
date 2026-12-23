@@ -4,6 +4,8 @@
     QT_QPA_PLATFORM=offscreen python tools/smoke.py   (Linux CI)
 Uses a throwaway settings scope and a copy of assets/pets/, so it never touches your own pets or their settings.
 """
+import io
+import json
 import os
 import shutil
 import sys
@@ -17,6 +19,7 @@ from PySide6.QtGui import QImage, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+os.environ["PETS_MARKET_URL"] = "https://market.invalid"  # a pretend marketplace, never a real one
 errors = []
 sys.excepthook = lambda *e: errors.append("".join(traceback.format_exception(*e)))
 
@@ -37,6 +40,27 @@ NEWER = (b'{"tag_name": "v99.0.0", "html_url": "https://example.invalid/r", "dra
 updates.fetch = lambda url: NEWER  # never GitHub: a pretend release, newer than any
 announced = []
 updates.announce = announced.append
+market = panel.hub.market
+posted = []
+
+
+def pretend_market(request, timeout):
+    """The server's answers: Zoé shares two pets and their family."""
+    path = request.full_url.removeprefix("https://market.invalid")
+    sheet = ROOT / "assets" / "pets" / "raccoon" / "rascal" / "sheet.webp"
+    if request.get_method() != "GET":
+        posted.append((request.get_method(), path, request.data))
+        return io.BytesIO(json.dumps({"id": "mine", "version": "v1", "status": "pending", "ok": True}).encode())
+    if path == "/catalog":
+        pet = {"species": "raccoon", "version": "v1", "creator": "h", "by": "Zoé", "downloads": 2, "config": {}}
+        return io.BytesIO(json.dumps({
+            "pets": [{**pet, "id": "p1", "name": "bandito"}, {**pet, "id": "p2", "name": "biscuit"}],
+            "families": [{"id": "f1", "name": "Masks", "creator": "h", "by": "Zoé", "pets": ["p1", "p2"]}],
+        }).encode())
+    return io.BytesIO(sheet.read_bytes())  # a sheet, and good enough as a preview
+
+
+market.opener = pretend_market
 
 
 def check(ok, what):
@@ -266,6 +290,68 @@ def update_found():
 
 def announced_once():
     check(len(announced) == 1, "updates: a version is announced only once")
+    marketplace()
+
+
+def settled(jobs, then):
+    """Runs then() once the marketplace's background work is done."""
+    def poll():
+        QTimer.singleShot(50, poll) if jobs.busy else then()
+    QTimer.singleShot(50, poll)
+
+
+def marketplace():
+    hub = panel.hub
+    hub.present()
+    hub.go("market")
+    settled(hub.page["market"].jobs, market_listed)
+
+
+def market_listed():
+    page = panel.hub.page["market"]
+    check(set(page.cards) == {"p1", "p2"}, "market: the shared pets are listed")
+    page.cards["p1"].action.click()
+    settled(page.jobs, market_added)
+
+
+def market_added():
+    hub, shop = panel.hub, panel.shop
+    page = hub.page["market"]
+    check("bandito" in shop.names() and shop.is_out("bandito"), "market: Add brings the pet into the shop and out")
+    check(not page.cards["p1"].action.isEnabled(), "market: an added pet can't be added twice")
+    check("by Zoé" in hub.page["pets"].rows["bandito"].sub.text(), "market: the pet says who made it")
+    check(hub.page["pets"].rows["bandito"].share_btn.isHidden(), "market: someone else's pet can't be shared")
+    page.show_tab("families")
+    page.cards["f1"].action.click()
+    settled(page.jobs, family_added)
+
+
+def family_added():
+    hub, shop = panel.hub, panel.shop
+    family = shop.family("Masks")
+    check(family is not None and set(family.pets) == {"bandito", "biscuit_zoe"},
+          "market: a family brings the pets you don't have; a taken name gets its creator's")
+    hub.share_pet("honey")
+    dialog = hub.dialog
+    check(not dialog.share_btn.isEnabled(), "share: needs a name and a yes")
+    dialog.name.setText("Smoke")
+    dialog.agree.setChecked(True)
+    dialog.share_btn.click()
+    settled(dialog.jobs, shared)
+
+
+def shared():
+    hub = panel.hub
+    check([p[:2] for p in posted] == [("POST", "/pets")] and b"Smoke" in posted[0][2], "share: the pet is sent")
+    check("approved" in hub.dialog.line.text(), "share: says it waits for approval")
+    hub.dialog.share_btn.click()  # Done
+    check(hub.page["pets"].rows["honey"].share_btn.text().endswith("Shared"), "share: the row says Shared")
+    hub.go("settings")
+    hub.page["settings"].show_section("market")
+    global bare
+    bare = pets.Hub(panel.shop, panel.catalogue, pets.SIZES, quit=app.quit)
+    check("market" not in bare.page and bare.page["pets"].rows["honey"].share_btn is None,
+          "no server address: no marketplace anywhere")
     second_launch()
 
 
@@ -288,6 +374,8 @@ def opened_again():
     app.quit()
 
 
+# a check that raises inside a timer breaks the chain and would leave the app running: give up instead
+QTimer.singleShot(90_000, lambda: (errors.append("failed: gave up after 90 s"), app.quit()))
 # after the app's own first look (Updates.FIRST), so the two can't overlap
 QTimer.singleShot(pets.Updates.FIRST + 600, lambda: when_idle(look_for_update))
 app.exec()

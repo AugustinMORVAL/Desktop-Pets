@@ -27,6 +27,7 @@ import catalogue
 import updater
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
 from hub import Hub, chosen_species, remove_pet, rename_pet
+from market import Market
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from shop import Shop
 
@@ -1380,7 +1381,8 @@ def build_tray(app, root=None):
     tray.setToolTip("Desktop Pets")
     updates = Updates(QSettings(), app.quit)
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
-              autostart=(autostart_enabled, set_autostart) if IS_WIN else None, updates=updates)
+              autostart=(autostart_enabled, set_autostart) if IS_WIN else None, updates=updates,
+              market=Market(QSettings()))
     panel.hub = hub
 
     def open_window(page="home"):

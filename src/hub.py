@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
+from market import origin
 from pet_life import SCREEN_FPS
 from sheet_prompt import AI_TOOLS, prefills, sheet_prompt, tool_url
 from shop import FamilyError
@@ -134,6 +135,8 @@ QToolButton#chip {
 QToolButton#chip:hover { background: rgba(255, 255, 255, 21); }
 QToolButton#chip:checked { background: ACCENT; border-color: ACCENT; color: ACCENT_INK; font-weight: 600; }
 QLabel#chipSpecies { color: #c5c5c5; font-size: 12px; font-weight: 600; padding-top: 6px; }
+QPushButton#link { background: transparent; border: none; padding: 0; color: #f3b37a; font-size: 12px; text-align: left; }
+QPushButton#link:hover { color: ACCENT; text-decoration: underline; }
 QLineEdit, QComboBox {
     background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18);
     border-bottom: 1px solid rgba(255, 255, 255, 140); border-radius: 4px; padding: 5px 10px;
@@ -209,6 +212,7 @@ GLYPHS = {"pets": ("\uEB51", "🐶"), "families": ("\uE716", "🏠"), "add": ("\
           "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
           "members": ("\uE716", "🐾"), "closed": ("\uE76C", "▸"), "open": ("\uE70D", "▾"),
           "home": ("\uE80F", "⌂"), "general": ("\uE713", "⚙"), "appearance": ("\uE790", "🎨"), "about": ("\uE946", "ℹ"), "back": ("\uE72B", "←"),
+          "market": ("\uE719", "🛍"), "share": ("\uE72D", "↗"),
           "website": ("\uE774", "🌐"), "code": ("\uE943", "</>"), "issue": ("\uEBE8", "🐞"), "changelog": ("\uE81C", "🕘"), "copy": ("\uE8C8", "⧉")}
 _icon_font = []
 
@@ -706,7 +710,8 @@ class PetRow(QFrame):
         self.edit.hide()
         self.edit.returnPressed.connect(self.save)
         self.edit.installEventFilter(self)
-        self.sub = label("", "rowSub")
+        self.sub = label("", "rowSub", wordWrap=True)
+        self.sub.setTextFormat(Qt.PlainText)  # may name a marketplace creator
         self.dot = Dot()
         status = QHBoxLayout()
         status.setSpacing(6)
@@ -729,8 +734,13 @@ class PetRow(QFrame):
         self.disarm.timeout.connect(lambda: self.arm(False))
         self.switch = Switch(tip="Out on screen / at home")
         self.switch.toggled.connect(lambda _: hub.shop.toggle(pet))
-        for w in (self.looks_btn, self.rename_btn, self.remove_btn, self.switch):
-            lay.addWidget(w, 0, Qt.AlignVCenter)
+        self.share_btn = None
+        if hub.market:
+            self.share_btn = button("", "icon", lambda: hub.share_pet(pet), QToolButton)
+            self.share_btn.setToolTip("Share this pet on the marketplace")
+        for w in (self.looks_btn, self.share_btn, self.rename_btn, self.remove_btn, self.switch):
+            if w:
+                lay.addWidget(w, 0, Qt.AlignVCenter)
         self.looks = AnimSheet(hub)
         self.looks.hide()
         outer.addWidget(self.looks)
@@ -764,9 +774,16 @@ class PetRow(QFrame):
         self.switch.blockSignals(False)
         self.dot.set_on(out)
         self.dot.setVisible(not self.sub.property("error"))
+        found = self.hub.origin(self.pet)
+        theirs = bool(found) and found["creator"] != self.hub.market.creator_id
+        if self.share_btn:
+            self.share_btn.setVisible(not theirs)  # someone else's pet is theirs to share
+            show(self.share_btn, "share", "Shared" if found else "Share")
         if self.sub.property("error"):
             return
         where = "Out on screen" if out else "Napping at home"
+        if theirs:
+            where += f"  ·  by {found['by']}"
         fams = self.hub.shop.families_of(self.pet)
         self.sub.setText(where + (f"  ·  in {', '.join(fams)}" if fams else ""))
 
@@ -970,8 +987,14 @@ class FamilyBox(QFrame):
         self.remove_btn.setToolTip("Delete this family (its pets stay in the shop)")
         self.disarm = QTimer(self, singleShot=True, interval=4000)
         self.disarm.timeout.connect(lambda: self.arm(False))
-        for w in (self.let_btn, self.pets_btn, self.rename_btn, self.remove_btn):
-            head.addWidget(w, 0, Qt.AlignVCenter)
+        self.share_btn = None
+        if self.hub.market:
+            self.share_btn = button("", "icon", lambda: self.hub.share_family(self.name), QToolButton)
+            show(self.share_btn, "share")
+            self.share_btn.setToolTip("Share this family on the marketplace")
+        for w in (self.let_btn, self.pets_btn, self.share_btn, self.rename_btn, self.remove_btn):
+            if w:
+                head.addWidget(w, 0, Qt.AlignVCenter)
         outer.addLayout(head)
         QuietTools(self)
 
@@ -1013,6 +1036,8 @@ class FamilyBox(QFrame):
         self.let_btn.setObjectName("ghost" if out else "primary")
         self.let_btn.setEnabled(bool(fam.pets))
         repolish(self.let_btn)
+        if self.share_btn:
+            self.share_btn.setEnabled(bool(fam.pets))
         if self.sub.property("error"):
             return
         if not fam.pets:
@@ -1805,16 +1830,18 @@ def system_info(hub):
 class SettingsPage(QWidget):
     """Settings, after OhMyGame's: the window's sidebar turns into the list of sections (General, Appearance,
     About) with a way back; each section is a title, then groups of rows."""
-    SECTIONS = (("general", "General"), ("appearance", "Appearance"), ("about", "About"))
-
     def __init__(self, hub, autostart, quit):
         super().__init__()
         self.hub = hub
         self.stack = QStackedWidget()
         self.section = {}
-        for key, title, build in (("general", "General", lambda lay: self.general(lay, autostart, quit)),
-                                  ("appearance", "Appearance", self.appearance),
-                                  ("about", "About", self.about)):
+        sections = [("general", "General", lambda lay: self.general(lay, autostart, quit)),
+                    ("appearance", "Appearance", self.appearance),
+                    ("about", "About", self.about)]
+        if hub.market:
+            sections.insert(2, ("market", "Marketplace", self.marketplace))
+        self.SECTIONS = tuple((key, title) for key, title, _ in sections)
+        for key, title, build in sections:
             body, lay = page_body()
             lay.setSpacing(8)
             head = QHBoxLayout()  # the title, a little paw beside it: Settings stays plain, no shop front
@@ -1921,6 +1948,10 @@ class SettingsPage(QWidget):
         self.zoom_box = choice([(z, f"{round(z * 100)}%") for z in ZOOMS], hub.zoom, hub.set_zoom)
         add_row(box, setting("Zoom", "Or press Ctrl + and Ctrl −; Ctrl 0 puts it back.", self.zoom_box))
 
+    def marketplace(self, lay):
+        from market_page import profile_settings  # here: it builds on this module
+        self.profile_name = profile_settings(self.hub, lay)
+
     def about(self, lay):
         hub = self.hub
         head = QHBoxLayout()
@@ -1966,6 +1997,8 @@ class SettingsPage(QWidget):
         self.zoom_box.blockSignals(True)
         self.zoom_box.setCurrentIndex(max(0, ZOOMS.index(self.hub.zoom)))
         self.zoom_box.blockSignals(False)
+        if self.hub.market and not self.profile_name.hasFocus():
+            self.profile_name.setText(self.hub.market.name)
 
 
 # ---------------------------------------------------------------- Home page
@@ -2222,10 +2255,11 @@ def native_frame(w, mica):
 class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
-    def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None):
+    def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None):
         super().__init__(objectName="hub")
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
+        self.market = market if market and market.available else None  # None: no marketplace anywhere
         self.setWindowTitle("Desktop Pets")
         if icon is not None:
             self.setWindowIcon(icon)
@@ -2270,6 +2304,9 @@ class Hub(QWidget):
         self.page = {}
         top = (("home", "Home", HomePage(self)), ("pets", "Pets", PetsPage(self)), ("families", "Families", FamiliesPage(self)),
                ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes)))
+        if self.market:
+            from market_page import MarketPage  # here: it builds on this module
+            top = (*top[:4], ("market", "Marketplace", MarketPage(self)), *top[4:])
         bottom = (("settings", "Settings", SettingsPage(self, autostart, quit)),)
         for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
             for key, text, page in items:
@@ -2323,6 +2360,21 @@ class Hub(QWidget):
         for b in self.nav.buttons():
             b.setChecked(b.key == key)
         self.tick(advance=False)
+
+    # the marketplace
+    def origin(self, pet):
+        """Where a pet came from, if it was shared (market.origin); None without a marketplace."""
+        return origin(self.catalogue.folder_of(pet)) if self.market else None
+
+    def share_pet(self, pet):
+        from market_page import share_pet_dialog
+        self.dialog = share_pet_dialog(self, pet)
+        self.dialog.open()
+
+    def share_family(self, name):
+        from market_page import share_family_dialog
+        self.dialog = share_family_dialog(self, name)
+        self.dialog.open()
 
     def back(self):
         """Out of Settings, to the page it was opened from."""

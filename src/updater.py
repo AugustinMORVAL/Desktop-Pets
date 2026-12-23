@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,7 @@ API = "https://api.github.com/repos/{repo}/releases/latest"
 AGENT = "DesktopPets-updater"
 TIMEOUT = 5  # seconds, for the check; a download allows longer between chunks
 ASSETS = {"win": "DesktopPets-Setup.exe", "mac": "DesktopPets-mac.dmg"}
+MAC_CERTS = "/etc/ssl/cert.pem"  # every Mac has it
 SILENT = ("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART")  # Inno Setup: no questions; it closes and relaunches the app
 
 
@@ -55,10 +57,19 @@ def platform_key(platform=sys.platform):
     return None
 
 
+def urlopen(request, timeout):
+    """urllib's, that also trusts the Mac's own certificates. The built app's OpenSSL looks for them where only a
+    python.org Python puts them, so without this every HTTPS request fails on most Macs."""
+    context = ssl.create_default_context()
+    if sys.platform == "darwin" and os.path.exists(MAC_CERTS):
+        context.load_verify_locations(MAC_CERTS)
+    return urllib.request.urlopen(request, timeout=timeout, context=context)
+
+
 def http_get(url, timeout=TIMEOUT):
     """The real fetch: the response body as bytes. Raises on any failure; callers catch."""
     req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urlopen(req, timeout) as r:
         return r.read()
 
 
@@ -99,7 +110,7 @@ def can_self_install(release=None, platform=sys.platform, frozen=None):
 
 
 def open_download(url):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=30)
+    return urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), 30)
 
 
 def download(release, progress=None, opener=open_download, folder=None):

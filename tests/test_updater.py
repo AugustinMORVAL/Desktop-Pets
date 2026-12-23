@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import sys
 
 import pytest
 
@@ -133,3 +134,13 @@ def test_the_installer_runs_silently_on_its_own(tmp_path):
     def refuse(cmd, **kw):
         raise OSError("blocked")
     assert updater.launch_installer(tmp_path / "setup.exe", refuse) is False
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the Mac's certificate file")
+def test_on_a_mac_certificates_are_found_where_the_built_app_has_none(monkeypatch):
+    monkeypatch.setenv("SSL_CERT_FILE", "/nowhere")  # what the built app sees on a Mac without python.org's Python
+    monkeypatch.setenv("SSL_CERT_DIR", "/nowhere")
+    seen = []
+    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda request, **kw: seen.append(kw["context"]))
+    updater.urlopen("https://example.invalid", 1)
+    assert seen[0].cert_store_stats()["x509_ca"] > 0
