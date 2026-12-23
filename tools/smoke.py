@@ -50,7 +50,7 @@ def pretend_market(request, timeout):
     sheet = ROOT / "assets" / "pets" / "raccoon" / "rascal" / "sheet.webp"
     if request.get_method() != "GET":
         posted.append((request.get_method(), path, request.data))
-        return io.BytesIO(json.dumps({"id": "mine", "version": "v1", "status": "pending", "ok": True}).encode())
+        return io.BytesIO(json.dumps({"id": "mine", "version": "v1", "ok": True}).encode())
     if path == "/catalog":
         pet = {"species": "raccoon", "version": "v1", "creator": "h", "by": "Zoé", "downloads": 2, "config": {}}
         return io.BytesIO(json.dumps({
@@ -343,7 +343,7 @@ def family_added():
 def shared():
     hub = panel.hub
     check([p[:2] for p in posted] == [("POST", "/pets")] and b"Smoke" in posted[0][2], "share: the pet is sent")
-    check("approved" in hub.dialog.line.text(), "share: says it waits for approval")
+    check("find" in hub.dialog.line.text(), "share: says everyone can find it")
     hub.dialog.share_btn.click()  # Done
     check(hub.page["pets"].rows["honey"].share_btn.text().endswith("Shared"), "share: the row says Shared")
     hub.go("settings")

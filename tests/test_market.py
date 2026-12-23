@@ -72,9 +72,9 @@ def test_share_sends_the_sheet_and_a_preview_and_remembers_the_listing(tmp_path,
     folder = tmp_path / "cat" / "olive"
     sheet(folder / "sheet.png")
     (folder / "pet.json").write_text(json.dumps({"flip": ["idle"], "note": "mine"}))
-    m, server = make_market({("POST", "/pets"): {"id": "abc", "version": "v1", "status": "pending"}},
+    m, server = make_market({("POST", "/pets"): {"id": "abc", "version": "v1"}},
                             **{"market/name": "Zoé"})
-    assert m.share_pet(folder, "olive", "cat") == "pending"
+    m.share_pet(folder, "olive", "cat")
     request = server.sent[0]
     assert request.get_header("Authorization") == f"Bearer {m.key()}"
     assert b'"agreed": true' in request.data and b'"flip": ["idle"]' in request.data

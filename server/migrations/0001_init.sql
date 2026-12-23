@@ -1,3 +1,4 @@
+-- IF NOT EXISTS: the database deployed before migrations already has these tables.
 CREATE TABLE IF NOT EXISTS creators (
   id TEXT PRIMARY KEY,              -- a hash of the creator's key
   name TEXT NOT NULL,

@@ -517,8 +517,8 @@ class ShareDialog(QDialog):
     """Puts a pet or a family on the marketplace: who it is shared as, a yes that it is yours to share, and Share."""
 
     def __init__(self, hub, what, members, send, shared_id=None):
-        """members: the pets to show. send(): does the sharing, off the GUI thread; returns "published" or
-        "pending". shared_id: the pet's listing, when it is already on the marketplace."""
+        """members: the pets to show. send(): does the sharing, off the GUI thread.
+        shared_id: the pet's listing, when it is already on the marketplace."""
         super().__init__(hub, objectName="hub")
         self.hub, self.what, self.members, self.send, self.shared_id = hub, what, members, send, shared_id
         self.market = hub.market
@@ -589,13 +589,12 @@ class ShareDialog(QDialog):
         self.jobs.run(self.send, self.shared)
         self.check()
 
-    def shared(self, status, error):
+    def shared(self, _, error):
         if error:
             tell(self.line, error, error=True)
         else:
             self.sent = True
-            tell(self.line, f"Shared: everyone can find {self.what} now." if status == "published" else
-                 f"Sent. {self.what} shows up once it is approved. You only need approving once.")
+            tell(self.line, f"Shared: everyone can find {self.what} now.")
             self.share_btn.setText("Done")
             self.cancel_btn.hide()
             self.stop_btn.hide()

@@ -60,15 +60,14 @@ export default `<!DOCTYPE html>
     return box;
   }
 
-  function card(c, taken) {
+  function card(c, names) {
     const box = el("div", "card"), head = el("div", "head"), pets = el("div", "pets");
     head.append(el("b", "", c.name));
-    if (!c.approved) head.append(act("Approve", "primary", "POST", "/admin/approve/" + c.id));
-    head.append(act(c.approved ? "Remove creator" : "Reject", "danger", "DELETE", "/admin/creators/" + c.id,
+    head.append(act("Remove creator", "danger", "DELETE", "/admin/creators/" + c.id,
                     "Delete " + c.name + " and everything they shared?"));
     box.append(head);
-    if (!c.approved && taken.has(c.name.toLowerCase())) {
-      box.append(el("div", "warn", "An approved creator already uses this name: this is someone else, or their new key."));
+    if (names.filter((n) => n === c.name.toLowerCase()).length > 1) {
+      box.append(el("div", "warn", "Another creator uses this name too: someone else, or their new key."));
     }
     if (c.families.length) box.append(el("div", "sub", "Families: " + c.families.join(", ")));
     for (const p of c.pets) {
@@ -87,11 +86,9 @@ export default `<!DOCTYPE html>
       const { creators } = await call("GET", "/admin/list");
       sessionStorage.setItem("key", key);
       $("login").hidden = true;
-      const waiting = creators.filter((c) => !c.approved), ok = creators.filter((c) => c.approved);
-      const taken = new Set(ok.map((c) => c.name.toLowerCase()));
-      $("list").replaceChildren(
-        el("h2", "", "Waiting for approval (" + waiting.length + ")"), ...waiting.map((c) => card(c, taken)),
-        el("h2", "", "Approved (" + ok.length + ")"), ...ok.map((c) => card(c, taken)));
+      const names = creators.map((c) => c.name.toLowerCase());
+      $("list").replaceChildren(el("h2", "", "Newest first (" + creators.length + ")"),
+                                ...creators.map((c) => card(c, names)));
       $("status").textContent = "";
     } catch (e) {
       $("status").textContent = e.message;
