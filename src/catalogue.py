@@ -1,6 +1,6 @@
 """The pets folder on disk: every pet's sprite sheet, frames and species. No Qt here (docs/adr/0001).
 
-    <root>/<species>/<name>/   sheet.*, optional pet.json (flip) and frames/ cut from the sheet
+    <root>/<species>/<name>/   sheet.*, optional pet.json (flip, frame edits: see frame_edits.py) and frames/ cut from the sheet
 
 A pet's species is the folder it sits in; a pet with no species of its own lives in <root>/<name>/<name>/.
 (Families are lineups the user builds in the shop, not folders.) Pet names are unique across species: the shop knows a pet by its name alone."""
@@ -150,6 +150,9 @@ class Catalogue:
     def sheet(self, name) -> Path | None:
         """The sprite sheet a pet is cut from."""
         return extract_frames.sheet_of(self._folder(name))
+
+    def folder_of(self, name) -> Path:
+        return self._folder(name)
 
     def unpack(self, sheet: Path) -> Draft:
         """Copy a sheet into root/.incoming/<id>/ and cut it. Raises BadSheet, leaving nothing behind."""

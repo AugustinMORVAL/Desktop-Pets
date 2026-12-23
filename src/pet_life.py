@@ -337,6 +337,12 @@ class PetLife:
         return (self.held or self.airborne or s is None or isinstance(s, (Move, Chase))
                 or (isinstance(s, Pose) and s.fps >= 8))
 
+    def set_frame_size(self, frame_size):
+        """The frames were cut anew: same height on screen, new shape."""
+        size = self.scale * self.src_h / REF_H
+        self.src_w, self.src_h = frame_size
+        self.set_size(size)
+
     def set_size(self, size):
         self.scale = size * REF_H / self.src_h
         self.sw = max(1, round(self.src_w * self.scale))

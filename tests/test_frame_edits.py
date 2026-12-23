@@ -1,0 +1,90 @@
+import json
+
+import pytest
+
+import extract_frames
+from catalogue import ANIMS, FRAMES, Catalogue
+from frame_edits import FrameEdits
+
+
+@pytest.fixture
+def pet(tmp_path, sheet):
+    folder = tmp_path / "cat" / "cat"
+    sheet(folder / "sheet.png")
+    Catalogue(tmp_path, lambda p: False).pets()  # cuts the frames
+    return folder
+
+
+def frames(folder, anim):
+    return [(folder / "frames" / f"{anim}_{i}.png").read_bytes() for i in range(FRAMES)]
+
+
+def everything(folder):
+    return [frames(folder, a) for a in ANIMS]
+
+
+def test_places_swap_copy_and_mirror_across_animations(pet):
+    walk, run = frames(pet, "walk"), frames(pet, "run")
+    e = FrameEdits(pet)
+    e.swap(("walk", 0), ("run", 1))
+    assert (frames(pet, "walk")[0], frames(pet, "run")[1]) == (run[1], walk[0])
+    e.copy(("walk", 2), ("walk", 3))
+    assert frames(pet, "walk")[3] == walk[2]
+    e.mirror(("walk", 4))
+    assert frames(pet, "walk")[4] != walk[4] and e.slot(("walk", 4)) == ("walk", 4, True)
+    assert extract_frames.up_to_date(pet)
+    assert FrameEdits(pet).layout == e.layout  # kept for the next launch
+
+
+def test_animations_swap_and_reset(pet):
+    walk, run = frames(pet, "walk"), frames(pet, "run")
+    e = FrameEdits(pet)
+    e.swap_anims("walk", "run")
+    assert (frames(pet, "walk"), frames(pet, "run")) == (run, walk)
+    e.reset_anim("walk")
+    assert (frames(pet, "walk"), frames(pet, "run")) == (walk, walk)
+    e.reset_all()
+    assert frames(pet, "run") == run and not (pet / "pet.json").exists()
+
+
+def test_a_crop_changes_its_drawing_only_and_resets(pet):
+    before = everything(pet)
+    e = FrameEdits(pet)
+    x0, y0, x1, y1 = e.box(("idle", 0))
+    e.set_box(("idle", 0), (x0, y0, x1 - 10, y1))
+    assert frames(pet, "idle")[0] != before[0][0] and frames(pet, "idle")[1:] == before[0][1:]
+    assert everything(pet)[1:] == before[1:]
+    assert FrameEdits(pet).boxes == {("idle", 0): (x0, y0, x1 - 10, y1)}
+    e.reset_box(("idle", 0))
+    assert everything(pet) == before
+
+
+def test_a_crop_may_reach_past_its_cell(pet):
+    e = FrameEdits(pet)
+    x0, y0, x1, y1 = e.box(("walk", 1))
+    e.set_box(("walk", 1), (x0 - 12, y0 - 6, x1 + 12, y1 + 6))  # into the neighbours
+    assert extract_frames.up_to_date(pet)
+    e.set_box(("walk", 1), (-50, -50, 9999, 9999))
+    assert e.box(("walk", 1)) == (0, 0, e.width, e.height)
+
+
+def test_undo_and_redo(pet):
+    before = everything(pet)
+    e = FrameEdits(pet)
+    e.swap(("walk", 0), ("walk", 1))
+    e.mirror(("sit", 0))
+    after = everything(pet)
+    e.undo()
+    e.undo()
+    e.undo()  # nothing left to undo
+    assert everything(pet) == before
+    e.redo()
+    e.redo()
+    assert everything(pet) == after
+
+
+def test_broken_edits_are_ignored(pet):
+    (pet / "pet.json").write_text(json.dumps({"frames": {"walk": [["fly", 0, False]], "run": 3},
+                                              "boxes": {"walk:9": [0, 0, 1, 1], "run:0": [5, 0, 2, 1], "x": 1}}))
+    e = FrameEdits(pet)
+    assert e.layout == extract_frames.default_layout() and e.boxes == {}

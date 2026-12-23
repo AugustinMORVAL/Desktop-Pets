@@ -7,6 +7,6 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 
 def test_core_modules_never_import_qt():
     """docs/adr/0001: the shop and the catalogue stay Qt-free."""
-    code = (f"import sys; sys.path.insert(0, {str(SRC)!r}); import shop, catalogue, extract_frames, sheet_prompt, updater; "
+    code = (f"import sys; sys.path.insert(0, {str(SRC)!r}); import shop, catalogue, extract_frames, frame_edits, sheet_prompt, updater; "
             "assert not [m for m in sys.modules if m.startswith('PySide6')]")
     subprocess.run([sys.executable, "-c", code], check=True)
