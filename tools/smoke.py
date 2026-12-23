@@ -12,7 +12,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from PySide6.QtCore import QCoreApplication, QPoint, QSettings, QTimer  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QPoint, QRect, QSettings, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 errors = []
@@ -43,6 +43,7 @@ def check(ok, what):
 
 
 def poke():
+    check(pets.qt_rect(QRect(1920, 0, 1920, 1080)) == pets.Rect(1920, 0, 3840, 1080), "neighbouring screens touch")
     shop = panel.shop
     shop.set_all(True)
     for action in ("call", "treat", "play", "nap"):
