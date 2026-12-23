@@ -210,3 +210,40 @@ def test_broken_frame_edits_are_ignored(tmp_path, sheet):
     c = catalogue(tmp_path)
     assert [p.name for p in c.pets()] == ["cat"]
     assert c.frame_order("cat", "walk") == extract_frames.SHEET_ORDER
+
+
+def test_swapped_animations_trade_drawings_and_edits(tmp_path, sheet):
+    folder = make_pet(tmp_path, "cat", sheet)
+    c = catalogue(tmp_path)
+    c.pets()
+    read = lambda a: [c.frame("cat", a, i).read_bytes() for i in range(FRAMES)]  # noqa: E731
+    walk, run = read("walk"), read("run")
+    order = c.frame_order("cat", "walk")
+    order[0], order[1] = order[1], order[0]
+    c.set_frame_order("cat", "walk", order)
+    edited = read("walk")
+    c.swap_anims("cat", "walk", "run")
+    assert (read("walk"), read("run")) == (run, edited)
+    assert c.source_row("cat", "walk") == "run" and c.frame_order("cat", "run") == order
+    assert extract_frames.up_to_date(folder)
+    c.reset_anim("cat", "walk")
+    assert (read("walk"), read("run")) == (walk, run)
+    assert c.source_row("cat", "run") == "run"
+
+
+def test_moved_cuts_are_applied_kept_and_reset(tmp_path, sheet):
+    folder = make_pet(tmp_path, "cat", sheet)
+    c = catalogue(tmp_path)
+    c.pets()
+    before = c.frame("cat", "idle", 0).read_bytes()
+    rows, cols = c.cut_lines("cat")
+    moved = [list(r) for r in cols]
+    moved[0][1] -= 10
+    c.set_cuts("cat", (rows, moved))
+    assert catalogue(tmp_path).cut_lines("cat") == (rows, moved) and c.cuts_edited("cat")
+    assert c.frame("cat", "idle", 0).read_bytes() != before
+    assert extract_frames.up_to_date(folder)
+    c.set_cuts("cat", None)
+    assert c.frame("cat", "idle", 0).read_bytes() == before and not (folder / "pet.json").exists()
+    (folder / "pet.json").write_text('{"cuts": {"rows": [0, 5], "cols": []}}')  # of another sheet: ignored
+    assert c.cut_lines("cat") == (rows, cols)

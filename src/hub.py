@@ -16,11 +16,11 @@ from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiA
                            QLinearGradient, QShortcut,
                            QPainter, QPainterPath, QPen, QPixmap, QPixmapCache)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
-                               QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
+                               QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
-from extract_frames import SHEET_ORDER
+from extract_frames import ROWS, SHEET_ORDER
 from pet_life import SCREEN_FPS
 from sheet_prompt import AI_TOOLS, prefills, sheet_prompt, tool_url
 from shop import FamilyError
@@ -684,8 +684,95 @@ class AnimSheet(QWidget):
                         f"{anim}  ·  {SCREEN_FPS[anim]} fps")
 
 
+class CutEditor(QWidget):
+    """The sprite sheet with its cut lines, each one dragged to where it should be."""
+
+    GRAB, GAP = 7, 8  # how near the pointer takes a line (screen px); how near two lines may get (sheet px)
+
+    def __init__(self, changed):
+        super().__init__()
+        self.changed = changed  # called with (row edges, column edges) when a line is dropped
+        self.sheet, self.rows, self.cols, self.names = QPixmap(), [], [], []
+        self.drag = None  # (edges being moved, index in them)
+        self.setMouseTracking(True)
+        self.setMaximumWidth(640)
+        self.setAccessibleName("Sprite sheet cut lines")
+
+    def show_sheet(self, sheet, rows, cols, names):
+        self.sheet, self.rows, self.cols, self.names = sheet, list(rows), [list(c) for c in cols], names
+        self.fit()
+        self.update()
+
+    def scale(self):
+        return self.width() / max(1, self.sheet.width())
+
+    def fit(self):
+        self.setFixedHeight(round(self.sheet.height() * self.scale()))
+
+    def resizeEvent(self, e):
+        self.fit()
+        super().resizeEvent(e)
+
+    def line_at(self, pos):
+        """The inner line under the pointer: (its edges, its index), or None."""
+        if not self.rows:
+            return None
+        s = self.scale()
+        x, y = pos.x() / s, pos.y() / s
+        near = [(abs(self.rows[k] - y), self.rows, k) for k in range(1, len(self.rows) - 1)]
+        for r, cols in enumerate(self.cols):
+            if self.rows[r] <= y < self.rows[r + 1]:
+                near += [(abs(cols[k] - x), cols, k) for k in range(1, len(cols) - 1)]
+        d, edges, k = min(near, key=lambda n: n[0])
+        return (edges, k) if d * s <= self.GRAB else None
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.drag = self.line_at(e.position())
+
+    def mouseMoveEvent(self, e):
+        line = self.drag or self.line_at(e.position())
+        if line is None:
+            self.unsetCursor()
+            return
+        edges, k = line
+        across = edges is self.rows  # a row line runs across, and moves up and down
+        self.setCursor(Qt.SplitVCursor if across else Qt.SplitHCursor)
+        if self.drag:
+            at = round((e.position().y() if across else e.position().x()) / self.scale())
+            lo, hi = edges[k - 1] + self.GAP, edges[k + 1] - self.GAP
+            if lo <= hi:
+                edges[k] = min(max(at, lo), hi)
+                self.update()
+
+    def mouseReleaseEvent(self, e):
+        if self.drag and e.button() == Qt.LeftButton:
+            self.drag = None
+            self.changed(self.rows, self.cols)
+
+    def paintEvent(self, _):
+        if not self.rows:
+            return
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.SmoothPixmapTransform)
+        s = self.scale()
+        qp.fillRect(self.rect(), QColor(0, 0, 0, 60))
+        qp.drawPixmap(QRectF(self.rect()), self.sheet, QRectF(self.sheet.rect()))
+        qp.setPen(QPen(QColor("#4cc2ff"), 1))
+        for y in self.rows[1:-1]:
+            qp.drawLine(QPointF(0, y * s), QPointF(self.width(), y * s))
+        for r, cols in enumerate(self.cols):
+            for x in cols[1:-1]:
+                qp.drawLine(QPointF(x * s, self.rows[r] * s), QPointF(x * s, self.rows[r + 1] * s))
+            tag = qp.fontMetrics().boundingRect(self.names[r]).adjusted(-4, -1, 4, 1)
+            tag.moveTopLeft(QPointF(2, self.rows[r] * s + 2).toPoint())
+            qp.fillRect(tag, QColor(0, 0, 0, 190))
+            qp.drawText(tag, Qt.AlignCenter, self.names[r])
+
+
 class FrameEditor(QWidget):
-    """The frames of one animation in a row, to rearrange, mirror or replace with a copy of another one.
+    """The frames of one animation in a row, to rearrange, mirror or replace with a copy of another one; to swap
+    with another animation; and the sheet's cut lines, to move.
     Every change is saved and shown at once, also by the pet on screen; Reset goes back to the sprite sheet."""
 
     HINT = "Pick a frame, then move, mirror or replace it. Your sprite sheet is never changed."
@@ -706,6 +793,13 @@ class FrameEditor(QWidget):
             self.anim.addItem(a.title(), a)
         self.anim.currentIndexChanged.connect(lambda _: self.pick_anim())
         top.addWidget(self.anim)
+        self.swap_btn = button("Swap with… ▾", "ghost", lambda: self.swap_menu.popup(
+            self.swap_btn.mapToGlobal(self.swap_btn.rect().bottomLeft())))
+        self.swap_btn.setToolTip("Wrong animation in this row? Trade it with another one")
+        self.swap_menu = QMenu(self)
+        for a in ANIMS:
+            self.swap_menu.addAction(a.title(), lambda a=a: self.swap(a)).setData(a)
+        top.addWidget(self.swap_btn)
         top.addStretch()
         self.reset_btn = button("Reset", "ghost", self.reset)
         self.reset_btn.setToolTip("Back to this animation as it is on the sprite sheet")
@@ -739,9 +833,19 @@ class FrameEditor(QWidget):
         for b in (self.earlier, self.later, self.mirror_btn, self.replace_btn):
             tools.addWidget(b)
         tools.addStretch()
+        self.cuts_btn = button("Adjust cuts", "ghost", self.toggle_cuts)
+        self.cuts_btn.setCheckable(True)
+        self.cuts_btn.setToolTip("A frame is clipped or shows part of its neighbour? Move the cut lines")
+        tools.addWidget(self.cuts_btn)
+        self.auto_btn = button("Reset cuts", "ghost", lambda: self.save_cuts(None))
+        self.auto_btn.hide()
+        tools.addWidget(self.auto_btn)
         lay.addLayout(tools)
         self.hint = label("", "rowSub", wordWrap=True)
         lay.addWidget(self.hint)
+        self.cuts = CutEditor(lambda rows, cols: self.save_cuts((rows, cols)))
+        self.cuts.hide()
+        lay.addWidget(self.cuts)
         self.replacing = False
 
     def order(self):
@@ -754,9 +858,19 @@ class FrameEditor(QWidget):
             b.setChecked(i == self.at)
         self.earlier.setEnabled(self.at > 0)
         self.later.setEnabled(self.at < FRAMES - 1)
-        self.reset_btn.setEnabled(self.order() != SHEET_ORDER)
+        source = self.hub.catalogue.source_row(self.pet, anim)
+        self.reset_btn.setEnabled(self.order() != SHEET_ORDER or source != anim)
+        for a in self.swap_menu.actions():
+            a.setVisible(a.data() != anim)
         self.replace_btn.setText("Cancel" if self.replacing else "Replace…")
-        self.say(f"Now pick the frame to copy into place {self.at + 1}." if self.replacing else self.HINT)
+        if self.replacing:
+            self.say(f"Now pick the frame to copy into place {self.at + 1}.")
+        elif self.cuts_btn.isChecked():
+            self.say("Drag a line to move a cut. Each tag names the animation drawn from that row.")
+        elif source != anim:
+            self.say(f"{anim.title()} is drawn from the sheet's {source.title()} row.")
+        else:
+            self.say(self.HINT)
 
     def say(self, text, error=False):
         self.hint.setText(text)
@@ -793,18 +907,45 @@ class FrameEditor(QWidget):
         order[self.at] = (frame, not mirrored)
         self.save(order)
 
+    def swap(self, other):
+        self.change(self.hub.catalogue.swap_anims, self.anim.currentData(), other)
+
     def reset(self):
-        self.save(list(SHEET_ORDER))
+        self.change(self.hub.catalogue.reset_anim, self.anim.currentData())
 
     def save(self, order):
+        self.change(self.hub.catalogue.set_frame_order, self.anim.currentData(), order)
+
+    def toggle_cuts(self):
+        on = self.cuts_btn.isChecked()
+        self.cuts.setVisible(on)
+        self.auto_btn.setVisible(on)
+        if on:
+            self.show_cuts()
+        self.show_frames()
+
+    def show_cuts(self):
+        c = self.hub.catalogue
+        sources = {a: c.source_row(self.pet, a) for a in ANIMS}
+        names = [", ".join(a for a in ANIMS if sources[a] == row) or "unused" for row in ROWS]
+        self.cuts.show_sheet(QPixmap(str(c.sheet(self.pet))), *c.cut_lines(self.pet), names)
+        self.auto_btn.setEnabled(c.cuts_edited(self.pet))
+
+    def save_cuts(self, cuts):
+        self.change(self.hub.catalogue.set_cuts, cuts)
+
+    def change(self, edit, *args):
+        """Save an edit and show it everywhere."""
         self.replacing = False
         error = None
         try:
-            self.hub.catalogue.set_frame_order(self.pet, self.anim.currentData(), order)
+            edit(self.pet, *args)
         except BadSheet as e:
             error = f"Couldn't change the frames: {e.reason}"
         QPixmapCache.clear()  # Qt remembers files by date to the second: two quick edits could show the first one
         self.hub.shop.redraw(self.pet)
+        if self.cuts_btn.isChecked():
+            self.show_cuts()
         self.show_frames()
         if error:
             self.say(error, error=True)

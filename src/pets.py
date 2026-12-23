@@ -149,6 +149,10 @@ class Pet(QWidget):
     def redraw(self, frame):
         """Its frames changed: draw the new ones from now on, wherever it is and whatever it is doing."""
         self.load(frame)
+        idle = self.raw[("idle", 0)]
+        self.life.set_frame_size((idle.width(), idle.height()))  # moved cuts change the canvas
+        self.cache_key = None
+        self.apply(self.life.advance(0.0, ticker().world()))
         self.update()
 
     def set_size(self, scale):

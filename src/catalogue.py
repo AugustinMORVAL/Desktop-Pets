@@ -1,6 +1,6 @@
 """The pets folder on disk: every pet's sprite sheet, frames and species. No Qt here (docs/adr/0001).
 
-    <root>/<species>/<name>/   sheet.*, optional pet.json (flip, frame order) and frames/ cut from the sheet
+    <root>/<species>/<name>/   sheet.*, optional pet.json (flip, frame edits) and frames/ cut from the sheet
 
 A pet's species is the folder it sits in; a pet with no species of its own lives in <root>/<name>/<name>/.
 (Families are lineups the user builds in the shop, not folders.) Pet names are unique across species: the shop knows a pet by its name alone."""
@@ -156,10 +156,36 @@ class Catalogue:
         return extract_frames.orders_of(self._folder(name)).get(anim, list(extract_frames.SHEET_ORDER))
 
     def set_frame_order(self, name, anim, order) -> None:
-        """Rearrange an animation's frames and cut them again; the sheet stays as it is. Raises BadSheet."""
+        """Rearrange an animation's frames. Raises BadSheet, as every edit here does."""
+        self._edit(name, extract_frames.set_order, anim, order)
+
+    def source_row(self, name, anim) -> str:
+        """The sheet row an animation is drawn from: its own, unless swapped."""
+        return extract_frames.rows_of(self._folder(name)).get(anim, anim)
+
+    def swap_anims(self, name, a, b) -> None:
+        self._edit(name, extract_frames.swap, a, b)
+
+    def reset_anim(self, name, anim) -> None:
+        self._edit(name, extract_frames.reset, anim)
+
+    def cut_lines(self, name) -> tuple[list[int], list[list[int]]]:
+        """Where the sheet is cut, in its pixels: 9 row edges, and 7 column edges for each row."""
+        return extract_frames.cut_lines(self._folder(name))
+
+    def cuts_edited(self, name) -> bool:
+        return "cuts" in extract_frames.config(self._folder(name))
+
+    def set_cuts(self, name, cuts) -> None:
+        """Move the cut lines to (row edges, column edges); None finds them again."""
+        value = cuts and {"rows": cuts[0], "cols": cuts[1]}
+        self._edit(name, extract_frames.save_config, "cuts", value)
+
+    def _edit(self, name, change, *args) -> None:
+        """Change a pet's pet.json and cut its frames again; the sheet stays as it is."""
         folder = self._folder(name)
         try:
-            extract_frames.set_order(folder, anim, order)
+            change(folder, *args)
             extract_frames.extract(folder)
         except Exception as e:
             raise BadSheet(str(e)) from e

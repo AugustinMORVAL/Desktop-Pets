@@ -12,8 +12,9 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from PySide6.QtCore import QCoreApplication, QPoint, QSettings, QTimer  # noqa: E402
-from PySide6.QtGui import QImage  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QSettings, Qt, QTimer  # noqa: E402
+from PySide6.QtGui import QImage, QMouseEvent  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 errors = []
@@ -142,6 +143,23 @@ def window():
         window_pet.raw[("walk", 1)].toImage().format()), "frames: the pet on screen shows the edit")
     ed.reset_btn.click()
     check([frame(0), frame(1)] == [first, second] and not ed.reset_btn.isEnabled(), "frames: Reset")
+    next(a for a in ed.swap_menu.actions() if a.data() == "run").trigger()
+    check(stock.source_row("noodle", "walk") == "run" and frame(0) != first, "frames: Swap with another animation")
+    ed.reset_btn.click()
+    check(frame(0) == first, "frames: Reset undoes a swap")
+    ed.cuts_btn.click()
+    check(ed.cuts.isVisibleTo(ed) and ed.cuts.height() > 0, "frames: the sheet shows its cut lines")
+    s, y = ed.cuts.scale(), (ed.cuts.rows[1] + ed.cuts.rows[2]) / 2
+    start = QPoint(round(ed.cuts.cols[1][1] * s), round(y * s))
+    end = start + QPoint(-6, 0)
+    QTest.mousePress(ed.cuts, Qt.LeftButton, Qt.NoModifier, start)
+    QCoreApplication.sendEvent(ed.cuts, QMouseEvent(QEvent.MouseMove, QPointF(end), QPointF(ed.cuts.mapToGlobal(end)),
+                                                    Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+    QTest.mouseRelease(ed.cuts, Qt.LeftButton, Qt.NoModifier, end)
+    check(stock.cuts_edited("noodle") and frame(0) != first, "frames: a dragged cut line cuts the frames again")
+    ed.auto_btn.click()
+    check(not stock.cuts_edited("noodle") and frame(0) == first, "frames: Reset cuts")
+    ed.cuts_btn.click()
     row.rename_btn.click()
     row.edit.setText("Gigi")
     row.rename_btn.click()
