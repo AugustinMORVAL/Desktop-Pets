@@ -37,7 +37,11 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   - drag a frame onto another to swap them, also across animations; hold **Option/Alt** to copy it;
   - drag an animation's name onto another to swap the two;
   - drag the sides or corners of the blue crop box when a drawing is clipped or shows its neighbour;
-  - arrows pick a frame, **Shift** + arrows move it, **M** mirrors it.
+  - click a frame to pick it, or an animation's name to pick its whole line; **Cmd/Ctrl** + click adds or takes
+    away, **Shift** + click picks everything up to there, **Select all** picks every frame;
+  - **Mirror** and **Reset frame** change everything picked, and one **Undo** takes it back. A frame already
+    mirrored turns back;
+  - arrows pick a frame, **Shift** + arrows move it, **M** mirrors what is picked.
 
   Changes show at once, also on the pet on screen, and can be undone. The sprite sheet is never changed.
 - **Families:** build your own families from any pets, the ones that came with the app or

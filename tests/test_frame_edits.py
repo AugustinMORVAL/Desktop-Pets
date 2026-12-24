@@ -36,6 +36,23 @@ def test_places_swap_copy_and_mirror_across_animations(pet):
     assert FrameEdits(pet).layout == e.layout  # kept for the next launch
 
 
+def test_many_places_mirror_and_reset_as_one_change(pet):
+    before = everything(pet)
+    e = FrameEdits(pet)
+    e.mirror(("walk", 1))
+    one = everything(pet)
+    places = [(a, i) for a in ANIMS for i in range(FRAMES)]
+    e.mirror(*places)
+    assert all(e.slot(p) == (*p, p != ("walk", 1)) for p in places)  # the one already mirrored turned back
+    e.undo()
+    assert everything(pet) == one
+    e.redo()
+    e.reset_frame(*places)
+    assert everything(pet) == before
+    e.undo()
+    assert e.slot(("sit", 3)) == ("sit", 3, True)
+
+
 def test_animations_swap_and_reset(pet):
     walk, run = frames(pet, "walk"), frames(pet, "run")
     e = FrameEdits(pet)

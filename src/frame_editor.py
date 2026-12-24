@@ -24,7 +24,8 @@ def draw_fitted(qp, pm, cell):
 
 class FrameGrid(QWidget):
     """One line per animation, one cell per frame. Drag a frame onto another to swap them (with Option/Alt, to
-    copy it there); drag an animation's name onto another to swap the two."""
+    copy it there); drag an animation's name onto another to swap the two. A click picks a frame, or a whole
+    animation by its name; with Cmd/Ctrl it adds or takes away, with Shift it picks everything up to there."""
 
     LABEL_W, CELL, GAP = 80, 72, 4
 
@@ -36,7 +37,7 @@ class FrameGrid(QWidget):
         step = self.CELL + self.GAP
         self.setFixedSize(self.LABEL_W + COLS * step, len(ROWS) * step)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.setAccessibleName("Frames: arrows pick one, Shift and arrows move it, M mirrors it")
+        self.setAccessibleName("Frames: arrows pick one, Shift and arrows move it, M mirrors what is picked")
 
     def rect_of(self, anim, i=None):
         """The cell of a place, or the name of an animation."""
@@ -70,8 +71,9 @@ class FrameGrid(QWidget):
             qp.drawText(name, Qt.AlignVCenter | Qt.AlignLeft, title_of(anim))
             for i in range(COLS):
                 cell = self.rect_of(anim, i)
-                qp.setPen(QPen(QColor(ACCENT), 2) if (anim, i) == m.place else Qt.NoPen)
-                qp.setBrush(QColor(255, 255, 255, 28 if (anim, i) == m.place else 12))
+                picked = (anim, i) in m.picked
+                qp.setPen(QPen(QColor(ACCENT), 2 if (anim, i) == m.place else 1) if picked else Qt.NoPen)
+                qp.setBrush(QColor(255, 255, 255, 28 if picked else 12))
                 qp.drawRoundedRect(cell, 8, 8)
                 draw_fitted(qp, m.hub.look(m.pet, anim, i, 62), cell)
                 if m.edits.is_edited((anim, i)):  # say what an edited place shows
@@ -105,8 +107,14 @@ class FrameGrid(QWidget):
         found = self.hit(e.position())
         if e.button() != Qt.LeftButton or found is None:
             return
-        self.press = (e.position(), found)
-        self.manager.select((found[0], self.manager.place[1] if found[1] is None else found[1]))
+        m = self.manager
+        if e.modifiers() & Qt.ControlModifier:  # Cmd on a Mac
+            m.toggle(found)
+        elif e.modifiers() & Qt.ShiftModifier:
+            m.extend(found)
+        else:  # only a plain click can start a drag
+            self.press = (e.position(), found)
+            m.select(found)
 
     def mouseMoveEvent(self, e):
         if self.press is None:
@@ -130,7 +138,7 @@ class FrameGrid(QWidget):
         if start[1] is None:
             if start[0] != over[0]:
                 m.edit(m.edits.swap_anims, start[0], over[0])
-                m.select((over[0], m.place[1]))
+                m.select((over[0], None))
         elif over[1] is not None and start != over:
             m.edit(m.edits.copy if copy else m.edits.swap, start, over)
             m.select(over)
@@ -146,7 +154,7 @@ class FrameGrid(QWidget):
                 m.edit(m.edits.swap, m.place, to)
             m.select(to)
         elif e.key() == Qt.Key_M:
-            m.edit(m.edits.mirror, m.place)
+            m.mirror()
         else:
             super().keyPressEvent(e)
 
@@ -283,7 +291,8 @@ class FrameManager(QDialog):
     """A pet's frames, all of them, in a window of their own."""
 
     HINT = ("Drag a frame onto another to swap them, with Option/Alt to copy it. Drag an animation's name to swap "
-            "two animations. Your sprite sheet is never changed.")
+            "two animations. Click a name to pick its whole line; Cmd/Ctrl or Shift and a click pick more. "
+            "Your sprite sheet is never changed.")
 
     def __init__(self, hub, pet):
         """Raises BadSheet when the pet's sheet can't be read."""
@@ -291,7 +300,8 @@ class FrameManager(QDialog):
         super().__init__(hub, objectName="hub")
         self.hub, self.pet, self.edits = hub, pet, edits
         self.sheet = QPixmap(str(hub.catalogue.sheet(pet)))
-        self.place = ("idle", 0)
+        self.place = self.anchor = ("idle", 0)  # the frame the crop shows, and where a Shift-click starts from
+        self.picked = {self.place}  # what Mirror and Reset frame change; always holds place
         self.setWindowTitle(f"Frames · {title_of(pet)}")
         self.setAttribute(Qt.WA_DeleteOnClose)
 
@@ -316,9 +326,9 @@ class FrameManager(QDialog):
         self.crop = CropView(self)
         side.addWidget(self.crop)
         tools = QHBoxLayout()
-        self.mirror_btn = button("Mirror", "ghost", lambda: self.edit(self.edits.mirror, self.place))
+        self.mirror_btn = button("Mirror", "ghost", self.mirror)
         self.crop_btn = button("Reset crop", "ghost", lambda: self.edit(self.edits.reset_box, self.crop.cell))
-        self.frame_btn = button("Reset frame", "ghost", lambda: self.edit(self.edits.reset_frame, self.place))
+        self.frame_btn = button("Reset frame", "ghost", lambda: self.edit(self.edits.reset_frame, *self.picked))
         for b in (self.mirror_btn, self.crop_btn, self.frame_btn):
             tools.addWidget(b)
         side.addLayout(tools)
@@ -333,7 +343,8 @@ class FrameManager(QDialog):
         self.redo_btn = button("Redo", "ghost", self.redo)
         self.anim_btn = button("", "ghost", lambda: self.edit(self.edits.reset_anim, self.place[0]))
         self.all_btn = button("Reset all", "danger", lambda: self.edit(self.edits.reset_all))
-        for b in (self.undo_btn, self.redo_btn):
+        self.pick_all_btn = button("Select all", "ghost", self.select_all)
+        for b in (self.undo_btn, self.redo_btn, self.pick_all_btn):
             bottom.addWidget(b)
         bottom.addStretch()
         for b in (self.anim_btn, self.all_btn, button("Done", "primary", self.accept)):
@@ -344,6 +355,7 @@ class FrameManager(QDialog):
             b.setAutoDefault(False)  # Enter must not press whatever was last clicked
         QShortcut(QKeySequence.Undo, self, self.undo)
         QShortcut(QKeySequence.Redo, self, self.redo)
+        QShortcut(QKeySequence.SelectAll, self, self.select_all)
         self.resize(940, 720)
         self.show_all()
         self.grid.setFocus()
@@ -354,8 +366,41 @@ class FrameManager(QDialog):
     def redo(self):
         self.edit(self.edits.redo)
 
-    def select(self, place):
-        self.place = place
+    def mirror(self):
+        self.edit(self.edits.mirror, *self.picked)
+
+    # picking: `found` is what FrameGrid.hit() gives, (animation, index) or (animation, None) for its whole line
+    def places_of(self, found):
+        return {(found[0], i) for i in range(COLS)} if found[1] is None else {found}
+
+    def select(self, found):
+        """Pick this alone."""
+        self.place = self.anchor = (found[0], self.place[1] if found[1] is None else found[1])
+        self.picked = self.places_of(found)
+        self.show_all()
+
+    def toggle(self, found):
+        """Add this to what is picked, or take it away; something always stays picked."""
+        places = self.places_of(found)
+        if not places <= self.picked:
+            self.picked = self.picked | places
+            self.place = self.anchor = (found[0], self.place[1] if found[1] is None else found[1])
+        elif self.picked - places:
+            self.picked = self.picked - places
+            if self.place not in self.picked:
+                self.place = self.anchor = min(self.picked, key=lambda p: (ROWS.index(p[0]), p[1]))
+        self.show_all()
+
+    def extend(self, found):
+        """Pick the block of frames from the last one clicked to this one; whole lines, up to a name."""
+        rows = sorted((ROWS.index(self.anchor[0]), ROWS.index(found[0])))
+        cols = (0, COLS - 1) if found[1] is None else sorted((self.anchor[1], found[1]))
+        self.picked = {(anim, i) for anim in ROWS[rows[0]:rows[1] + 1] for i in range(cols[0], cols[1] + 1)}
+        self.place = (found[0], self.anchor[1] if found[1] is None else found[1])
+        self.show_all()
+
+    def select_all(self):
+        self.picked = {(anim, i) for anim in ROWS for i in range(COLS)}
         self.show_all()
 
     def edit(self, change, *args):
@@ -373,10 +418,11 @@ class FrameManager(QDialog):
         anim, i = self.place
         row, col, _ = self.edits.slot(self.place)
         source = f"  ·  drawing: {row} {col + 1}" if (row, col) != self.place else ""
-        self.title.setText(f"{title_of(anim)}, frame {i + 1}{source}")
+        many = f"{len(self.picked)} frames picked  ·  crop: " if len(self.picked) > 1 else ""
+        self.title.setText(f"{many}{title_of(anim)}, frame {i + 1}{source}")
         self.crop.show_cell((row, col))
         self.crop_btn.setEnabled((row, col) in self.edits.boxes)
-        self.frame_btn.setEnabled(self.edits.slot(self.place) != (anim, i, False))
+        self.frame_btn.setEnabled(any(self.edits.slot(p) != (*p, False) for p in self.picked))
         self.anim_btn.setText(f"Reset {title_of(anim)}")
         self.anim_btn.setEnabled(any(self.edits.is_edited((anim, k)) for k in range(COLS)))
         self.all_btn.setEnabled(any(self.edits.is_edited((a, k)) for a in ROWS for k in range(COLS)))
