@@ -49,6 +49,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   picks the rest. **Let out** brings exactly that family onto the screen and sends the
   others home. A pet can be in several families.
 - **Add a pet:** choose a sprite sheet, watch it walk, name it, optionally pick a species.
+  Something faces left or is clipped? **Edit frames…** opens the same frame editor before you add it;
+  **Cancel** drops the pet and its edits.
   No sheet? **Make your own**: name or describe an animal or a character, and add a reference
   photo if you have one (without, the AI draws from your words). Then **Copy** the ready-made
   prompt or click **ChatGPT ↗** (opens with the prompt typed in, the photo ready to paste),
@@ -91,6 +93,7 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
   pet's folder goes to the Trash).
 - **The cardboard box (+ New pet):** pick a sprite sheet, give the pet a name and,
   optionally, a species: one you have (Dog, Cat…), or a new one (e.g. Pokémon).
+  **Edit frames ↗** carries on in the window's Add a pet page, with its frames open to edit.
 - **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
   **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse).
 - **Size:** from one paw (Tiny) to four paws (Large).

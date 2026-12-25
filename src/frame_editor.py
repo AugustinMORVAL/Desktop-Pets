@@ -4,7 +4,7 @@ from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QPixmapCache, QShortcut
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
-from catalogue import BadSheet, title_of
+from catalogue import BadSheet, Draft, title_of
 from extract_frames import COLS, ROWS
 from frame_edits import FrameEdits
 from hub import ACCENT, button, label, repolish
@@ -295,14 +295,14 @@ class FrameManager(QDialog):
             "Your sprite sheet is never changed.")
 
     def __init__(self, hub, pet):
-        """Raises BadSheet when the pet's sheet can't be read."""
+        """`pet`: a pet's name, or a new arrival (Draft). Raises BadSheet when its sheet can't be read."""
         edits = FrameEdits(hub.catalogue.folder_of(pet))
         super().__init__(hub, objectName="hub")
         self.hub, self.pet, self.edits = hub, pet, edits
         self.sheet = QPixmap(str(hub.catalogue.sheet(pet)))
         self.place = self.anchor = ("idle", 0)  # the frame the crop shows, and where a Shift-click starts from
         self.picked = {self.place}  # what Mirror and Reset frame change; always holds place
-        self.setWindowTitle(f"Frames · {title_of(pet)}")
+        self.setWindowTitle(f"Frames · {title_of(pet.suggested_name if isinstance(pet, Draft) else pet)}")
         self.setAttribute(Qt.WA_DeleteOnClose)
 
         lay = QVBoxLayout(self)
@@ -411,7 +411,10 @@ class FrameManager(QDialog):
         except BadSheet as e:
             error = f"Couldn't change the frames: {e.reason}"
         QPixmapCache.clear()  # Qt remembers files by date to the second: two quick edits could show the first one
-        self.hub.shop.redraw(self.pet)
+        if isinstance(self.pet, Draft):  # not in the shop yet: only the Add a pet page shows it
+            self.hub.forget_drafts()
+        else:
+            self.hub.shop.redraw(self.pet)
         self.show_all(error)
 
     def show_all(self, error=None):

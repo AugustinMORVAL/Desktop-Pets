@@ -144,15 +144,14 @@ class Catalogue:
         return sorted(out, key=lambda e: e.name)
 
     def frame(self, pet: "str | Draft", anim, i) -> Path:
-        folder = pet.folder if isinstance(pet, Draft) else self._folder(pet)
-        return folder / "frames" / extract_frames.frame_name(anim, i)
+        return self.folder_of(pet) / "frames" / extract_frames.frame_name(anim, i)
 
-    def sheet(self, name) -> Path | None:
+    def sheet(self, pet: "str | Draft") -> Path | None:
         """The sprite sheet a pet is cut from."""
-        return extract_frames.sheet_of(self._folder(name))
+        return extract_frames.sheet_of(self.folder_of(pet))
 
-    def folder_of(self, name) -> Path:
-        return self._folder(name)
+    def folder_of(self, pet: "str | Draft") -> Path:
+        return pet.folder if isinstance(pet, Draft) else self._folder(pet)
 
     def unpack(self, sheet: Path, config: dict | None = None) -> Draft:
         """Copy a sheet into root/.incoming/<id>/ and cut it, by `config` (its pet.json) if it comes with one.

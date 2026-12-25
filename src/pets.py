@@ -813,6 +813,11 @@ class NewPetCard(ShopCard):
         self.species.lineEdit().setPlaceholderText("e.g. Dog, Pokémon…")
         self.species.lineEdit().returnPressed.connect(self.add)
         self.lay.addWidget(self.species)
+        self.frames_btn = QToolButton(objectName="link", text="Edit frames ↗", enabled=False)
+        self.frames_btn.setToolTip("Mirror, swap or crop its frames, in the Desktop Pets window")
+        self.frames_btn.setCursor(Qt.PointingHandCursor)
+        self.frames_btn.clicked.connect(self.edit_frames)
+        self.lay.addWidget(self.frames_btn, alignment=Qt.AlignLeft)
         self.error = QLabel(objectName="cardError")
         self.error.hide()
         self.lay.addWidget(self.error)
@@ -857,6 +862,7 @@ class NewPetCard(ShopCard):
                 self.edit.selectAll()
             self.sub.setText("Give it a name")
             self.add_btn.setEnabled(True)
+            self.frames_btn.setEnabled(True)
         self.i = (self.i + 1) % len(self.walk)
         self.pic.setPixmap(self.walk[self.i])
 
@@ -874,6 +880,16 @@ class NewPetCard(ShopCard):
         self.draft = None
         self.close()
         self.panel.shop.add(entry.name, entry.species)
+
+    def edit_frames(self):
+        """Carry on in the window: this card closes at a click outside, which would drop the new arrival."""
+        draft, name, species = self.draft, self.edit.text(), self.species.currentText()
+        self.draft = None  # the window's now
+        self.close()
+        self.panel.to_window("add")
+        page = self.panel.hub.page["add"]
+        page.take(draft, name, species)
+        page.edit_frames()
 
     def closeEvent(self, e):
         self.timer.stop()
