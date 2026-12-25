@@ -105,3 +105,15 @@ def test_broken_edits_are_ignored(pet):
                                               "boxes": {"walk:9": [0, 0, 1, 1], "run:0": [5, 0, 2, 1], "x": 1}}))
     e = FrameEdits(pet)
     assert e.layout == extract_frames.default_layout() and e.boxes == {}
+
+
+def test_a_new_arrival_keeps_its_edits_when_it_is_adopted(tmp_path, sheet):
+    c = Catalogue(tmp_path / "pets", lambda p: False)
+    draft = c.unpack(sheet(tmp_path / "src" / "new.png"))
+    assert c.sheet(draft).parent == c.folder_of(draft) == draft.folder
+    places = [(a, i) for a in ANIMS for i in range(FRAMES)]
+    FrameEdits(c.folder_of(draft)).mirror(*places)
+    mirrored = everything(draft.folder)
+    c.adopt(draft, "Rex")
+    assert everything(c.folder_of("rex")) == mirrored and extract_frames.up_to_date(c.folder_of("rex"))
+    assert all(FrameEdits(c.folder_of("rex")).slot(p) == (*p, True) for p in places)
