@@ -49,12 +49,13 @@ class FrameEdits:
         layout[a], layout[b] = self.layout[b], self.layout[a]
         self._apply(layout, self.boxes)
 
-    def mirror(self, place):
-        row, col, mirrored = self.slot(place)
-        self._set_slots({place: (row, col, not mirrored)})
+    def mirror(self, *places):
+        """Turn each place around: one already mirrored goes back. One change to undo, however many places."""
+        self._set_slots({p: (*self.slot(p)[:2], not self.slot(p)[2]) for p in places})
 
-    def reset_frame(self, place):
-        self._set_slots({place: (*place, False)})
+    def reset_frame(self, *places):
+        """Each place shows its own drawing again, as on the sheet. One change to undo."""
+        self._set_slots({p: (*p, False) for p in places})
 
     def reset_anim(self, anim):
         """Its own row of the sheet again, in order, with the crops found automatically."""
