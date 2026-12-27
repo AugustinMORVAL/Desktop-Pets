@@ -431,6 +431,12 @@ def family_added():
     page.sort_box.setCurrentIndex(1)
     check(listed() == ["p2", "p1"], "market: most downloaded first")
     page.sort_box.setCurrentIndex(0)
+    page.kind_box.showPopup()
+    menu, under = page.kind_box.view().window(), page.kind_box.mapToGlobal(QPoint(0, page.kind_box.height()))
+    check(menu.isVisible() and menu.width() == page.kind_box.width() and menu.x() == under.x()
+          and (menu.y() >= under.y() or menu.geometry().bottom() < under.y() - page.kind_box.height()),
+          "market: the species open beside their box, not over it")
+    page.kind_box.hidePopup()
     page.kind_box.setCurrentIndex(page.kind_box.findText("Dog (1)"))
     check(listed() == ["p2"], "market: one species")
     page.fill_kinds()

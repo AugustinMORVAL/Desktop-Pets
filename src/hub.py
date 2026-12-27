@@ -11,18 +11,18 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
+from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QKeySequence,
                            QLinearGradient, QShortcut,
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
-                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QStackedWidget, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
 from market import origin
 from pet_life import SCREEN_FPS
-from sheet_prompt import AI_TOOLS, prefills, sheet_prompt, tool_url
+from sheet_prompt import AI_TOOLS, BASE, prefills, sheet_prompt, tool_url
 from shop import FamilyError
 from version import __version__
 
@@ -146,9 +146,16 @@ QLineEdit, QComboBox {
 }
 QLineEdit:hover, QComboBox:hover { background: rgba(255, 255, 255, 21); }
 QLineEdit:focus, QComboBox:focus { background: #1f1f1f; border-bottom: 2px solid ACCENT; }
+/* 0: a list under the box on every system; the Mac's own menu would cover the box and ignore these colours */
+QComboBox { combobox-popup: 0; padding-right: 26px; }
+QComboBox::drop-down { border: none; background: transparent; width: 26px; }
+QComboBox::down-arrow { image: url("CHEVRON"); width: 10px; height: 6px; }
 QComboBox QAbstractItemView {
-    background: #2c2c2c; border: 1px solid rgba(0, 0, 0, 51); border-radius: 8px; padding: 4px;
-    selection-background-color: rgba(255, 255, 255, 15);
+    background: $menu; border: 1px solid rgba(255, 255, 255, 30); border-radius: 8px; padding: 4px; outline: none;
+}
+QComboBox QAbstractItemView::item { min-height: 28px; padding: 0 6px; border-radius: 4px; color: #ffffff; }
+QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selected {
+    background: ACCENT; color: ACCENT_INK;
 }
 QFrame#status { background: $card; border: 1px solid $edge; border-radius: 8px; }
 QLabel#statusText { color: $sub; }
@@ -168,22 +175,23 @@ QScrollBar:vertical { background: transparent; width: 6px; margin: 4px 2px 4px 0
 QScrollBar::handle:vertical { background: rgba(255, 255, 255, 110); border-radius: 2px; min-height: 30px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-""".replace("ACCENT_INK", ACCENT_INK).replace("ACCENT", ACCENT)
+""".replace("ACCENT_INK", ACCENT_INK).replace("ACCENT", ACCENT).replace(
+    "CHEVRON", (BASE / "assets" / "chevron_light.svg").as_posix())
 
 # The colours behind the window (Settings → Appearance):
 # name -> (title, hint, $tokens in HUB_CSS, preview colours: sidebar, panel, lines, text box)
 PALETTES = {
     "neutral": ("Neutral", "Plain greys", {
         "$bg": "#202020", "$content": "rgba(58, 58, 58, 77)", "$card": "rgba(255, 255, 255, 13)",
-        "$edge": "rgba(0, 0, 0, 51)", "$line": "rgba(0, 0, 0, 60)", "$sub": "#c5c5c5"},
+        "$edge": "rgba(0, 0, 0, 51)", "$line": "rgba(0, 0, 0, 60)", "$sub": "#c5c5c5", "$menu": "#2c2c2c"},
         ("#1c1c1c", "#2a2a2a", "#555555", "#353535")),
     "warm": ("Warm", "Cosy browns, like the shop", {
         "$bg": "#221c17", "$content": "rgba(74, 58, 44, 90)", "$card": "rgba(255, 230, 200, 15)",
-        "$edge": "rgba(0, 0, 0, 64)", "$line": "rgba(0, 0, 0, 70)", "$sub": "#d6c6b4"},
+        "$edge": "rgba(0, 0, 0, 64)", "$line": "rgba(0, 0, 0, 70)", "$sub": "#d6c6b4", "$menu": "#3b3027"},
         ("#211b16", "#30271f", "#5e4f42", "#3b3027")),
     "contrast": ("High contrast", "Layers pushed further apart", {
         "$bg": "#101010", "$content": "rgba(20, 20, 20, 200)", "$card": "rgba(255, 255, 255, 26)",
-        "$edge": "rgba(255, 255, 255, 46)", "$line": "rgba(255, 255, 255, 40)", "$sub": "#ececec"},
+        "$edge": "rgba(255, 255, 255, 46)", "$line": "rgba(255, 255, 255, 40)", "$sub": "#ececec", "$menu": "#2c2c2c"},
         ("#080808", "#1f1f1f", "#7a7a7a", "#2c2c2c")),
 }
 DEFAULT_PALETTE = "warm"  # matches the shop-front banners; used until someone picks one in Settings
@@ -206,6 +214,30 @@ def button(text, name, slot, kind=QPushButton):
     b.setCursor(Qt.PointingHandCursor)
     b.clicked.connect(slot)
     return b
+
+
+class DropDown(QComboBox):
+    """A box whose list looks like the window's and opens under it, on every system. Left to itself, a Mac puts its
+    own menu over the box, narrower than it and in a white frame."""
+
+    GAP = 4
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.setItemDelegate(QStyledItemDelegate(self))  # the default one ignores the style sheet's items
+        menu = self.view().window()
+        menu.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        menu.setAttribute(Qt.WA_TranslucentBackground)
+
+    def showPopup(self):
+        super().showPopup()
+        menu = self.view().window()
+        menu.setFixedWidth(self.width())
+        top = self.mapToGlobal(QPoint(0, 0))
+        y = top.y() + self.height() + self.GAP
+        if y + menu.height() > self.screen().availableGeometry().bottom():  # no room under the box: above it
+            y = top.y() - menu.height() - self.GAP
+        menu.move(top.x(), y)
 
 
 # Segoe Fluent Icons (Windows 11; Segoe MDL2 Assets on Windows 10): the glyphs Windows' own apps use.
@@ -1359,7 +1391,7 @@ class AddPage(QWidget):
         self.name.setMinimumWidth(220)
         self.name.returnPressed.connect(self.add)
         add_row(box, setting("Name", "Letters and numbers; unique in the whole shop.", self.name))
-        self.species = QComboBox(editable=True)
+        self.species = DropDown(editable=True)
         self.species.setInsertPolicy(QComboBox.NoInsert)
         self.species.setMinimumWidth(220)
         self.species.lineEdit().setPlaceholderText("None, or e.g. Dog, Pokémon…")
@@ -1856,7 +1888,7 @@ def note(text, tone=""):
 
 def choice(options, current, chosen):
     """A drop-down: options is [(value, text)]; chosen(value) runs when the user picks one."""
-    box = QComboBox()
+    box = DropDown()
     box.setCursor(Qt.PointingHandCursor)
     for value, text in options:
         box.addItem(text, value)
