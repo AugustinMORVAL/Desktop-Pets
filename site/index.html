@@ -90,6 +90,9 @@
   ol li::marker { color: var(--accent); font-weight: 700; }
   .q { font-weight: 600; color: var(--text); }
   kbd, .ui { background: #2a231d; border: 1px solid #3d3329; border-radius: 6px; padding: .05rem .4rem; font: inherit; font-weight: 600; white-space: nowrap; }
+  details { margin-top: 1rem; color: var(--muted); }
+  summary { cursor: pointer; }
+  pre { background: #2a231d; border: 1px solid #3d3329; border-radius: 6px; padding: .6rem .75rem; margin: .5rem 0 0; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
   ul.facts { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
   ul.facts li { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem 1rem 3.25rem; position: relative; color: var(--muted); }
   ul.facts li strong { color: var(--text); display: block; }
@@ -123,7 +126,7 @@
       </a>
       <a class="btn" id="dl-mac" href="https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/DesktopPets-mac.dmg">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7ZM14.1 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3Z"/></svg>
-        <span>Download for Mac<span class="sub">macOS, Apple or Intel chip</span></span>
+        <span>Download for Mac<span class="sub">Apple chip (M1 or later)</span></span>
       </a>
     </div>
     <p class="hint" id="os-hint" aria-live="polite"></p>
@@ -145,21 +148,31 @@
       <div class="card" id="steps-win">
         <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.1 10.4 4v7.1H3V5.1Zm0 13.8 7.4 1.1v-7H3v5.9ZM11.3 3.9 21 2.5v8.6h-9.7V3.9Zm0 16.2 9.7 1.4v-8.5h-9.7v7.1Z"/></svg>On Windows</h3>
         <ol>
+          <li>If Edge says the file <span class="q">"isn't commonly downloaded"</span>, click <span class="ui">&hellip;</span> next to it, then <span class="ui">Keep</span>, <span class="ui">Show more</span> and <span class="ui">Keep anyway</span>.</li>
           <li>Open the file you downloaded, <span class="q">DesktopPets-Setup.exe</span> (it's in your Downloads folder).</li>
           <li>If a blue window says <span class="q">"Windows protected your PC"</span>, click <span class="ui">More info</span>.</li>
           <li>Click <span class="ui">Run anyway</span>, then follow the installer.</li>
           <li>Your pets appear on screen. Look for the paw icon near the clock to manage them.</li>
         </ol>
+        <details>
+          <summary>Prefer to skip the blue window?</summary>
+          <p>Before opening the file, right-click it and choose <span class="ui">Properties</span>. At the bottom, tick <span class="ui">Unblock</span>, then click <span class="ui">OK</span>. It tells Windows that you trust this file, and changes nothing else.</p>
+        </details>
       </div>
       <div class="card" id="steps-mac">
         <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7ZM14.1 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3Z"/></svg>On a Mac</h3>
         <ol>
           <li>Open the file you downloaded, <span class="q">DesktopPets-mac.dmg</span>.</li>
           <li>In the window that appears, drag <span class="q">Desktop Pets</span> onto the <span class="q">Applications</span> folder.</li>
-          <li>Open Desktop Pets from your Applications folder. The first time, your Mac blocks it: click <span class="ui">Done</span> (or <span class="ui">OK</span>).</li>
-          <li>Open <span class="ui">System Settings</span> &rarr; <span class="ui">Privacy &amp; Security</span>, scroll down and click <span class="ui">Open Anyway</span> next to Desktop Pets. Confirm with your password.</li>
+          <li>Open Desktop Pets from your Applications folder. The first time, your Mac says <span class="q">"Apple could not verify..."</span>: click <span class="ui">Done</span>, not <span class="ui">Move to Trash</span>.</li>
+          <li><a href="x-apple.systempreferences:com.apple.preference.security?Security">Open Privacy &amp; Security</a> (in <span class="ui">System Settings</span>), scroll down and click <span class="ui">Open Anyway</span> next to DesktopPets. Confirm with your password.</li>
           <li>Your pets appear on screen. Look for the paw icon in the menu bar at the top.</li>
         </ol>
+        <details>
+          <summary>Comfortable with Terminal? Skip the warning</summary>
+          <p>After step 2, paste this in Terminal, then open the app. It tells your Mac that you trust Desktop Pets, and changes nothing else.</p>
+          <pre>xattr -dr com.apple.quarantine /Applications/DesktopPets.app</pre>
+        </details>
       </div>
     </div>
   </section>
@@ -204,6 +217,14 @@
   } else if (mobile || ipad) {
     hint.textContent = "Desktop Pets runs on a Windows PC or a Mac. Open this page on your computer to download it.";
   }
+
+  // The download starts; meanwhile, show what to click when the computer blocks the first opening.
+  ["win", "mac"].forEach(function (o) {
+    document.getElementById("dl-" + o).addEventListener("click", function () {
+      ["win", "mac"].forEach(function (c) { document.getElementById("steps-" + c).classList.toggle("mine", c === o); });
+      document.getElementById("steps-" + o).scrollIntoView({ block: "center" });
+    });
+  });
 
   // Latest version number (optional; stays quiet if GitHub can't be reached).
   if (window.fetch) {

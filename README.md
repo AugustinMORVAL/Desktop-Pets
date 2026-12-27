@@ -48,10 +48,12 @@ they never steal keyboard focus.
    [Releases](https://github.com/AugustinMORVAL/Desktop-Pets/releases)).
 2. Install it.
    - **Windows:** open `DesktopPets-Setup.exe`. If "Windows protected your PC" appears, click
-     **More info → Run anyway**, then follow the installer.
+     **More info → Run anyway**, then follow the installer. Or skip the warning: before opening the
+     file, right-click it, choose **Properties**, tick **Unblock** and click **OK**.
    - **Mac:** open `DesktopPets-mac.dmg` and drag Desktop Pets into Applications. The first time you
      open it, macOS blocks it: go to **System Settings → Privacy & Security** and click
-     **Open Anyway**.
+     **Open Anyway**. Or skip the warning: before opening it, run
+     `xattr -dr com.apple.quarantine /Applications/DesktopPets.app` in Terminal.
 3. Your pets appear on screen. Look for the paw icon in the tray (Windows) or menu bar (Mac).
 
 The app is made by one person and isn't code-signed, which is why your computer asks you to confirm.
