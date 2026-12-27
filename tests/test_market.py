@@ -178,3 +178,14 @@ def test_a_pet_the_app_no_longer_ships_is_still_not_shared(tmp_path, monkeypatch
     assert not app().comes_with_app(old)
     monkeypatch.setattr(market, "RETIRED", {market.sheet_hash(old).hex()})
     assert app().comes_with_app(old)
+
+
+def test_explore_by_species_and_downloads():
+    def pet(name, species, downloads):
+        return market.SharedPet(name, name, species, "v1", "h", "Zoe", downloads, {})
+    rex, tom, blob, ada = shelf = [pet("rex", "dog", 1), pet("tom", "cat", 5), pet("blob", "blob", 0), pet("ada", "dog", 5)]
+    assert market.kinds(shelf) == [("cat", 1), ("dog", 2), ("", 1)]  # a pet named like its species has none
+    assert market.explore(shelf) == shelf
+    assert market.explore(shelf, "dog") == [rex, ada] and market.explore(shelf, "") == [blob]
+    assert market.explore(shelf, popular=True) == [tom, ada, rex, blob]  # a tie keeps the newest first
+    assert market.explore(shelf, "dog", popular=True) == [ada, rex]

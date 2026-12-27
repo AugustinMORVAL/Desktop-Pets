@@ -55,7 +55,8 @@ def pretend_market(request, timeout):
     if path == "/catalog":
         pet = {"species": "raccoon", "version": "v1", "creator": "h", "by": "Zoé", "downloads": 2, "config": {}}
         return io.BytesIO(json.dumps({
-            "pets": [{**pet, "id": "p1", "name": "bandito"}, {**pet, "id": "p2", "name": "biscuit"}],
+            "pets": [{**pet, "id": "p1", "name": "bandito"},
+                     {**pet, "id": "p2", "name": "biscuit", "species": "dog", "downloads": 9}],
             "families": [{"id": "f1", "name": "Masks", "creator": "h", "by": "Zoé", "pets": ["p1", "p2"]}],
         }).encode())
     return io.BytesIO(sheet.read_bytes())  # a sheet, and good enough as a preview
@@ -426,6 +427,20 @@ def family_added():
     check(not page.cards, "market: a search can find nothing")
     page.show_all()
     check(set(page.cards) == {"p1", "p2"}, "market: Show everyone's brings the shelf back")
+    listed = lambda: [c.pet.id for c in page.cards.values()]  # noqa: E731
+    page.sort_box.setCurrentIndex(1)
+    check(listed() == ["p2", "p1"], "market: most downloaded first")
+    page.sort_box.setCurrentIndex(0)
+    page.kind_box.setCurrentIndex(page.kind_box.findText("Dog (1)"))
+    check(listed() == ["p2"], "market: one species")
+    page.fill_kinds()
+    check(page.kind == "dog" and page.kind_box.currentText() == "Dog (1)", "market: a refresh keeps the species picked")
+    page.show_tab("families")
+    check(page.kind_box.isHidden() and list(page.cards) == ["f1"], "market: families aren't filtered by species")
+    page.show_tab("pets")
+    page.see_creator("h", "Zoé")
+    check(listed() == ["p1", "p2"], "market: a creator's page shows every species")
+    page.show_all()
     page.share_yours()
     check(hub.pages.currentWidget() is hub.page["pets"], "market: Share yours goes to your pets")
     hub.share_pet("smokey")

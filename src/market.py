@@ -49,6 +49,11 @@ class SharedPet:
     downloads: int
     config: dict
 
+    @property
+    def kind(self):
+        """Its species, or "" for a pet with none: on disk, that is a species named like the pet."""
+        return "" if self.species == self.name else self.species
+
 
 @dataclass(frozen=True)
 class SharedFamily:
@@ -57,6 +62,20 @@ class SharedFamily:
     creator: str
     by: str
     pets: tuple[str, ...]  # listing ids
+
+
+def explore(pets, kind=None, popular=False):
+    """The shared pets of one kind (None: all of them), as listed (newest first) or most downloaded first."""
+    found = [p for p in pets if kind is None or p.kind == kind]
+    return sorted(found, key=lambda p: -p.downloads) if popular else found  # as many downloads: newest first
+
+
+def kinds(pets):
+    """[(kind, how many)] of the shared pets, by name; those with no species come last."""
+    count = {}
+    for p in pets:
+        count[p.kind] = count.get(p.kind, 0) + 1
+    return sorted(count.items(), key=lambda k: (k[0] == "", k[0]))
 
 
 def address(url):

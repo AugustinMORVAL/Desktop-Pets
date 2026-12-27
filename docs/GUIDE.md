@@ -81,6 +81,7 @@ The **Marketplace** page of the window shows the pets and families other people 
   name you already use gets its creator's too (Olive Zoe).
 - Click a pet to open its card: it walks in the shop window, with its species, who made it, how often it was
   downloaded and the creator's other pets.
+- Pick a species to see only its pets, and choose **Newest first** or **Most downloaded**.
 - Click **by …** to see everything one creator shares, or search by pet or creator.
 - **Share** on a pet (Pets page) or a family (Families page) puts it there: choose the name you're shown as and
   confirm you made it. It appears on the marketplace at once.
