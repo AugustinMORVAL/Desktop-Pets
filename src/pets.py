@@ -615,20 +615,36 @@ QToolButton#danger[armed="true"] {
 CARD_CSS = CARD_CSS.replace("CHEVRON", (ASSETS / "chevron.svg").as_posix())
 
 
-def nsapp_send(selector, arg, argtype, restype=None):
-    """[NSApp selector arg] through libobjc (macOS only); argtype/restype are the ctypes of the arg and result."""
+def objc_send(target, selector, *args, argtypes=(), restype=None):
+    """[target selector args] through libobjc (macOS only); target is an object's address, or a class's name."""
     import ctypes
     import ctypes.util
     objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
     objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
     objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
     send = objc.objc_msgSend
-    send.restype = ctypes.c_void_p
-    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    nsapp = send(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
     send.restype = restype
-    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, argtype]
-    return send(nsapp, objc.sel_registerName(selector), arg)
+    send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, *argtypes]
+    return send(objc.objc_getClass(target) if isinstance(target, bytes) else target,
+                objc.sel_registerName(selector), *args)
+
+
+def nsapp_send(selector, arg, argtype, restype=None):
+    """[NSApp selector arg]; argtype/restype are the ctypes of the arg and result."""
+    import ctypes
+    nsapp = objc_send(b"NSApplication", b"sharedApplication", restype=ctypes.c_void_p)
+    return objc_send(nsapp, selector, arg, argtypes=[argtype], restype=restype)
+
+
+def on_every_desktop(widget, on):
+    """macOS: show a window on every desktop (Space) and over full-screen apps, or only on the desktop it is on.
+    Windows needs nothing: it shows tool windows, which pets are, on all its virtual desktops."""
+    if QGuiApplication.platformName() != "cocoa":
+        return
+    import ctypes
+    window = objc_send(int(widget.winId()), b"window", restype=ctypes.c_void_p)
+    # NSWindowCollectionBehavior: CanJoinAllSpaces 1, MoveToActiveSpace 2 (Qt's choice), FullScreenAuxiliary 256
+    objc_send(window, b"setCollectionBehavior:", 256 | (1 if on else 2), argtypes=[ctypes.c_ulong])
 
 
 def activate_app():
@@ -1236,10 +1252,20 @@ class QtStage:
     def __init__(self, stock):
         self.stock = stock
         self.windows = {}  # pet -> (window, size, chase)
+        self.prefs = QSettings()
+
+    def every_desktop(self):
+        return self.prefs.value("every_desktop", True, type=bool)
+
+    def set_every_desktop(self, on):
+        self.prefs.setValue("every_desktop", bool(on))
+        for w, *_ in self.windows.values():
+            on_every_desktop(w, on)
 
     def let_out(self, pet, size, chase):
         w = Pet(pet, size, chase, lambda a, i: self.stock.frame(pet, a, i))
         w.place()
+        on_every_desktop(w, self.every_desktop())
         w.show()
         self.windows[pet] = (w, size, chase)
 
@@ -1388,8 +1414,9 @@ class Updates(QObject):
 
 def build_tray(app, root=None):
     stock = Catalogue(root or pets_root(), lambda p: QFile.moveToTrash(str(p)))
+    stage = QtStage(stock)
     # QSettings: scope from the app's organization/application names (set in main)
-    shop = Shop([(e.name, e.species) for e in stock.pets()], QSettings(), QtStage(stock))
+    shop = Shop([(e.name, e.species) for e in stock.pets()], QSettings(), stage)
     panel = PetsPanel(shop, stock)
 
     icon = QIcon(str(APP_ICON))
@@ -1397,6 +1424,7 @@ def build_tray(app, root=None):
     tray.setToolTip("Desktop Pets")
     updates = Updates(QSettings(), app.quit)
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
+              desktops=(stage.every_desktop, stage.set_every_desktop) if sys.platform == "darwin" else None,
               autostart=(autostart_enabled, set_autostart) if IS_WIN else None, updates=updates,
               market=Market(QSettings(), bundle=ASSETS / "pets"))
     panel.hub = hub

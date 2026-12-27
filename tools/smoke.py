@@ -141,6 +141,16 @@ def window():
     hub.go("home")
     # Settings: its sections take the sidebar's place, Back returns to where it was opened from
     hub.go("play")
+    if sys.platform == "darwin" and app.platformName() == "cocoa":
+        import ctypes
+        window = pets.objc_send(int(next(iter(shop.stage.windows.values()))[0].winId()), b"window",
+                                restype=ctypes.c_void_p)
+        joins = lambda: pets.objc_send(window, b"collectionBehavior", restype=ctypes.c_ulong) & 3  # noqa: E731
+        check(joins() == 1, "desktops: pets show on every one")
+        hub.page["play"].desktops.click()
+        check(joins() == 2 and not shop.stage.every_desktop(), "desktops: switched off, pets stay on theirs")
+        hub.page["play"].desktops.click()
+        check(joins() == 1, "desktops: and back on every one")
     hub.go("settings")
     settings = hub.page["settings"]
     check(hub.sidebar.currentWidget() is settings.nav, "settings: its sections fill the sidebar")

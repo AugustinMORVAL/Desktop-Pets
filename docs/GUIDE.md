@@ -57,6 +57,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
   the image the AI makes.
 - **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
+  On a Mac, **Follow me to every desktop** (on by default) shows the pets on all your desktops (Spaces) and over
+  full-screen apps; off, they stay on the desktop they are on. Windows always shows them on every virtual desktop.
 - **Settings:** the sidebar turns into its sections (**Back** returns to where you were):
   - **General:** start with Windows; open the pets folder; **Quit**.
   - **Appearance:** the window's palette, picked from previews (Warm, the default, Neutral or High contrast), and zoom
