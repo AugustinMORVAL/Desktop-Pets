@@ -2013,7 +2013,7 @@ class SettingsPage(QWidget):
                 ("website", "Website", "Download the app and see what it can do.", SITE),
                 ("code", "GitHub", "The code, and how everything works.", REPO),
                 ("issue", "Report an issue", "Something wrong, or an idea? Tell us on GitHub.", REPO + "/issues/new"),
-                ("changelog", "Changelog", "What changed, newest first.", REPO + "/commits/main")):
+                ("changelog", "Changelog", "What changed, newest first.", REPO + "/releases")):
             add_row(box, setting(title + "  ↗", sub, icon=icon_key, link=open_url(url)))
 
         box = settings_group(lay, "Diagnostics", "For a bug report: the app's and your system's versions and how "

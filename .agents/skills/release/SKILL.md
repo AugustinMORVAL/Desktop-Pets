@@ -24,7 +24,10 @@ The maintainer's own guide is `docs/RELEASING.md`. Keep this skill and that guid
    Pages "Not Found" means Pages got turned off; see `docs/RELEASING.md`.
 2. **Pick the version.** Read the last tag (`git describe --tags --abbrev=0`, may be none) and the commits
    since (`git log <last>..HEAD --oneline`). Suggest: fix-only → patch, any `feat:` → minor, breaking
-   pets-folder/settings format → major. Ask the user to confirm the number.
+   pets-folder/settings format → major. Draft the
+   **highlights** from the same commits: `## Highlights`, then 3 to 5 bullets (fewer for a small release),
+   biggest change first, each `**Name:** what the user can now do`, in plain words. Leave out CI, refactors
+   and docs. Ask the user to confirm the number and the highlights.
 3. **Bump.** Edit `__version__` in `src/version.py`. Commit `chore: release X.Y.Z` (with the session's
    attribution trailer).
 4. **Confirm, then publish.** Pushing a tag publishes to every user. Show the user the exact commands
@@ -32,12 +35,16 @@ The maintainer's own guide is `docs/RELEASING.md`. Keep this skill and that guid
    `git push origin main && git tag vX.Y.Z && git push origin vX.Y.Z`
 5. **Watch.** `gh run list --workflow release.yml --limit 1`, then `gh run watch <id> --exit-status`
    (~10 min). On failure: `gh run view <id> --log-failed`, then use the `release-build` skill.
-6. **Verify.**
+6. **Add the highlights** above the generated list, once the release exists. Write the approved text to
+   `highlights.md` in a temporary folder outside the repo, then from that folder (run once, it prepends):
+   `gh release view vX.Y.Z -R AugustinMORVAL/Desktop-Pets --json body --jq .body > generated.md && (cat highlights.md; echo; cat generated.md) > notes.md && gh release edit vX.Y.Z -R AugustinMORVAL/Desktop-Pets --notes-file notes.md`
+7. **Verify.**
+   - `gh release view vX.Y.Z --json body --jq .body` starts with the highlights and still has the generated list.
    - `gh release view vX.Y.Z --json assets --jq '.assets[].name'` lists both files.
    - `curl -sIL https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/DesktopPets-Setup.exe | grep -i '^location' | tail -1` points at the new tag (same for the .dmg).
    - `gh api repos/AugustinMORVAL/Desktop-Pets/releases/latest --jq .tag_name` is the new tag (that's what the updater reads).
    - `curl -s -o /dev/null -w '%{http_code}' https://augustinmorval.github.io/Desktop-Pets/` is 200 (the download page).
-7. **Report** the release URL and remind the user that the first launch shows SmartScreen / Gatekeeper
+8. **Report** the release URL and remind the user that the first launch shows SmartScreen / Gatekeeper
    warnings (unsigned builds).
 
 ## Fixing a bad release

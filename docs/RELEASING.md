@@ -13,7 +13,9 @@ Windows installer and the macOS disk image and publish them as a GitHub release.
    tag is not `v` + `src/version.py`'s version: fix one or the other, delete the tag
    (`git tag -d v0.2.0 && git push --delete origin v0.2.0`) and tag again.
 5. Done. The release holds `DesktopPets-Setup.exe` and `DesktopPets-mac.dmg`, with notes generated
-   from the merged pull requests and commits; edit them on GitHub if you like. The download links
+   from the merged pull requests and commits. Edit them on GitHub to add a `## Highlights` section on
+   top: 3 to 5 plain-language bullets, biggest change first (the `release` skill drafts them for your
+   approval and adds them). The app's **Changelog** link opens these notes. The download links
    `https://github.com/AugustinMORVAL/Desktop-Pets/releases/latest/download/<file>` now serve the new
    version, and installed apps offer the update. The download page
    (https://augustinmorval.github.io/Desktop-Pets/) reads the version from GitHub when it loads and
