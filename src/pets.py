@@ -26,8 +26,8 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCom
 import catalogue
 import updater
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
-from hub import Hub, chosen_species, remove_pet, rename_pet
-from market import Market
+from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, unpack_any, why_not
+from market import Market, MarketError, origin
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from shop import Shop
 
@@ -857,8 +857,8 @@ class NewPetCard(ShopCard):
 
     def unpack(self, sheet):  # background thread: the catalogue copies the sheet in and cuts its frames
         try:
-            self.draft = self.catalogue.unpack(sheet)
-        except BadSheet as e:
+            self.draft = unpack_any(self.catalogue, self.panel.hub.market, sheet)
+        except (BadSheet, MarketError) as e:
             self.failure = e
 
     def step(self):
@@ -868,15 +868,19 @@ class NewPetCard(ShopCard):
             if self.failure is not None:
                 where = self.geometry().center()
                 self.close()
-                notice("That sheet didn't work", f"Couldn't cut frames from it: {self.failure.reason}\n\n"
-                       "A sheet needs 6 columns x 8 rows: idle, walk, run, sit, sleep, jump, play, stretch.",
+                notice("That didn't work", why_not(self.failure) + ("\n\nA sheet needs 6 columns x 8 rows: idle, walk, "
+                       "run, sit, sleep, jump, play, stretch." if isinstance(self.failure, BadSheet) else ""),
                        where, self.panel)
                 return
             self.walk = [self.panel.sprite(self.draft, "walk", k) for k in range(6)]
             if not self.edit.isModified():
                 self.edit.setText(title_of(self.draft.suggested_name))
                 self.edit.selectAll()
-            self.sub.setText("Give it a name")
+            if self.draft.species and not self.species.currentText():
+                self.species.setEditText(title_of(self.draft.species))
+            came = origin(self.draft.folder)
+            self.sub.setTextFormat(Qt.PlainText)  # a name typed by someone else
+            self.sub.setText(f"By {came['by']}. Give it a name" if came else "Give it a name")
             self.add_btn.setEnabled(True)
             self.frames_btn.setEnabled(True)
         self.i = (self.i + 1) % len(self.walk)
@@ -1122,8 +1126,8 @@ class PetsPanel(QWidget):
 
     def new_pet(self):
         self.hide()
-        path, _ = QFileDialog.getOpenFileName(None, "Choose a sprite sheet (6 columns x 8 rows)", str(Path.home()),
-                                              "Images (*.png *.webp *.jpg *.jpeg)")
+        path, _ = QFileDialog.getOpenFileName(None, "Choose a sprite sheet (6 columns x 8 rows) or a pet file",
+                                              str(Path.home()), f"Sprite sheets and pets ({PET_IMAGES} *.deskpet)")
         if not path:
             return
         self.reopen()  # back to the shop; the card opens over it at once and unpacks the sheet meanwhile

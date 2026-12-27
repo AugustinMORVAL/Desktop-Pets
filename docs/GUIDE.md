@@ -92,6 +92,17 @@ The **Marketplace** page of the window shows the pets and families other people 
 
 Sharing sends the pet's sprite sheet, its name, species and frame edits, and your chosen name. Nothing else.
 
+## Give a pet to someone
+
+To send a pet without putting it on the marketplace, click **Share** on it (Pets page), then **Save as a file…**. You
+get a `.deskpet` file with its sprite sheet, name, species, frame edits and the name you're shown as. Your key is
+never in it. Send it like any file; in a chat app, send it as a document.
+
+To open one, go to **Add a pet → Open a pet file**, or pick it from the pet shop's cardboard box on a Mac.
+
+Only pets you made can be saved. A pet someone sent you stays theirs: it says who made it, and you can't share it or
+pass it on from the app.
+
 ## The pet shop
 
 Click the menu-bar icon (Mac). The shop stays open until you press Esc or click outside it.

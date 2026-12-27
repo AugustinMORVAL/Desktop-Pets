@@ -20,7 +20,8 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
                                QStackedWidget, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
-from market import origin
+from market import MarketError, origin
+from pet_file import is_pet_file, load as load_pet_file
 from pet_life import SCREEN_FPS
 from sheet_prompt import AI_TOOLS, BASE, prefills, sheet_prompt, tool_url
 from shop import FamilyError
@@ -48,6 +49,21 @@ def remove_pet(shop, catalogue, name):
         return say(e)
     shop.remove(name)
     return None
+
+
+PET_IMAGES = "*.png *.webp *.jpg *.jpeg"
+
+
+def unpack_any(catalogue, market, path):
+    """A sprite sheet or a pet file as a new arrival. Raises BadSheet or MarketError; see why_not()."""
+    if is_pet_file(path):
+        return load_pet_file(path, catalogue, market.creator_id if market else "")
+    return catalogue.unpack(path)
+
+
+def why_not(e):
+    """What to tell the user when unpack_any() failed."""
+    return f"Couldn't cut frames from it: {e.reason}" if isinstance(e, BadSheet) else str(e)
 
 
 def species_choices(shop):
@@ -787,7 +803,7 @@ class PetRow(QFrame):
         if hub.market:
             self.bundled = hub.market.comes_with_app(hub.catalogue.folder_of(pet))
             self.share_btn = button("", "icon", lambda: hub.share_pet(pet), QToolButton)
-            self.share_btn.setToolTip("Share this pet on the marketplace")
+            self.share_btn.setToolTip("Share this pet on the marketplace, or save it as a file to send")
         for w in (self.looks_btn, self.share_btn, self.rename_btn, self.remove_btn, self.switch):
             if w:
                 lay.addWidget(w, 0, Qt.AlignVCenter)
@@ -1367,7 +1383,12 @@ class AddPage(QWidget):
         lay.addWidget(self.make_box)
         self.set_photo(None)
 
-        lay.addWidget(label("New pet", "section"))
+        head = QHBoxLayout()
+        head.addWidget(label("New pet", "section"), 1)
+        file_btn = button("Open a pet file", "ghost", self.choose_file)
+        file_btn.setToolTip("A .deskpet file someone sent you")
+        head.addWidget(file_btn)
+        lay.addLayout(head)
         box = group()
         self.pic = QLabel(objectName="empty", alignment=Qt.AlignCenter)
         self.pic.setMinimumHeight(90)
@@ -1377,6 +1398,11 @@ class AddPage(QWidget):
         pv.setContentsMargins(0, 0, 0, 0)
         pv.setSpacing(0)
         pv.addWidget(self.pic)
+        self.maker = label("", "rowSub", alignment=Qt.AlignCenter, wordWrap=True)
+        self.maker.setTextFormat(Qt.PlainText)  # a name typed by someone else
+        self.maker.setContentsMargins(16, 0, 16, 12)
+        self.maker.hide()
+        pv.addWidget(self.maker)
         self.looks = AnimSheet(hub)
         self.looks_row = QFrame(objectName="row")
         lr = QVBoxLayout(self.looks_row)
@@ -1546,7 +1572,12 @@ class AddPage(QWidget):
 
     def choose(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose a sprite sheet (6 columns × 8 rows)", str(Path.home()),
-                                              "Images (*.png *.webp *.jpg *.jpeg)")
+                                              f"Images ({PET_IMAGES})")
+        if path:
+            self.load(path)
+
+    def choose_file(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open a pet file", str(Path.home()), "Desktop Pets files (*.deskpet)")
         if path:
             self.load(path)
 
@@ -1557,14 +1588,15 @@ class AddPage(QWidget):
         self.pic.setPixmap(QPixmap())
         self.pic.setText("Cutting the sheet into frames…")
         self.looks_row.hide()
+        self.maker.hide()
         self.worker = threading.Thread(target=self.unpack, args=(path,), daemon=True)
         self.worker.start()
         self.poll.start()
 
     def unpack(self, sheet):  # background thread: the catalogue only writes inside the new draft folder
         try:
-            self.draft = self.hub.catalogue.unpack(sheet)
-        except BadSheet as e:
+            self.draft = unpack_any(self.hub.catalogue, self.hub.market, sheet)
+        except (BadSheet, MarketError) as e:
             self.failure = e
 
     def check(self):
@@ -1573,13 +1605,18 @@ class AddPage(QWidget):
         self.poll.stop()
         self.worker = None
         if self.failure is not None:
-            self.pic.setText("That sheet didn't work.")
-            self.say(f"Couldn't cut frames from it: {self.failure.reason}")
+            self.pic.setText("That didn't work.")
+            self.say(why_not(self.failure))
             return
         if self.draft:
             self.show_draft(title_of(self.draft.suggested_name))
+            if self.draft.species:
+                self.species.setEditText(title_of(self.draft.species))
 
     def show_draft(self, name):
+        came = origin(self.draft.folder)
+        self.maker.setText(f"A pet by {came['by']}. It stays theirs: you can keep it, not share it." if came else "")
+        self.maker.setVisible(bool(came))
         self.looks.show_pet(self.draft)
         self.looks_row.show()
         self.name.setText(name)
@@ -1653,6 +1690,7 @@ class AddPage(QWidget):
         self.pic.setText("No sheet chosen yet.")
         self.looks.show_pet(None)
         self.looks_row.hide()
+        self.maker.hide()
         self.name.clear()
         self.species.setEditText("")
         for chip in self.fam_chips.values():
