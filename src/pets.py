@@ -1408,8 +1408,8 @@ def build_tray(app, root=None):
     tray.setToolTip("Desktop Pets")
     updates = Updates(QSettings(), app.quit)
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
-              autostart=(autostart_enabled, set_autostart) if IS_WIN else None, updates=updates,
               desktops=(stage.every_desktop, stage.set_every_desktop) if sys.platform == "darwin" else None,
+              autostart=(autostart_enabled, set_autostart) if IS_WIN else None, updates=updates,
               market=Market(QSettings()))
     panel.hub = hub
 
