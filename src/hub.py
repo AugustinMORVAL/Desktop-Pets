@@ -82,6 +82,8 @@ QPushButton#nav:pressed { background: rgba(255, 255, 255, 10); color: #c5c5c5; }
 QPushButton#nav:checked { background: rgba(255, 255, 255, 15); }
 QFrame#content { background: $content; border: 1px solid $edge; border-radius: 8px; }
 QFrame#group { background: $card; border: 1px solid $edge; border-radius: 8px; }
+QFrame#group[link="true"]:hover { background: rgba(255, 255, 255, 21); }
+QFrame#group[link="true"]:focus { border-color: ACCENT; }
 QFrame#row { background: transparent; border: none; }
 QFrame#line { background: $line; border: none; max-height: 1px; min-height: 1px; }
 QLabel#heroTitle { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 28px; font-weight: 600;
@@ -398,6 +400,60 @@ def brand_mark(size=28):
     return pm
 
 
+def paw_spots(seed):
+    """Where a shop front's wall has its paw prints: (x, y, size, angle), x and y from 0 to 1."""
+    rnd = random.Random(seed)
+    return [(rnd.random(), rnd.random(), rnd.uniform(9, 15), rnd.uniform(-35, 35)) for _ in range(14)]
+
+
+def shop_front(qp, r, paws):
+    """Paints a pet shop's front: a striped awning, a warm wall dotted with paw prints, a wooden shelf at its foot.
+    Returns the shelf's rectangle."""
+    frame = QPainterPath()
+    frame.addRoundedRect(r, 8, 8)
+    qp.setClipPath(frame)
+    qp.setPen(Qt.NoPen)
+    # the shop's wall, lit warm from the window
+    wall = QLinearGradient(r.topLeft(), r.bottomRight())
+    wall.setColorAt(0, QColor("#4a2c1a"))
+    wall.setColorAt(0.55, QColor("#5c3722"))
+    wall.setColorAt(1, QColor("#6e4128"))
+    qp.fillRect(r, wall)
+    for x, y, size, angle in paws:
+        paw(qp, QPointF(r.left() + x * r.width(), r.top() + 26 + y * (r.height() - 40)), size, angle,
+            QColor(255, 214, 170, 22))
+    # the awning: cream and orange stripes, scalloped along its edge, with a soft shadow on the wall
+    band, rad = Hero.AWNING, Hero.SCALLOP
+    shade = QLinearGradient(0, r.top() + band, 0, r.top() + band + rad + 10)
+    shade.setColorAt(0, QColor(0, 0, 0, 90))
+    shade.setColorAt(1, QColor(0, 0, 0, 0))
+    qp.fillRect(QRectF(r.left(), r.top() + band, r.width(), rad + 10), shade)
+    stripe = 2 * rad
+    i, x = 0, r.left()
+    while x < r.right():
+        qp.setBrush(QColor(ACCENT if i % 2 == 0 else "#fbe6cf"))
+        qp.drawRect(QRectF(x, r.top(), stripe + 0.5, band + 1))
+        qp.drawChord(QRectF(x, r.top() + band - rad, stripe, 2 * rad), 180 * 16, 180 * 16)
+        i, x = i + 1, x + stripe
+    qp.setBrush(QColor(255, 255, 255, 60))  # the awning's rolled top edge
+    qp.drawRect(QRectF(r.left(), r.top(), r.width(), 3))
+    # the wooden shelf at the foot, a lit edge on top and a darker lip below
+    shelf = QRectF(r.left(), r.bottom() - Hero.SHELF, r.width(), Hero.SHELF)
+    wood = QLinearGradient(shelf.topLeft(), shelf.bottomLeft())
+    wood.setColorAt(0, QColor("#a0683c"))
+    wood.setColorAt(1, QColor("#7a4b29"))
+    qp.fillRect(shelf, wood)
+    qp.fillRect(QRectF(shelf.left(), shelf.top(), shelf.width(), 2), QColor("#c48a55"))
+    qp.setBrush(QColor(0, 0, 0, 35))
+    for gx in range(int(shelf.left()) + 60, int(shelf.right()), 140):  # plank joints
+        qp.drawRect(QRectF(gx, shelf.top() + 2, 1, shelf.height() - 2))
+    qp.setClipping(False)
+    qp.setPen(QColor("#3a2c20"))
+    qp.setBrush(Qt.NoBrush)
+    qp.drawPath(frame)
+    return shelf
+
+
 class Hero(QFrame):
     """A page's banner, a pet shop's front: a striped awning, a warm wall dotted with paw prints, the page's title,
     and pets walking along the shelf at its foot."""
@@ -410,8 +466,7 @@ class Hero(QFrame):
         self.setMinimumHeight(130)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)  # as tall as its content, never more
         self.walkers = []
-        rnd = random.Random(title)
-        self.paws = [(rnd.random(), rnd.random(), rnd.uniform(9, 15), rnd.uniform(-35, 35)) for _ in range(14)]
+        self.paws = paw_spots(title)
         self.side = None
         lay = self.lay = QVBoxLayout(self)
         lay.setContentsMargins(26, self.TOP, 26, 20 + self.SHELF)
@@ -463,48 +518,7 @@ class Hero(QFrame):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        frame = QPainterPath()
-        frame.addRoundedRect(r, 8, 8)
-        qp.setClipPath(frame)
-        qp.setPen(Qt.NoPen)
-        # the shop's wall, lit warm from the window
-        wall = QLinearGradient(r.topLeft(), r.bottomRight())
-        wall.setColorAt(0, QColor("#4a2c1a"))
-        wall.setColorAt(0.55, QColor("#5c3722"))
-        wall.setColorAt(1, QColor("#6e4128"))
-        qp.fillRect(r, wall)
-        for x, y, size, angle in self.paws:
-            paw(qp, QPointF(r.left() + x * r.width(), r.top() + 26 + y * (r.height() - 40)), size, angle,
-                QColor(255, 214, 170, 22))
-        # the awning: cream and orange stripes, scalloped along its edge, with a soft shadow on the wall
-        band, rad = self.AWNING, self.SCALLOP
-        shade = QLinearGradient(0, r.top() + band, 0, r.top() + band + rad + 10)
-        shade.setColorAt(0, QColor(0, 0, 0, 90))
-        shade.setColorAt(1, QColor(0, 0, 0, 0))
-        qp.fillRect(QRectF(r.left(), r.top() + band, r.width(), rad + 10), shade)
-        stripe = 2 * rad
-        i, x = 0, r.left()
-        while x < r.right():
-            qp.setBrush(QColor(ACCENT if i % 2 == 0 else "#fbe6cf"))
-            qp.drawRect(QRectF(x, r.top(), stripe + 0.5, band + 1))
-            qp.drawChord(QRectF(x, r.top() + band - rad, stripe, 2 * rad), 180 * 16, 180 * 16)
-            i, x = i + 1, x + stripe
-        qp.setBrush(QColor(255, 255, 255, 60))  # the awning's rolled top edge
-        qp.drawRect(QRectF(r.left(), r.top(), r.width(), 3))
-        # the wooden shelf at the foot, a lit edge on top and a darker lip below
-        shelf = QRectF(r.left(), r.bottom() - self.SHELF, r.width(), self.SHELF)
-        wood = QLinearGradient(shelf.topLeft(), shelf.bottomLeft())
-        wood.setColorAt(0, QColor("#a0683c"))
-        wood.setColorAt(1, QColor("#7a4b29"))
-        qp.fillRect(shelf, wood)
-        qp.fillRect(QRectF(shelf.left(), shelf.top(), shelf.width(), 2), QColor("#c48a55"))
-        qp.setBrush(QColor(0, 0, 0, 35))
-        for gx in range(int(shelf.left()) + 60, int(shelf.right()), 140):  # plank joints
-            qp.drawRect(QRectF(gx, shelf.top() + 2, 1, shelf.height() - 2))
-        qp.setClipping(False)
-        qp.setPen(QColor("#3a2c20"))
-        qp.setBrush(Qt.NoBrush)
-        qp.drawPath(frame)
+        shelf = shop_front(qp, r, self.paws)
         # pets walking in place along the shelf, bottom right
         x = r.right() - 24
         for pm in reversed(self.walkers):

@@ -379,13 +379,29 @@ def marketplace():
 def market_listed():
     page = panel.hub.page["market"]
     check(set(page.cards) == {"p1", "p2"}, "market: the shared pets are listed")
-    page.cards["p1"].action.click()
+    # a click on a pet opens its details; from there, its creator's other pets, then Add
+    QTest.mouseClick(page.cards["p2"].walker, Qt.LeftButton)
+    details = page.details
+    check(details is not None and details.isVisible() and details.pet.id == "p2", "market: a click opens a pet's details")
+    check([n.pet.id for n in details.neighbours] == ["p1"], "market: the details show the creator's other pets")
+    QTest.mouseClick(details.neighbours[0], Qt.LeftButton)
+    QCoreApplication.processEvents()
+    check(details.pet.id == "p1" and [n.pet.id for n in details.neighbours] == ["p2"],
+          "market: a click on another pet shows its details")
+    page.tick(1)
+    details.action.click()
+    check(details.action.text() == "Adding…" and not page.cards["p1"].action.isEnabled(),
+          "market: Add in the details shows on the page too")
     settled(page.jobs, market_added)
 
 
 def market_added():
     hub, shop = panel.hub, panel.shop
     page = hub.page["market"]
+    check(page.details.action.text() == "✓ Added", "market: the details say it is added")
+    page.details.by.click()
+    check(page.details is None and page.creator == ("h", "Zoé"), "market: the details lead to the creator's page")
+    page.show_all()
     check("bandito" in shop.names() and shop.is_out("bandito"), "market: Add brings the pet into the shop and out")
     check(not page.cards["p1"].action.isEnabled(), "market: an added pet can't be added twice")
     check("by Zoé" in hub.page["pets"].rows["bandito"].sub.text(), "market: the pet says who made it")
