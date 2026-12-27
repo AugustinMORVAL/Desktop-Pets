@@ -151,7 +151,6 @@ QToolButton#action {
 }
 QToolButton#action:hover { background: rgba(255, 255, 255, 21); }
 QToolButton#action:checked { background: ACCENT; border-color: ACCENT; color: ACCENT_INK; font-weight: 600; }
-QLabel#rowTitle[link="true"]:hover, QLabel#rowTitle[link="true"]:focus { color: #f3b37a; }
 QToolButton#chip {
     background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18); border-radius: 4px;
     padding: 4px 10px 4px 4px; color: #ffffff;
@@ -187,7 +186,7 @@ QLabel#settingsSub { color: $sub; font-size: 14px; }
 QLabel#groupTitle { font-size: 14px; font-weight: 600; }
 QLabel#groupSub { color: $sub; font-size: 12px; }
 QLabel#navHeading { color: #9d9d9d; font-size: 12px; font-weight: 600; padding: 0 12px 2px 12px; }
-QFrame#row[link="true"]:hover { background: rgba(255, 255, 255, 10); }
+QFrame#row[link="true"]:hover, QFrame#row[link="true"]:focus { background: rgba(255, 255, 255, 10); }
 QLabel#note { background: rgba(255, 255, 255, 10); border-radius: 8px; padding: 8px 12px; color: $sub; font-size: 12px; }
 QLabel#note[tone="success"] { background: rgba(108, 203, 95, 30); color: #6ccb5f; }
 QLabel#mark { background: transparent; }
@@ -274,7 +273,7 @@ class DropDown(QComboBox):
 # Elsewhere, an emoji stands in.
 GLYPHS = {"pets": ("\uEB51", "🐶"), "families": ("\uE716", "🏠"), "add": ("\uE710", "＋"), "play": ("\uE7FC", "🧶"),
           "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
-          "members": ("\uE716", "🐾"), "closed": ("\uE76C", "▸"), "open": ("\uE70D", "▾"),
+          "members": ("\uE716", "🐾"),
           "home": ("\uE80F", "⌂"), "general": ("\uE713", "⚙"), "appearance": ("\uE790", "🎨"), "about": ("\uE946", "ℹ"), "back": ("\uE72B", "←"),
           "market": ("\uE719", "🛍"), "share": ("\uE72D", "↗"),
           "website": ("\uE774", "🌐"), "code": ("\uE943", "</>"), "issue": ("\uEBE8", "🐞"), "changelog": ("\uE81C", "🕘"), "copy": ("\uE8C8", "⧉")}
@@ -318,6 +317,31 @@ def show(b, icon, text=""):
 def repolish(w):
     w.style().unpolish(w)
     w.style().polish(w)
+
+
+def tell(line, text, error=False):
+    """A status line under a form or a page."""
+    line.setProperty("error", error)
+    repolish(line)
+    line.setText(text)
+    line.setVisible(bool(text))
+
+
+def armed(b, question, then):
+    """A button that asks first: the first click shows `question`, a second one within 4 s runs then()."""
+    text = b.text()
+    calm = QTimer(b, singleShot=True, interval=4000)
+    calm.timeout.connect(lambda: b.setText(text))
+
+    def click():
+        if b.text() != question:
+            b.setText(question)
+            calm.start()
+            return
+        calm.stop()
+        b.setEnabled(False)
+        then()
+    b.clicked.connect(click)
 
 
 class Opens:
@@ -790,42 +814,22 @@ class AnimSheet(QWidget):
 
 
 # ---------------------------------------------------------------- Pets page
-class CardLink(Opens, QLabel):
-    """A pet's picture or name on its row: a click opens its card."""
-
-    def __init__(self, row, *args, **kw):
-        super().__init__(*args, **kw)
-        self.row = row
-        self.make_link(f"{title_of(row.pet)}: card")
-        self.setToolTip("See its card")
-
-    def opened(self):
-        self.row.hub.open_card(self.row.pet)
-
-
-class PetRow(QFrame):
-    """One pet: how it looks now, its name, rename, remove, and a switch to let it out or bring it home."""
+class PetRow(Opens, QFrame):
+    """One pet at a glance: how it looks now, its name, where it is, and a switch to let it out or bring it home.
+    A click anywhere else opens its card, where everything about it is seen and changed."""
 
     def __init__(self, hub, pet):
         super().__init__(objectName="row")
         self.hub, self.pet = hub, pet
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(14, 8, 16, 8)
-        outer.setSpacing(10)
-        lay = QHBoxLayout()
+        self.make_link(f"{title_of(pet)}: open its card")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 8, 16, 8)
         lay.setSpacing(12)
-        outer.addLayout(lay)
-        self.pic = CardLink(self, fixedSize=QSize(56, 48), alignment=Qt.AlignCenter)
-        self.pic.setFocusPolicy(Qt.NoFocus)  # its name is enough for the keyboard
+        self.pic = QLabel(fixedSize=QSize(56, 48), alignment=Qt.AlignCenter)
         lay.addWidget(self.pic)
-
         col = QVBoxLayout()
         col.setSpacing(1)
-        self.name = CardLink(self, title_of(pet), objectName="rowTitle")
-        self.edit = QLineEdit(title_of(pet))
-        self.edit.hide()
-        self.edit.returnPressed.connect(self.save)
-        self.edit.installEventFilter(self)
+        col.addWidget(label(title_of(pet), "rowTitle"))
         self.sub = label("", "rowSub", wordWrap=True)
         self.sub.setTextFormat(Qt.PlainText)  # may name a marketplace creator
         self.dot = Dot()
@@ -833,56 +837,14 @@ class PetRow(QFrame):
         status.setSpacing(6)
         status.addWidget(self.dot, 0, Qt.AlignVCenter)
         status.addWidget(self.sub, 1)
-        col.addWidget(self.name, 0, Qt.AlignLeft)  # only its own width is a link
-        col.addWidget(self.edit)
         col.addLayout(status)
         lay.addLayout(col, 1)
-
-        self.looks_btn = button("", "icon", self.toggle_looks, QToolButton)
-        show(self.looks_btn, "closed", "Animations")
-        self.looks_btn.setToolTip("See every animation of this pet, and fix its frames")
-        self.rename_btn = button("", "icon", self.rename, QToolButton)
-        show(self.rename_btn, "rename", "Rename")
-        self.remove_btn = button("", "icon", self.remove, QToolButton)
-        show(self.remove_btn, "remove")
-        self.remove_btn.setToolTip("Remove from the shop (its folder goes to the Trash)")
-        self.disarm = QTimer(self, singleShot=True, interval=4000)
-        self.disarm.timeout.connect(lambda: self.arm(False))
         self.switch = Switch(tip="Out on screen / at home")
         self.switch.toggled.connect(lambda _: hub.shop.toggle(pet))
-        self.share_btn = None
-        if hub.market:
-            self.bundled = hub.market.comes_with_app(hub.catalogue.folder_of(pet))
-            self.share_btn = button("", "icon", lambda: hub.share_pet(pet), QToolButton)
-            self.share_btn.setToolTip("Share this pet on the marketplace, or save it as a file to send")
-        for w in (self.looks_btn, self.share_btn, self.rename_btn, self.remove_btn, self.switch):
-            if w:
-                lay.addWidget(w, 0, Qt.AlignVCenter)
-        self.looks = AnimSheet(hub)
-        self.looks.hide()
-        outer.addWidget(self.looks)
-        self.frames_btn = button("Edit frames…", "ghost", self.edit_frames)
-        self.frames_btn.hide()
-        outer.addWidget(self.frames_btn, 0, Qt.AlignLeft)
-        self.manager = None  # the frame manager, once opened
-        QuietTools(self)
+        lay.addWidget(self.switch, 0, Qt.AlignVCenter)
 
-    def toggle_looks(self):
-        on = not self.looks.isVisible()
-        self.looks.setVisible(on)
-        self.frames_btn.setVisible(on)
-        show(self.looks_btn, "open" if on else "closed", "Animations")
-        if on:
-            self.looks.show_pet(self.pet)
-
-    def edit_frames(self):
-        from frame_editor import FrameManager  # here: it builds on this module
-        try:
-            self.manager = FrameManager(self.hub, self.pet)
-        except BadSheet as e:
-            self.frames_btn.setText(f"Couldn't open the frames: {e.reason}")
-            return
-        self.manager.open()
+    def opened(self):
+        self.hub.open_card(self.pet)
 
     def show_state(self):
         out = self.hub.shop.is_out(self.pet)
@@ -890,83 +852,16 @@ class PetRow(QFrame):
         self.switch.setChecked(out)
         self.switch.blockSignals(False)
         self.dot.set_on(out)
-        self.dot.setVisible(not self.sub.property("error"))
-        found = self.hub.origin(self.pet)
-        theirs = bool(found) and found["creator"] != self.hub.market.creator_id
-        if self.share_btn:  # someone else's pet is theirs to share, and everyone has the app's own
-            self.share_btn.setVisible(not theirs and (bool(found) or not self.bundled))
-            show(self.share_btn, "share", "Shared" if found else "Share")
-        if self.sub.property("error"):
-            return
         where = "Out on screen" if out else "At home"
-        if theirs:
-            where += f"  ·  by {found['by']}"
+        if found := self.hub.origin(self.pet):
+            theirs = found["creator"] != self.hub.market.creator_id
+            where += f"  ·  by {found['by']}" if theirs else "  ·  on the marketplace"
         fams = self.hub.shop.families_of(self.pet)
         self.sub.setText(where + (f"  ·  in {', '.join(fams)}" if fams else ""))
 
     def tick(self, i):
         out = self.hub.shop.is_out(self.pet)
         self.pic.setPixmap(self.hub.look(self.pet, "walk", i, 40) if out else self.hub.look(self.pet, "sit", 5, 40, faded=True))
-
-    # rename in place
-    def rename(self):
-        editing = not self.edit.isVisible()
-        self.name.setVisible(not editing)
-        self.edit.setVisible(editing)
-        show(self.rename_btn, None if editing else "rename", "Save" if editing else "Rename")
-        if editing:
-            self.edit.setText(title_of(self.pet))
-            self.edit.selectAll()
-            self.edit.setFocus()
-        else:
-            self.save()
-
-    def save(self):
-        err = rename_pet(self.hub.shop, self.hub.catalogue, self.pet, self.edit.text())
-        if not err:  # renamed: the page rebuilds its rows (same name: nothing changed, just stop editing)
-            self.cancel()
-            return
-        self.sub.setProperty("error", True)  # this row stays: show why, keep editing
-        self.dot.hide()
-        self.sub.setText(err)
-        repolish(self.sub)
-        self.name.hide()
-        self.edit.show()
-        show(self.rename_btn, None, "Save")
-        self.edit.setFocus()
-
-    def cancel(self):
-        self.edit.hide()
-        self.name.show()
-        show(self.rename_btn, "rename", "Rename")
-        self.sub.setProperty("error", False)
-        repolish(self.sub)
-        self.hub.refresh()
-
-    def eventFilter(self, obj, e):
-        if obj is self.edit and e.type() == QEvent.KeyPress and e.key() == Qt.Key_Escape:
-            self.cancel()
-            return True
-        return False
-
-    # remove: the first click arms the button, a second one within 4 s removes
-    def arm(self, on):
-        self.remove_btn.setProperty("armed", on)
-        show(self.remove_btn, None if on else "remove", f"Remove {title_of(self.pet)}?" if on else "")
-        repolish(self.remove_btn)
-
-    def remove(self):
-        if not self.remove_btn.property("armed"):
-            self.arm(True)
-            self.disarm.start()
-            return
-        err = remove_pet(self.hub.shop, self.hub.catalogue, self.pet)
-        if err:
-            self.arm(False)
-            self.sub.setProperty("error", True)
-            self.dot.hide()
-            self.sub.setText(err)
-            repolish(self.sub)
 
 
 class PetsPage(QWidget):
@@ -999,7 +894,7 @@ class PetsPage(QWidget):
             self.roster = roster
         n, out = len(shop.names()), len(shop.out())
         self.hero.sub.setText(f"{n} pet{'s' * (n != 1)}  ·  {out} out on screen.  "
-                              "Flip a switch to let a pet out or bring it home.")
+                              "Click a pet for its card.")
         for row in self.rows.values():
             row.show_state()
 
@@ -1730,7 +1625,7 @@ class AddPage(QWidget):
         if self.manager:  # it is showing the draft that goes
             self.manager.accept()
         if self.draft and self.hub.card and self.hub.card.pet is self.draft:
-            self.hub.card.reject()
+            self.hub.card.done(0)
         if self.worker:
             self.worker.join()
             self.worker = None
@@ -2562,9 +2457,9 @@ class Hub(QWidget):
         """Where a pet came from, if it was shared (market.origin); None without a marketplace."""
         return origin(self.catalogue.folder_of(pet)) if self.market else None
 
-    def share_pet(self, pet):
+    def share_pet(self, pet, parent=None):
         from market_page import share_pet_dialog
-        self.dialog = share_pet_dialog(self, pet)
+        self.dialog = share_pet_dialog(self, pet, parent)
         self.dialog.open()
 
     def share_family(self, name):
@@ -2598,8 +2493,8 @@ class Hub(QWidget):
     def refresh(self):
         """The Shop changed: forget looks of pets that left or were redrawn, then let every page re-read it."""
         names = set(self.shop.names())
-        if self.card and isinstance(self.card.pet, str) and self.card.pet not in names:
-            self.card.reject()  # renamed or removed from the pet shop meanwhile
+        if self.card:
+            self.card.refresh()
         keep = names - {self.shop.redrawn}
         self.looks = {k: v for k, v in self.looks.items() if not isinstance(k[0], str) or k[0] in keep}
         for p in self.page.values():

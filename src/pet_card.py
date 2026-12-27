@@ -6,8 +6,9 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QGridLayout, QHBoxLayout, 
                                QWidget)
 
 import pet_bio
-from catalogue import ANIMS, Draft, title_of
-from hub import Hero, add_row, button, group, paw_pixmap, paw_spots, plain, setting, shop_front
+from catalogue import ANIMS, BadSheet, Draft, clean_name, title_of
+from hub import (Hero, add_row, armed, button, group, paw_pixmap, paw_spots, plain, remove_pet, rename_pet, setting,
+                 shop_front, tell)
 from market import origin
 from pet_life import card_frame
 
@@ -69,7 +70,9 @@ class ActionShow(QWidget):
         lay.setSpacing(8)
         self.showcase = Showcase(seed)
         lay.addWidget(self.showcase)
-        grid = QGridLayout()
+        self.choices = QWidget()
+        grid = QGridLayout(self.choices)
+        grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(6)
         self.group = QButtonGroup(self)
         self.actions = {}
@@ -80,7 +83,7 @@ class ActionShow(QWidget):
             self.group.addButton(b)
             self.actions[a] = b
             grid.addWidget(b, n // self.PER_ROW, n % self.PER_ROW)
-        lay.addLayout(grid)
+        lay.addWidget(self.choices)
         self.clock = QElapsedTimer()
         self.timer = QTimer(self, interval=33)
         self.timer.timeout.connect(self.tick)
@@ -99,7 +102,8 @@ class ActionShow(QWidget):
 
 
 class PetCard(QDialog):
-    """The card of a pet you have, or of a new arrival (Draft): then add() puts it in the shop."""
+    """The card of a pet you have: what it does, who made it, its bio. Edit turns it into the one place to change it:
+    name, bio, frames, and Remove. Also a new arrival's (Draft), only to look at: then add() puts it in the shop."""
 
     WIDTH = 440
     ASKS = {"text": ("Bio", "A line or two about it"), "character": ("Character", "e.g. greedy, a bit of a thief"),
@@ -108,15 +112,9 @@ class PetCard(QDialog):
     def __init__(self, hub, pet, add=None):
         super().__init__(hub, objectName="hub")
         self.hub, self.pet, self.add = hub, pet, add
-        draft = isinstance(pet, Draft)
-        self.folder = hub.catalogue.folder_of(pet)
-        self.title = title_of(pet.suggested_name if draft else pet)
-        self.species = pet.species if draft else hub.shop.species_of(pet)
-        self.came = origin(self.folder)
-        market = hub.market
-        self.theirs = bool(self.came) and self.came["creator"] != (market.creator_id if market else "")
-        self.bundled = not self.came and bool(market) and market.comes_with_app(self.folder)
-        self.setWindowTitle(self.title)
+        self.draft = isinstance(pet, Draft)
+        self.editing = self.renaming = False
+        self.manager = None  # the frame manager, once opened
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setFixedWidth(self.WIDTH)
         self.ensurePolished()  # the fonts of the style sheet, before anything is measured
@@ -125,46 +123,83 @@ class PetCard(QDialog):
         lay.setSpacing(8)
         self.show_ = ActionShow(hub, pet, self.title)
         lay.addWidget(self.show_)
+        self.holder = QVBoxLayout()
+        lay.addLayout(self.holder)
+        self.body = None
+        self.view()
+
+    # what is known of it, read again each time: sharing, renaming and editing change it
+    @property
+    def title(self):
+        return title_of(self.pet.suggested_name if self.draft else self.pet)
+
+    @property
+    def folder(self):
+        return self.hub.catalogue.folder_of(self.pet)
+
+    @property
+    def came(self):
+        return origin(self.folder)
+
+    @property
+    def theirs(self):
+        market = self.hub.market
+        return bool(self.came) and self.came["creator"] != (market.creator_id if market else "")
+
+    @property
+    def bundled(self):
+        return not self.came and bool(self.hub.market) and self.hub.market.comes_with_app(self.folder)
+
+    def fill(self, body, left, right):
+        """The part under the window, then its buttons."""
+        if self.body:
+            self.holder.removeWidget(self.body)
+            self.body.hide()
+            self.body.deleteLater()
+        self.body = body
+        self.line = plain("", "rowSub", wordWrap=True)
+        self.line.hide()
+        body.layout().addWidget(self.line)
+        foot = QHBoxLayout()
+        foot.setContentsMargins(0, 6, 0, 0)
+        for b in left:
+            foot.addWidget(b)
+        foot.addStretch()
+        for b in right:
+            foot.addWidget(b)
+        for b in (*left, *right):
+            b.setAutoDefault(False)
+        body.layout().addLayout(foot)
+        self.holder.addWidget(body)
+        body.show()  # a hidden widget takes no room
+        fit_height(self)
+
+    def say(self, error):
+        tell(self.line, error, error=True)
+        fit_height(self)
+
+    # looking at it
+    def view(self):
+        self.editing = False
+        self.setWindowTitle(self.title)
+        self.show_.choices.show()
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
         head = QHBoxLayout()
         head.setSpacing(10)
         head.addWidget(plain(self.title, "heroTitle", wordWrap=True), 1)
-        if self.species and title_of(self.species) != self.title:  # with no species, it is a species of its own
-            pill = plain(title_of(self.species), "pill")
+        species = self.pet.species if self.draft else self.hub.shop.species_of(self.pet)
+        if species and title_of(species) != self.title:  # with no species, it is a species of its own
+            pill = plain(title_of(species), "pill")
             pill.setFixedHeight(20)
             head.addWidget(pill, 0, Qt.AlignVCenter)
         lay.addLayout(head)
         self.by = plain(f"by {self.came['by']}" if self.theirs else "Came with the app" if self.bundled else
                         "Made by you", "rowSub")
         lay.addWidget(self.by)
-        self.holder = QVBoxLayout()
-        lay.addLayout(self.holder)
-        self.body = None
-        self.show_bio()
-
-    def fill(self, body, *buttons):
-        """The part under the name, then the buttons."""
-        if self.body:
-            self.holder.removeWidget(self.body)
-            self.body.hide()
-            self.body.deleteLater()
-        self.body = body
-        foot = QHBoxLayout()
-        foot.setContentsMargins(0, 6, 0, 0)
-        foot.addStretch()
-        for b in buttons:
-            b.setAutoDefault(False)
-            foot.addWidget(b)
-        body.layout().addLayout(foot)
-        self.holder.addWidget(body)
-        body.show()  # a hidden widget takes no room
-        fit_height(self)
-
-    def show_bio(self):
         bio = pet_bio.read(self.folder)
-        body = QWidget()
-        lay = QVBoxLayout(body)
-        lay.setContentsMargins(0, 4, 0, 0)
-        lay.setSpacing(6)
         self.lines = []
         if "text" in bio:
             self.lines.append(plain(bio["text"], "rowTitle", wordWrap=True))
@@ -173,36 +208,98 @@ class PetCard(QDialog):
                 self.lines.append(plain(f"{self.ASKS[key][0]}: {bio[key]}", "rowSub", wordWrap=True))
         for line in self.lines:
             lay.addWidget(line)
-        self.edit_btn = button("Edit its bio" if bio else "Write its bio", "ghost", self.edit_bio)
-        self.edit_btn.setVisible(not self.theirs)  # its maker's words
-        self.close_btn = button("Close", "ghost", self.reject)
+        self.edit_btn = button("Edit", "ghost", self.edit)
+        self.edit_btn.setToolTip("Its name, its bio, its frames, or remove it")
+        self.share_btn = button("Share", "ghost", lambda: self.hub.share_pet(self.pet, self))
+        self.share_btn.setToolTip("Put it on the marketplace, or save it as a file to send")
+        close = button("Close", "ghost", self.reject)
         self.add_btn = button("Add to shop", "primary", self.add_it)
-        self.add_btn.setVisible(self.add is not None)
-        self.fill(body, self.edit_btn, self.close_btn, self.add_btn)
+        self.fill(body, [] if self.draft else [self.edit_btn, self.share_btn],
+                  [close, self.add_btn] if self.add else [close])
+        self.refresh()
 
-    def edit_bio(self):
-        bio = pet_bio.read(self.folder)
+    def refresh(self):
+        """The shop or the marketplace changed."""
+        if self.draft or self.renaming:
+            return
+        if self.pet not in self.hub.shop.names():  # removed, or renamed from the pet shop
+            self.done(0)
+        elif not self.editing:  # someone else's pet is theirs to share, and everyone has the app's own
+            self.share_btn.setVisible(bool(self.hub.market) and not self.theirs and not self.bundled)
+            self.share_btn.setText("Shared" if self.came else "Share")
+
+    # changing it
+    def edit(self):
+        self.editing = True
+        self.show_.choices.hide()  # room for the rest
         body = QWidget()
         lay = QVBoxLayout(body)
-        lay.setContentsMargins(0, 4, 0, 0)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
         box = group()
+        self.name = QLineEdit(self.title)
         self.edits = {}
-        for key, (title, example) in self.ASKS.items():
-            edit = QLineEdit(bio.get(key, ""), placeholderText=example)
-            edit.setMaxLength(pet_bio.FIELDS[key])
-            edit.setMinimumWidth(240)
-            edit.returnPressed.connect(self.save_bio)
-            self.edits[key] = edit
-            add_row(box, setting(title, "", edit))
+        rows = [("Name", self.name)]
+        if not self.theirs:  # the bio is its maker's words
+            bio = pet_bio.read(self.folder)
+            for key, (title, example) in self.ASKS.items():
+                self.edits[key] = QLineEdit(bio.get(key, ""), placeholderText=example)
+                self.edits[key].setMaxLength(pet_bio.FIELDS[key])
+                rows.append((title, self.edits[key]))
+        for title, field in rows:
+            field.setMinimumWidth(240)
+            field.returnPressed.connect(self.save)
+            add_row(box, setting(title, "", field))
+        self.frames_btn = button("Edit frames…", "ghost", self.edit_frames)
+        add_row(box, setting("Frames", "Mirror, swap or crop them.", self.frames_btn))
         lay.addWidget(box)
-        self.save_btn = button("Save", "primary", self.save_bio)
-        self.fill(body, button("Cancel", "ghost", self.show_bio), self.save_btn)
-        self.edits["text"].setFocus()
+        end = group()
+        self.remove_btn = button("Remove…", "danger", lambda: None)
+        armed(self.remove_btn, f"Remove {self.title}?", self.remove)
+        add_row(end, setting("Remove from your pets", "Its folder goes to the Trash." + (
+            " It stays on the marketplace: to take it off, stop sharing it first." if self.came and not self.theirs
+            else ""), self.remove_btn))
+        lay.addWidget(end)
+        for b in (self.frames_btn, self.remove_btn):
+            b.setAutoDefault(False)
+        self.save_btn = button("Save", "primary", self.save)
+        self.fill(body, [], [button("Cancel", "ghost", self.view), self.save_btn])
+        self.name.setFocus()
 
-    def save_bio(self):
-        pet_bio.write(self.folder, {k: e.text() for k, e in self.edits.items()})
-        # on the next turn: showing the bio destroys the box still busy with Enter
-        QTimer.singleShot(0, self, self.show_bio)
+    def save(self):
+        if self.name.text() != self.title:
+            self.renaming = True  # the shop tells everyone before this knows its new name
+            error = rename_pet(self.hub.shop, self.hub.catalogue, self.pet, self.name.text())
+            self.renaming = False
+            if error:
+                self.say(error)
+                return
+            self.pet = self.show_.pet = clean_name(self.name.text())
+        if self.edits:
+            pet_bio.write(self.folder, {k: e.text() for k, e in self.edits.items()})
+        # on the next turn: showing the card again destroys the box still busy with Enter
+        QTimer.singleShot(0, self, self.view)
+
+    def edit_frames(self):
+        from frame_editor import FrameManager  # here: it builds on hub.py too
+        try:
+            self.manager = FrameManager(self.hub, self.pet, self)
+        except BadSheet as e:
+            self.say(f"Couldn't open the frames: {e.reason}")
+            return
+        self.manager.open()
+
+    def remove(self):
+        if error := remove_pet(self.hub.shop, self.hub.catalogue, self.pet):  # done: refresh() closes this
+            self.say(error)
+            self.remove_btn.setEnabled(True)
+
+    def reject(self):
+        """Esc while editing goes back to the card, not out of it."""
+        if self.editing:
+            self.view()
+        else:
+            super().reject()
 
     def add_it(self):
         self.accept()

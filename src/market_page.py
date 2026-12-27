@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFileDialog, QF
 
 from catalogue import BadSheet, CatalogueError, say, title_of
 from extract_frames import COLS
-from hub import (Hero, Opens, Strip, Switch, add_row, button, choice, empty_state, group, label, page_body, pets_line,
-                 plain, repolish, scrolling, setting, settings_group)
+from hub import (Hero, Opens, Strip, Switch, add_row, armed, button, choice, empty_state, group, label, page_body, pets_line,
+                 plain, repolish, scrolling, setting, settings_group, tell)
 from market import MarketError, explore, kinds, local_name, origin, set_origin
 from pet_card import ActionShow, Showcase, draw_standing, fit_height
 from pet_file import SUFFIX, save as save_pet_file
@@ -64,31 +64,6 @@ class Jobs(QObject):
 def literal(text):
     """A button's text shown as typed: no & shortcut."""
     return text.replace("&", "&&")
-
-
-def tell(line, text, error=False):
-    """A status line under a form or a page."""
-    line.setProperty("error", error)
-    repolish(line)
-    line.setText(text)
-    line.setVisible(bool(text))
-
-
-def armed(b, question, then):
-    """A button that asks first: the first click shows `question`, a second one within 4 s runs then()."""
-    text = b.text()
-    calm = QTimer(b, singleShot=True, interval=4000)
-    calm.timeout.connect(lambda: b.setText(text))
-
-    def click():
-        if b.text() != question:
-            b.setText(question)
-            calm.start()
-            return
-        calm.stop()
-        b.setEnabled(False)
-        then()
-    b.clicked.connect(click)
 
 
 # ---------------------------------------------------------------- the page
@@ -502,7 +477,7 @@ class MarketPage(QWidget):
         self.see_creator(None, None)
 
     def share_yours(self):
-        """To the Pets page, where Share is; to Add a pet while there is nothing of yours to share."""
+        """To the Pets page, where each pet's card has Share; to Add a pet while there is nothing of yours to share."""
         market, folder = self.market, self.hub.catalogue.folder_of
         mine = any(found["creator"] == market.creator_id if (found := self.hub.origin(p)) else
                    not market.comes_with_app(folder(p)) for p in self.hub.shop.names())
@@ -711,11 +686,11 @@ class ShareDialog(QDialog):
     """Puts a pet or a family on the marketplace: who it is shared as, a yes that it is yours to share, and Share.
     A pet can be saved as a file instead, to give to someone."""
 
-    def __init__(self, hub, what, members, send, shared_id=None, save=None):
+    def __init__(self, hub, what, members, send, shared_id=None, save=None, parent=None):
         """members: the pets to show. send(): does the sharing, off the GUI thread.
         shared_id: the pet's listing, when it is already on the marketplace.
         save(path): writes the pet to a file, off the GUI thread; None: there is no file to save (a family)."""
-        super().__init__(hub, objectName="hub")
+        super().__init__(parent or hub, objectName="hub")
         self.hub, self.what, self.members, self.send, self.shared_id = hub, what, members, send, shared_id
         self.save = save
         self.market = hub.market
@@ -843,12 +818,12 @@ class ShareDialog(QDialog):
         self.jobs.run(lambda: self.market.unshare_pet(self.shared_id), done)
 
 
-def share_pet_dialog(hub, pet):
+def share_pet_dialog(hub, pet, parent=None):
     folder, species = hub.catalogue.folder_of(pet), hub.shop.species_of(pet)
     found = origin(folder)
     return ShareDialog(hub, title_of(pet), [pet], lambda: hub.market.share_pet(folder, pet, species),
                        shared_id=found["id"] if found and found["creator"] == hub.market.creator_id else None,
-                       save=lambda path: save_pet_file(hub.market, folder, pet, species, path))
+                       save=lambda path: save_pet_file(hub.market, folder, pet, species, path), parent=parent)
 
 
 def share_family_dialog(hub, name):

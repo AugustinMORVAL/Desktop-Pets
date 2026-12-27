@@ -38,9 +38,10 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   **Everyone out** / **All home**; a box to describe your next pet (or roll a **Random idea**)
   that takes you to *Make your own*; your families, to let one out in a click; Call, Treat,
   Play, Nap.
-- **Pets:** every pet, grouped by species. A switch lets it out or brings it home;
-  **Rename** edits its name in place; 🗑 removes it (click twice). **Animations** plays all of
-  them, with **Edit frames…** below, which opens every frame of the pet in one grid:
+- **Pets:** every pet, grouped by species. A switch lets it out or brings it home. Click a pet to open its **card**:
+  pick what it does (sleep, play, run…), read its bio, or **Share** it.
+  **Edit** on the card is where you change it: its name, its bio, its character and its favourite thing, its frames,
+  or **Remove…** (click twice). **Edit frames…** opens every frame of the pet in one grid:
   - drag a frame onto another to swap them, also across animations; hold **Option/Alt** to copy it;
   - drag an animation's name onto another to swap the two;
   - drag the sides or corners of the blue crop box when a drawing is clipped or shows its neighbour;
@@ -51,8 +52,6 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   - arrows pick a frame, **Shift** + arrows move it, **M** mirrors what is picked.
 
   Changes show at once, also on the pet on screen, and can be undone. The sprite sheet is never changed.
-  Click a pet's picture or name to open its **card**: pick what it does (sleep, play, run…), and write its bio, its
-  character and its favourite thing.
 - **Families:** build your own families from any pets, the ones that came with the app or
   your own, as many as you like. A new family starts with the pets out on screen; **Pets**
   picks the rest. **Let out** brings exactly that family onto the screen and sends the
@@ -85,7 +84,7 @@ The **Marketplace** page of the window shows the pets and families other people 
   downloaded and the creator's other pets. Once you have added it, the card shows everything it does.
 - Pick a species to see only its pets, and choose **Newest first** or **Most downloaded**.
 - Click **by …** to see everything one creator shares, or search by pet or creator.
-- **Share** on a pet (Pets page) or a family (Families page) puts it there: choose the name you're shown as and
+- **Share** on a pet's card (Pets page) or on a family (Families page) puts it there: choose the name you're shown as and
   confirm you made it. It appears on the marketplace at once.
   The pets that come with the app can't be shared, alone or in a family: everyone has them already.
   **Share** again to update it, **Stop sharing** (or **Remove** on its card) to take it down.
@@ -96,7 +95,7 @@ Sharing sends the pet's sprite sheet, its name, species and frame edits, and you
 
 ## Give a pet to someone
 
-To send a pet without putting it on the marketplace, click **Share** on it (Pets page), then **Save as a file…**. You
+To send a pet without putting it on the marketplace, click it on the Pets page, then **Share** and **Save as a file…**. You
 get a `.deskpet` file with its sprite sheet, name, species, frame edits, bio and the name you're shown as. Your key is
 never in it. Send it like any file; in a chat app, send it as a document.
 
