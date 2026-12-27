@@ -113,6 +113,7 @@ def poke():
 
 
 def adopt():
+    arrival.worker.join()  # a slow runner may still be cutting the sheet
     arrival.step()
     check(arrival.edit.text() == "Smokey", "new arrival's suggested name")
     arrival.species.setEditText("Dog")
