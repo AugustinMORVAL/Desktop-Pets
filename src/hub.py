@@ -1643,7 +1643,7 @@ class PlayPage(QWidget):
     # what each tile says, what it asks every pet out to do, and the animation its pet shows
     INTERACTIONS = (("Call", "call", "run"), ("Treat", "treat", "sit"), ("Play", "play", "play"), ("Nap", "nap", "sleep"))
 
-    def __init__(self, hub, sizes):
+    def __init__(self, hub, sizes, desktops=None):
         super().__init__()
         self.hub = hub
         body, lay = page_body()
@@ -1662,6 +1662,13 @@ class PlayPage(QWidget):
         self.chase = Switch(hub.shop.chase)
         self.chase.toggled.connect(hub.shop.set_chase)
         add_row(box, setting("Chase the mouse", "Wave the mouse quickly near a pet and it runs after it.", self.chase))
+        self.desktops = None
+        if desktops:
+            enabled, set_enabled = desktops
+            self.desktops = Switch(enabled())
+            self.desktops.toggled.connect(set_enabled)
+            add_row(box, setting("Follow me to every desktop", "Pets show on all your desktops and over full-screen "
+                                 "apps. Off: they stay on the desktop they are on.", self.desktops))
         seg = QWidget()
         seg_lay = QHBoxLayout(seg)
         seg_lay.setContentsMargins(0, 0, 0, 0)
@@ -2255,7 +2262,8 @@ def native_frame(w, mica):
 class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
-    def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None):
+    def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
+                 desktops=None):
         super().__init__(objectName="hub")
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
@@ -2303,7 +2311,7 @@ class Hub(QWidget):
         self.pages = QStackedWidget()
         self.page = {}
         top = (("home", "Home", HomePage(self)), ("pets", "Pets", PetsPage(self)), ("families", "Families", FamiliesPage(self)),
-               ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes)))
+               ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes, desktops)))
         if self.market:
             from market_page import MarketPage  # here: it builds on this module
             top = (*top[:4], ("market", "Marketplace", MarketPage(self)), *top[4:])
