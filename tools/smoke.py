@@ -27,10 +27,12 @@ sys.excepthook = lambda *e: errors.append("".join(traceback.format_exception(*e)
 QCoreApplication.setOrganizationName("DesktopPetsSmoke")
 app = QApplication(sys.argv)
 QSettings().clear()  # the throwaway scope: what an earlier run left (families too) is forgotten
+import autostart  # noqa: E402
 import pets  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 work = Path(tempfile.mkdtemp(prefix="pets-smoke-"))
+autostart.AGENT = work / "LaunchAgents" / "pets.plist"  # never your own login items
 shutil.copytree(ROOT / "assets" / "pets", work / "pets")
 pets.hide_dock_icon()
 tray, panel = pets.build_tray(app, work / "pets")
@@ -158,6 +160,17 @@ def window():
     check(hub.sidebar.currentWidget() is settings.nav, "settings: its sections fill the sidebar")
     for key, _ in settings.SECTIONS:
         settings.show_section(key)
+    if autostart.IS_MAC:
+        settings.autostart.click()
+        check(autostart.AGENT.is_file() and settings.autostart.isChecked(), "settings: start with your Mac")
+        settings.autostart.click()
+        check(not autostart.AGENT.exists(), "settings: and no longer")
+        turn, autostart.turn = autostart.turn, lambda on: "No."
+        settings.autostart.click()
+        check(not settings.autostart.isChecked(), "settings: the switch goes back when it didn't work")
+        autostart.turn = turn
+        settings.autostart.click()
+        settings.autostart.click()
     settings.palette_tiles[1].preview.click()
     hub.step_zoom(1)
     check(hub.palette == "warm" and hub.zoom == 1.1, "settings: palette and text size apply")
@@ -562,7 +575,7 @@ def second_launch():
 
 def opened_again():
     check(panel.hub.isVisible(), "second launch: the running copy shows its window")
-    check(pets.BACKGROUND in pets.autostart_command(), "login start: straight to the tray")
+    check(autostart.command()[-1] == autostart.BACKGROUND, "login start: straight to the tray")
     app.quit()
 
 

@@ -69,7 +69,9 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   On a Mac, **Follow me to every desktop** (on by default) shows the pets on all your desktops (Spaces) and over
   full-screen apps; off, they stay on the desktop they are on. Windows always shows them on every virtual desktop.
 - **Settings:** the sidebar turns into its sections (**Back** returns to where you were):
-  - **General:** start with Windows; open the pets folder; **Quit**.
+  - **General:** start with Windows or with your Mac; open the pets folder; **Quit**. On a Mac, the app must be in
+    Applications; turn this off before you delete the app. If your pets don't come out when you log in, check **System
+    Settings → General → Login Items**, where macOS lets you block it.
   - **Appearance:** the window's palette, picked from previews (Warm, the default, Neutral or High contrast), and zoom
     (also **Ctrl +**, **Ctrl −**, **Ctrl 0**).
   - **About:** links to the project, reporting an issue and the changelog; **Copy** system
