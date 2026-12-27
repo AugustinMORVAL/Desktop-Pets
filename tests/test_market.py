@@ -163,8 +163,18 @@ def test_pets_that_come_with_the_app_are_not_shared(tmp_path, sheet):
     server = Server({})
     m = Market(Prefs({"market/name": "Zoé"}), url="https://market.test", opener=server, bundle=tmp_path / "app")
     assert m.comes_with_app(theirs) and not m.comes_with_app(own)  # known by its sheet, renamed or not
-    with pytest.raises(MarketError, match="Tom comes with the app"):
+    with pytest.raises(MarketError, match="Tom came with the app"):
         m.share_pet(theirs, "tom", "cat")
     with pytest.raises(MarketError, match="Take it out"):
         m.share_family("Pack", [(own, "mine", "cat"), (theirs, "tom", "cat")])
     assert server.sent == []  # not even the pets before it
+
+
+def test_a_pet_the_app_no_longer_ships_is_still_not_shared(tmp_path, monkeypatch):
+    old = tmp_path / "pets" / "pony" / "old"
+    old.mkdir(parents=True)
+    (old / "sheet.webp").write_bytes(b"old art")
+    app = lambda: Market(Prefs(), url="https://market.test", opener=Server({}), bundle=tmp_path / "app")  # noqa: E731
+    assert not app().comes_with_app(old)
+    monkeypatch.setattr(market, "RETIRED", {market.sheet_hash(old).hex()})
+    assert app().comes_with_app(old)

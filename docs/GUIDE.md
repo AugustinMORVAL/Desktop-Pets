@@ -16,6 +16,13 @@ restarts, updates and rebuilds:
 you removed doesn't come back. (To work on the bundled pets themselves, start the app with
 `PETS_DIR=assets/pets`.)
 
+To change which pets come with the app:
+
+- **Add:** put a sheet in `assets/pets/<species>/<name>/`. Everyone gets it with the next release.
+- **Change its art:** only new users see it; a copy someone already has is never overwritten.
+- **Remove:** delete its folder, and add its sheet's SHA-256 to `RETIRED` in `src/market.py`, so nobody shares
+  their copy as their own. People who have it keep it.
+
 There is no window: just the pets, and a paw icon in the menu bar (tray on Windows).
 The pets never take keyboard focus, clicks around them go through to the window
 behind, and they stay on top of other apps.

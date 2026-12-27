@@ -103,8 +103,8 @@ def poke():
     panel.menu.rename()
     check("tom" in shop.out() and (work / "pets" / "cat" / "tom").is_dir(), "rename keeps the pet out, in its species")
     check("tom" in shop.family("Pack").pets, "a renamed pet stays in its family")
-    panel.remove_pet("pinky_pie")
-    check("pinky_pie" not in shop.names() and not (work / "pets" / "pony").exists(), "remove")
+    panel.remove_pet("newton")
+    check("newton" not in shop.names() and not (work / "pets" / "snake").exists(), "remove")
     sheet = work / "Smokey.webp"
     with Image.open(ROOT / "assets" / "pets" / "raccoon" / "rascal" / "sheet.webp") as im:
         im.save(sheet, lossless=True)  # another file, so not one of the app's own pets
