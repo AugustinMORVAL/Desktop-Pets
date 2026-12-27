@@ -486,6 +486,13 @@ def family_added():
     check([line.text() for line in card.lines] == ["Sleeps all day, steals socks all night.",
                                                    "Character: greedy, a bit of a thief"], "card: shows its bio")
     check(not card.share_btn.isHidden(), "share: your own pets")
+    card.show_.all_btn.click()
+    card.grab()
+    check(card.show_.sheet.isVisible() and card.show_.showcase.isHidden() and card.height() >= card.sizeHint().height(),
+          "card: every animation at once")
+    card.edit_btn.click()
+    check(card.show_.showcase.isVisible() and card.show_.sheet.isHidden(), "card: Edit brings the window back")
+    card.view()
     show = card.show_
     check(show.showcase.geometry().bottom() < show.choices.y() and show.height() >= show.sizeHint().height(),
           "card: nothing is squeezed once the bio is saved")

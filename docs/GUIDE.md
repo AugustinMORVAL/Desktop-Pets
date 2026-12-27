@@ -39,7 +39,7 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   that takes you to *Make your own*; your families, to let one out in a click; Call, Treat,
   Play, Nap.
 - **Pets:** every pet, grouped by species. A switch lets it out or brings it home. Click a pet to open its **card**:
-  pick what it does (sleep, play, run…), read its bio, or **Share** it.
+  pick what it does (sleep, play, run…) or **See them all at once**, read its bio, or **Share** it.
   **Edit** on the card is where you change it: its name, its bio, its character and its favourite thing, its frames,
   or **Remove…** (click twice). **Edit frames…** opens every frame of the pet in one grid:
   - drag a frame onto another to swap them, also across animations; hold **Option/Alt** to copy it;

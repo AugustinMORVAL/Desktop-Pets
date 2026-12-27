@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QGridLayout, QHBoxLayout, 
 
 import pet_bio
 from catalogue import ANIMS, BadSheet, Draft, clean_name, title_of
-from hub import (Hero, add_row, armed, button, group, paw_pixmap, paw_spots, plain, remove_pet, rename_pet, setting,
+from hub import (AnimSheet, Hero, add_row, armed, button, group, paw_pixmap, paw_spots, plain, remove_pet, rename_pet, setting,
                  shop_front, tell)
 from market import origin
 from pet_life import card_frame
@@ -58,7 +58,7 @@ class Showcase(QWidget):
 
 
 class ActionShow(QWidget):
-    """A pet you have (or a new arrival) in the window, and a button for each thing it can do."""
+    """A pet you have (or a new arrival) in the window, and a button for each thing it can do; or all of them at once."""
 
     PER_ROW, PET_H = 4, 160
 
@@ -84,11 +84,34 @@ class ActionShow(QWidget):
             self.actions[a] = b
             grid.addWidget(b, n // self.PER_ROW, n % self.PER_ROW)
         lay.addWidget(self.choices)
+        self.sheet = AnimSheet(hub, speeds=False)
+        self.sheet.hide()
+        lay.addWidget(self.sheet)
+        self.all_btn = button("", "link", lambda: self.show_all(self.sheet.isHidden()))
+        lay.addWidget(self.all_btn, 0, Qt.AlignRight)
+        self.show_all(False)
         self.clock = QElapsedTimer()
         self.timer = QTimer(self, interval=33)
         self.timer.timeout.connect(self.tick)
         self.act(anim)
         self.timer.start()
+
+    def show_all(self, on):
+        """Every animation side by side, or one in the window."""
+        self.showcase.setVisible(not on)
+        self.choices.setVisible(not on)
+        self.sheet.show_pet(self.pet)
+        self.sheet.setVisible(on)
+        self.all_btn.setText("See one at a time" if on else "See them all at once")
+        if isinstance(self.window(), QDialog):
+            fit_height(self.window())
+
+    def only_window(self, on):
+        """Just the pet in the window, to leave room for something else."""
+        if on:
+            self.show_all(False)
+        self.choices.setVisible(not on)
+        self.all_btn.setVisible(not on)
 
     def act(self, anim):
         self.anim = anim
@@ -182,7 +205,7 @@ class PetCard(QDialog):
     def view(self):
         self.editing = False
         self.setWindowTitle(self.title)
-        self.show_.choices.show()
+        self.show_.only_window(False)
         body = QWidget()
         lay = QVBoxLayout(body)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -231,7 +254,7 @@ class PetCard(QDialog):
     # changing it
     def edit(self):
         self.editing = True
-        self.show_.choices.hide()  # room for the rest
+        self.show_.only_window(True)  # room for the rest
         body = QWidget()
         lay = QVBoxLayout(body)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -274,7 +297,7 @@ class PetCard(QDialog):
             if error:
                 self.say(error)
                 return
-            self.pet = self.show_.pet = clean_name(self.name.text())
+            self.pet = self.show_.pet = self.show_.sheet.pet = clean_name(self.name.text())
         if self.edits:
             pet_bio.write(self.folder, {k: e.text() for k, e in self.edits.items()})
         # on the next turn: showing the card again destroys the box still busy with Enter

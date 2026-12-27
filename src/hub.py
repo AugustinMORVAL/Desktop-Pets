@@ -749,11 +749,12 @@ class AnimSheet(QWidget):
     the speed it plays on screen: to check a sprite sheet was cut well (a pet floating, sinking, clipped or facing
     left shows at a glance) and see how it will move. Runs its own clock while shown."""
 
-    COLS, CELL_H, LABEL_H, PET_H = 4, 112, 20, 80
+    COLS, CELL_H, LABEL_H, PET_H = 4, 112, 24, 80
 
-    def __init__(self, hub):
+    def __init__(self, hub, speeds=True):
+        """speeds: say how many frames a second each one plays."""
         super().__init__()
-        self.hub, self.pet = hub, None
+        self.hub, self.pet, self.speeds = hub, None, speeds
         self.clock = QElapsedTimer()
         self.clock.start()
         self.timer = QTimer(self, interval=33)
@@ -810,7 +811,7 @@ class AnimSheet(QWidget):
                 qp.drawPixmap(QRectF(cell.center().x() - pw / 2, ground - ph, pw, ph), pm, QRectF(pm.rect()))
             qp.setPen(QColor("#c5c5c5"))
             qp.drawText(QRectF(cell.left(), cell.bottom() + 2, w, self.LABEL_H), Qt.AlignCenter,
-                        f"{anim}  ·  {SCREEN_FPS[anim]} fps")
+                        f"{anim}  ·  {SCREEN_FPS[anim]} fps" if self.speeds else title_of(anim))
 
 
 # ---------------------------------------------------------------- Pets page
