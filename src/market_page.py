@@ -8,14 +8,14 @@ import traceback
 
 from PySide6.QtCore import QElapsedTimer, QObject, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QSizePolicy,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QSizePolicy,
                                QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import BadSheet, CatalogueError, say, title_of
 from extract_frames import COLS
-from hub import (Hero, Strip, Switch, add_row, button, empty_state, group, label, page_body, paw_pixmap, paw_spots,
-                 pets_line, repolish, scrolling, setting, settings_group, shop_front)
-from market import MarketError, local_name, origin, set_origin
+from hub import (Hero, Strip, Switch, add_row, button, choice, empty_state, group, label, page_body, paw_pixmap,
+                 paw_spots, pets_line, repolish, scrolling, setting, settings_group, shop_front)
+from market import MarketError, explore, kinds, local_name, origin, set_origin
 from shop import FamilyError
 
 
@@ -320,8 +320,8 @@ class PetDetails(QDialog):
         head = QHBoxLayout()
         head.setSpacing(10)
         head.addWidget(plain(title_of(pet.name), "heroTitle", wordWrap=True), 1)
-        if pet.species and pet.species != pet.name:  # a pet with no species is a species of its own
-            pill = plain(title_of(pet.species), "pill")
+        if pet.kind:
+            pill = plain(title_of(pet.kind), "pill")
             pill.setFixedHeight(20)
             head.addWidget(pill, 0, Qt.AlignVCenter)
         lay.addLayout(head)
@@ -382,7 +382,7 @@ class PetDetails(QDialog):
 
 
 class MarketPage(QWidget):
-    """What people share: pets as cards, families as rows; search, or look at one creator."""
+    """What people share: pets as cards, families as rows; search, look at one species or one creator, sort."""
 
     STALE = 300_000  # ms: older than this, opening the page fetches it again
     CARD_W = 180
@@ -396,6 +396,7 @@ class MarketPage(QWidget):
         self.details = None  # the PetDetails open, if any
         self.creator = None  # (id, name) while looking at one creator's things
         self.tab = "pets"
+        self.kind, self.popular = None, False  # the species picked (None: all; "": pets with none), and the order
         self.adding = set()  # listing ids being downloaded
         self.loading = False
         self.age = QElapsedTimer()
@@ -430,7 +431,17 @@ class MarketPage(QWidget):
         self.creator_btn = button("", "chip", lambda: self.see_creator(None, None), QToolButton)
         self.creator_btn.setToolTip("Show everyone's again")
         self.creator_btn.hide()
-        lay.addWidget(self.creator_btn, 0, Qt.AlignLeft)
+        self.kind_box = choice([(None, "All species")], None, self.see_kind)
+        self.kind_box.setAccessibleName("Species")
+        self.kind_box.setSizeAdjustPolicy(QComboBox.AdjustToContents)  # filled later, with names of any length
+        self.sort_box = choice([(False, "Newest first"), (True, "Most downloaded")], False, self.sort)
+        self.sort_box.setAccessibleName("Order")
+        filters = QHBoxLayout()
+        filters.setSpacing(8)
+        for w in (self.kind_box, self.sort_box, self.creator_btn):
+            filters.addWidget(w)
+        filters.addStretch()
+        lay.addLayout(filters)
         self.status = plain("", "rowSub", wordWrap=True)
         self.status.hide()
         lay.addWidget(self.status)
@@ -460,6 +471,7 @@ class MarketPage(QWidget):
             tell(self.status, error, error=True)
             return
         self.pets, self.families = shelf
+        self.fill_kinds()
         self.age.start()
         tell(self.status, "")
         self.rebuild()
@@ -499,6 +511,30 @@ class MarketPage(QWidget):
         self.tab = tab
         for b in self.tabs.buttons():
             b.setChecked(b.text().lower() == tab)
+        for box in (self.kind_box, self.sort_box):  # families have neither species nor downloads
+            box.setVisible(tab == "pets")
+        self.rebuild()
+
+    def fill_kinds(self):
+        """The species there are to pick from, keeping the one picked while someone still shares it."""
+        found = kinds(self.pets)
+        if self.kind not in dict(found):
+            self.kind = None
+        box = self.kind_box
+        box.blockSignals(True)
+        box.clear()
+        box.addItem("All species", None)
+        for kind, n in found:
+            box.addItem(f"{title_of(kind) if kind else 'No species'} ({n})", kind)
+        box.setCurrentIndex(0 if self.kind is None else 1 + [k for k, _ in found].index(self.kind))
+        box.blockSignals(False)
+
+    def see_kind(self, kind):
+        self.kind = kind
+        self.rebuild()
+
+    def sort(self, popular):
+        self.popular = popular
         self.rebuild()
 
     def see_creator(self, creator, name):
@@ -506,11 +542,13 @@ class MarketPage(QWidget):
         if creator:
             self.creator_btn.setText(literal(f"By {name}   ✕"))
             self.search.clear()
+            self.kind_box.setCurrentIndex(0)  # everything they share
         self.creator_btn.setVisible(bool(creator))
         self.rebuild()
 
     def show_all(self):
         self.search.clear()
+        self.kind_box.setCurrentIndex(0)
         self.see_creator(None, None)
 
     def share_yours(self):
@@ -527,7 +565,8 @@ class MarketPage(QWidget):
     def shown(self):
         by_creator = lambda x: not self.creator or x.creator == self.creator[0]  # noqa: E731
         if self.tab == "pets":
-            return [p for p in self.pets if by_creator(p) and self.matches(title_of(p.name), p.by, title_of(p.species))]
+            return [p for p in explore(self.pets, self.kind, self.popular)
+                    if by_creator(p) and self.matches(title_of(p.name), p.by, title_of(p.species))]
         return [f for f in self.families if by_creator(f) and self.matches(f.name, f.by)]
 
     def rebuild(self):
@@ -541,11 +580,11 @@ class MarketPage(QWidget):
             return
         things = self.shown()
         if not things:
-            filtered = self.search.text() or self.creator
+            filtered = self.search.text() or self.creator or (self.tab == "pets" and self.kind is not None)
             what = "pet" if self.tab == "pets" else "family"
             self.holder.addWidget(empty_state(
                 self.hub, f"No {what} matches" if filtered else "Nothing here yet",
-                "Try another word, or show everyone's again." if filtered else
+                "Try something else, or show everyone's again." if filtered else
                 f"Be the first: share a {what} from your {'Pets' if what == 'pet' else 'Families'} page.",
                 button("Show everyone's", "ghost", self.show_all) if filtered else
                 button("Share yours", "ghost", self.share_yours if what == "pet" else
