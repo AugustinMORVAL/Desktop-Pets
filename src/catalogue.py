@@ -99,6 +99,7 @@ class Draft:
     """A new arrival: its sheet copied and cut, waiting for a name."""
     folder: Path
     suggested_name: str
+    species: str = ""  # when it came as a pet file that says so
 
 
 def title_of(name):

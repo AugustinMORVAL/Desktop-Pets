@@ -169,6 +169,24 @@ def pack(folder):
     return sheet, out.getvalue(), config
 
 
+def unpack(data, name, config, came, catalogue):
+    """Someone else's sheet as a new arrival, once checked: only what FIELDS names is kept of `config`.
+    came: its "from", or None for a pet of yours. Raises MarketError or BadSheet."""
+    if len(data) > MAX_SHEET or not is_webp(data):
+        raise MarketError("That sprite sheet is damaged.")
+    _open_image(io.BytesIO(data)).close()
+    config = {k: v for k, v in config.items() if k in FIELDS}
+    flip = config.get("flip", [])
+    if flip != "all" and not (isinstance(flip, list) and all(isinstance(row, str) for row in flip)):
+        del config["flip"]
+    if came:
+        config["from"] = came
+    with tempfile.TemporaryDirectory() as tmp:
+        sheet = Path(tmp) / f"{name or 'pet'}.webp"
+        sheet.write_bytes(data)
+        return catalogue.unpack(sheet, config=config)
+
+
 def multipart(meta, files):
     """(body, content type) of a multipart/form-data upload: `meta` as JSON, then each file."""
     boundary = secrets.token_hex(16)
@@ -276,18 +294,8 @@ class Market:
     def download(self, pet, catalogue):
         """A shared pet as a new arrival, cut and ready for catalogue.adopt(). Raises MarketError or BadSheet."""
         data = self.request("GET", f"/sheet/{pet.id}/{pet.version}")
-        if len(data) > MAX_SHEET or not is_webp(data):
-            raise MarketError("That download is damaged.")
-        _open_image(io.BytesIO(data)).close()
-        config = {k: v for k, v in pet.config.items() if k in FIELDS}
-        flip = config.get("flip", [])
-        if flip != "all" and not (isinstance(flip, list) and all(isinstance(row, str) for row in flip)):
-            del config["flip"]
-        config["from"] = {"id": pet.id, "version": pet.version, "creator": pet.creator, "by": pet.by}
-        with tempfile.TemporaryDirectory() as tmp:
-            sheet = Path(tmp) / f"{pet.name or 'pet'}.webp"
-            sheet.write_bytes(data)
-            return catalogue.unpack(sheet, config=config)
+        return unpack(data, pet.name, pet.config,
+                      {"id": pet.id, "version": pet.version, "creator": pet.creator, "by": pet.by}, catalogue)
 
     # sharing
     def comes_with_app(self, folder):
@@ -298,7 +306,9 @@ class Market:
         """Puts a pet on the marketplace, or updates it."""
         self._share_pet(folder, name, species)
 
-    def _share_pet(self, folder, name, species):
+    def check_yours(self, folder, name):
+        """Raises MarketError unless this pet is yours to give, and you have a name to give it under.
+        Returns its "from", when it is on the marketplace."""
         found = origin(folder)
         if found and found["creator"] != self.creator_id:
             raise MarketError(f"This pet is {found['by']}'s: only they can share it.")
@@ -306,6 +316,10 @@ class Market:
             raise MarketError(f"{title_of(name)} came with the app, so it can't be shared.")
         if not self.name:
             raise MarketError("Give yourself a name first.")
+        return found
+
+    def _share_pet(self, folder, name, species):
+        found = self.check_yours(folder, name)
         sheet, preview, config = pack(folder)
         meta = {"name": name, "species": species, "creator": self.name, "config": config, "agreed": True}
         if found:
@@ -320,7 +334,11 @@ class Market:
     def share_family(self, name, members):
         """members: [(folder, pet name, species)]. Yours are shared with it; others' are listed as theirs."""
         for folder, pet, _ in members:  # before anything is sent
-            if not origin(folder) and self.comes_with_app(folder):
+            found = origin(folder)
+            if found and not found["id"]:
+                raise MarketError(f"{title_of(pet)} came as a file from {found['by']}, so it can't be shared. "
+                                  "Take it out of the family first.")
+            if not found and self.comes_with_app(folder):
                 raise MarketError(f"{title_of(pet)} came with the app, so it can't be shared. "
                                   "Take it out of the family first.")
         ids, mine = [], self.creator_id

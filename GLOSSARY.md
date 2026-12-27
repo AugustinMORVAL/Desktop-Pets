@@ -76,6 +76,10 @@ _Avoid_: author, user, account
 Put one of your pets or families on the marketplace, or update what is there.
 _Avoid_: publish, upload
 
+**Pet file**:
+One of your pets saved as a single `.deskpet` file, to give to someone without the marketplace.
+_Avoid_: export, archive, package
+
 ## A pet's life on screen
 
 **Posture**:

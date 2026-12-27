@@ -18,7 +18,7 @@ from PIL import Image  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, QSettings, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QImage, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
 
 os.environ["PETS_MARKET_URL"] = "https://market.invalid"  # a pretend marketplace, never a real one
 errors = []
@@ -453,8 +453,46 @@ def family_added():
     hub.share_pet("smokey")
     dialog = hub.dialog
     check(not dialog.share_btn.isEnabled(), "share: needs a name and a yes")
+    check(not dialog.file_btn.isEnabled(), "share: a file needs them too")
     dialog.name.setText("Smoke")
     dialog.agree.setChecked(True)
+    dialog.save_to(str(work / "smokey.deskpet"))
+    settled(dialog.jobs, saved)
+
+
+def saved():
+    """The pet saved as a file, then opened as someone else would."""
+    hub, dialog = panel.hub, panel.hub.dialog
+    file = work / "smokey.deskpet"
+    check(file.is_file() and "smokey.deskpet" in dialog.line.text() and not posted, "file: saved, and nothing is sent")
+    key = market.key()
+    market.set_key("ab" * 32)  # someone else's computer
+    add = hub.page["add"]
+    hub.go("add")
+    add.load(str(file))
+    add.worker.join()
+    add.check()
+    check(add.draft is not None and add.name.text() == "Smokey 2" and add.species.currentText() == "Dog",
+          "file: opened, with its name and species")
+    check("Smoke" in add.maker.text() and not add.maker.isHidden(), "file: says who made it")
+    page = add.findChild(QScrollArea)
+    check(page.widget().width() <= page.viewport().width(), "window: Add a pet fits the window's width")
+    add.add()
+    row = hub.page["pets"].rows["smokey_2"]
+    check("by Smoke" in row.sub.text() and row.share_btn.isHidden(), "file: the pet stays its maker's")
+    (work / "bad.deskpet").write_bytes(b"nope")
+    add.load(str(work / "bad.deskpet"))
+    add.worker.join()
+    add.check()
+    check("damaged" in add.error.text() and add.draft is None, "file: a damaged one says so")
+    add.reset()
+    card = pets.NewPetCard(panel, str(file))  # the pet shop's own way in
+    card.worker.join()
+    card.step()
+    check("By Smoke" in card.sub.text() and card.species.currentText() == "Dog", "file: the shop's card opens it too")
+    card.close()
+    market.set_key(key)
+    hub.refresh()
     dialog.share_btn.click()
     settled(dialog.jobs, shared)
 

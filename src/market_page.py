@@ -5,17 +5,19 @@ Every name shown here may have been typed by a stranger: labels showing one are 
 import sys
 import threading
 import traceback
+from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QObject, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QSizePolicy,
-                               QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit,
+                               QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import BadSheet, CatalogueError, say, title_of
 from extract_frames import COLS
 from hub import (Hero, Strip, Switch, add_row, button, choice, empty_state, group, label, page_body, paw_pixmap,
                  paw_spots, pets_line, repolish, scrolling, setting, settings_group, shop_front)
 from market import MarketError, explore, kinds, local_name, origin, set_origin
+from pet_file import SUFFIX, save as save_pet_file
 from shop import FamilyError
 
 
@@ -758,13 +760,16 @@ class MarketPage(QWidget):
 
 # ---------------------------------------------------------------- sharing
 class ShareDialog(QDialog):
-    """Puts a pet or a family on the marketplace: who it is shared as, a yes that it is yours to share, and Share."""
+    """Puts a pet or a family on the marketplace: who it is shared as, a yes that it is yours to share, and Share.
+    A pet can be saved as a file instead, to give to someone."""
 
-    def __init__(self, hub, what, members, send, shared_id=None):
+    def __init__(self, hub, what, members, send, shared_id=None, save=None):
         """members: the pets to show. send(): does the sharing, off the GUI thread.
-        shared_id: the pet's listing, when it is already on the marketplace."""
+        shared_id: the pet's listing, when it is already on the marketplace.
+        save(path): writes the pet to a file, off the GUI thread; None: there is no file to save (a family)."""
         super().__init__(hub, objectName="hub")
         self.hub, self.what, self.members, self.send, self.shared_id = hub, what, members, send, shared_id
+        self.save = save
         self.market = hub.market
         self.jobs = Jobs(self)
         self.sent = False
@@ -775,7 +780,9 @@ class ShareDialog(QDialog):
         lay.setContentsMargins(20, 20, 20, 20)
         lay.setSpacing(12)
         lay.addWidget(plain(f"Share {what}", "heroTitle", wordWrap=True))
-        lay.addWidget(label("It goes on the marketplace: anyone with Desktop Pets can add it to their screen.",
+        lay.addWidget(label("Put it on the marketplace, where anyone with Desktop Pets can add it, or save it as a file "
+                            "to send to someone yourself." if save else
+                            "It goes on the marketplace: anyone with Desktop Pets can add it to their screen.",
                             "rowSub", wordWrap=True))
         self.strip = Strip(480, 80)
         lay.addWidget(self.strip, 0, Qt.AlignHCenter)
@@ -787,7 +794,7 @@ class ShareDialog(QDialog):
         add_row(box, setting("Shared as", "The name people see. No account needed.", self.name))
         self.agree = Switch()
         self.agree.toggled.connect(lambda _: self.check())
-        add_row(box, setting("I made this", "Anyone may download it and use it.", self.agree))
+        add_row(box, setting("I made this", "Anyone who gets it may use it.", self.agree))
         lay.addWidget(box)
         self.line = plain("", "rowSub", wordWrap=True)
         self.line.hide()
@@ -799,9 +806,13 @@ class ShareDialog(QDialog):
         foot.addWidget(self.stop_btn)
         foot.addStretch()
         self.cancel_btn = button("Cancel", "ghost", self.reject)
-        self.share_btn = button("Update" if shared_id else "Share", "primary", self.share)
+        self.file_btn = button("Save as a file…", "ghost", self.choose_file)
+        self.file_btn.setVisible(bool(save))
+        self.share_btn = button("Update" if shared_id else "Share on the marketplace" if save else "Share", "primary",
+                                self.share)
         self.share_btn.setDefault(True)
         foot.addWidget(self.cancel_btn)
+        foot.addWidget(self.file_btn)
         foot.addWidget(self.share_btn)
         lay.addLayout(foot)
         self.i = 0
@@ -820,8 +831,31 @@ class ShareDialog(QDialog):
         self.strip.set_pixmaps(pets)
 
     def check(self):
-        self.share_btn.setEnabled(self.sent or (not self.jobs.busy and bool(self.name.text().strip())
-                                                and self.agree.isChecked()))
+        ready = not self.jobs.busy and bool(self.name.text().strip()) and self.agree.isChecked()
+        self.share_btn.setEnabled(self.sent or ready)
+        self.file_btn.setEnabled(ready)
+
+    def choose_file(self):
+        ask = QFileDialog(self, f"Save {self.what} as a file", str(Path.home()), f"Desktop Pets files (*{SUFFIX})")
+        ask.setAcceptMode(QFileDialog.AcceptSave)
+        ask.setDefaultSuffix(SUFFIX[1:])
+        ask.selectFile(self.members[0] + SUFFIX)
+        if ask.exec():
+            self.save_to(ask.selectedFiles()[0])
+
+    def save_to(self, path):
+        self.market.set_name(self.name.text())
+        self.market.key()  # made here, on the GUI thread
+        tell(self.line, "Saving…")
+
+        def done(_, error):
+            tell(self.line, error or f"Saved as {Path(path).name}. Send it as a document; they open it from Add a pet.",
+                 error=bool(error))
+            if not error:
+                self.cancel_btn.setText("Close")
+            self.check()
+        self.jobs.run(lambda: self.save(path), done)
+        self.check()
 
     def share(self):
         if self.sent:
@@ -841,6 +875,7 @@ class ShareDialog(QDialog):
             tell(self.line, f"Shared: everyone can find {self.what} now.")
             self.share_btn.setText("Done")
             self.cancel_btn.hide()
+            self.file_btn.hide()
             self.stop_btn.hide()
             self.hub.page["market"].age.invalidate()  # the page fetches the shelf again
             self.hub.refresh()
@@ -864,7 +899,8 @@ def share_pet_dialog(hub, pet):
     folder, species = hub.catalogue.folder_of(pet), hub.shop.species_of(pet)
     found = origin(folder)
     return ShareDialog(hub, title_of(pet), [pet], lambda: hub.market.share_pet(folder, pet, species),
-                       shared_id=found["id"] if found and found["creator"] == hub.market.creator_id else None)
+                       shared_id=found["id"] if found and found["creator"] == hub.market.creator_id else None,
+                       save=lambda path: save_pet_file(hub.market, folder, pet, species, path))
 
 
 def share_family_dialog(hub, name):
