@@ -71,6 +71,7 @@ The **Marketplace** page of the window shows the pets and families other people 
 - Click **by …** to see everything one creator shares, or search by pet or creator.
 - **Share** on a pet (Pets page) or a family (Families page) puts it there: choose the name you're shown as and
   confirm you made it. It appears on the marketplace at once.
+  The pets that come with the app can't be shared, alone or in a family: everyone has them already.
   **Share** again to update it, **Stop sharing** (or **Remove** on its card) to take it down.
 - There is no account. **Settings → Marketplace** has your name and your key: copy the key to keep your profile on a
   new computer, and don't post it.

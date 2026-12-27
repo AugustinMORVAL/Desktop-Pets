@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import extract_frames
-from catalogue import clean_name
+from catalogue import clean_name, title_of
 from updater import urlopen
 
 URL = "https://desktop-pets-market.augustin-morval-pro.workers.dev"  # the deployed server (server/README.md). Empty: the app has no marketplace. PETS_MARKET_URL overrides it.
@@ -96,6 +96,10 @@ def local_name(taken, name, by):
     return f"{base}_{n}"
 
 
+def sheet_hash(folder):
+    return hashlib.sha256(extract_frames.sheet_of(Path(folder)).read_bytes()).digest()
+
+
 def is_webp(data):
     return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
 
@@ -155,8 +159,10 @@ def multipart(meta, files):
 class Market:
     """The server as the app uses it. Calls block: run them off the GUI thread."""
 
-    def __init__(self, prefs, url=None, opener=urlopen):
+    def __init__(self, prefs, url=None, opener=urlopen, bundle=None):
+        """bundle: the folder of the pets that come with the app, which nobody can share as their own."""
         self.prefs, self.opener = prefs, opener  # prefs: QSettings' value()/setValue()
+        self.bundled = {sheet_hash(p) for p in extract_frames.pet_folders(Path(bundle))} if bundle else set()
         self.url = address(os.environ.get("PETS_MARKET_URL") or URL if url is None else url)
 
     @property
@@ -260,6 +266,10 @@ class Market:
             return catalogue.unpack(sheet, config=config)
 
     # sharing
+    def comes_with_app(self, folder):
+        """A pet that came with the app, whatever it is called now: known by its sprite sheet."""
+        return bool(self.bundled) and sheet_hash(folder) in self.bundled
+
     def share_pet(self, folder, name, species):
         """Puts a pet on the marketplace, or updates it."""
         self._share_pet(folder, name, species)
@@ -268,6 +278,8 @@ class Market:
         found = origin(folder)
         if found and found["creator"] != self.creator_id:
             raise MarketError(f"This pet is {found['by']}'s: only they can share it.")
+        if not found and self.comes_with_app(folder):
+            raise MarketError(f"{title_of(name)} comes with the app: everyone has it already.")
         if not self.name:
             raise MarketError("Give yourself a name first.")
         sheet, preview, config = pack(folder)
@@ -283,6 +295,10 @@ class Market:
 
     def share_family(self, name, members):
         """members: [(folder, pet name, species)]. Yours are shared with it; others' are listed as theirs."""
+        for folder, pet, _ in members:  # before anything is sent
+            if not origin(folder) and self.comes_with_app(folder):
+                raise MarketError(f"{title_of(pet)} comes with the app, so it can't be shared. "
+                                  "Take it out of the family first.")
         ids, mine = [], self.creator_id
         for folder, pet, species in members:
             found = origin(folder)
