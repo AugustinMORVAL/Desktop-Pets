@@ -51,6 +51,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   - arrows pick a frame, **Shift** + arrows move it, **M** mirrors what is picked.
 
   Changes show at once, also on the pet on screen, and can be undone. The sprite sheet is never changed.
+  Click a pet's picture or name to open its **card**: pick what it does (sleep, play, run…), and write its bio, its
+  character and its favourite thing.
 - **Families:** build your own families from any pets, the ones that came with the app or
   your own, as many as you like. A new family starts with the pets out on screen; **Pets**
   picks the rest. **Let out** brings exactly that family onto the screen and sends the
@@ -80,7 +82,7 @@ The **Marketplace** page of the window shows the pets and families other people 
 - **Add** brings a pet into your shop and out onto your screen; **Add family** brings the whole lineup. A pet whose
   name you already use gets its creator's too (Olive Zoe).
 - Click a pet to open its card: it walks in the shop window, with its species, who made it, how often it was
-  downloaded and the creator's other pets.
+  downloaded and the creator's other pets. Once you have added it, the card shows everything it does.
 - Pick a species to see only its pets, and choose **Newest first** or **Most downloaded**.
 - Click **by …** to see everything one creator shares, or search by pet or creator.
 - **Share** on a pet (Pets page) or a family (Families page) puts it there: choose the name you're shown as and
@@ -95,10 +97,11 @@ Sharing sends the pet's sprite sheet, its name, species and frame edits, and you
 ## Give a pet to someone
 
 To send a pet without putting it on the marketplace, click **Share** on it (Pets page), then **Save as a file…**. You
-get a `.deskpet` file with its sprite sheet, name, species, frame edits and the name you're shown as. Your key is
+get a `.deskpet` file with its sprite sheet, name, species, frame edits, bio and the name you're shown as. Your key is
 never in it. Send it like any file; in a chat app, send it as a document.
 
 To open one, go to **Add a pet → Open a pet file**, or pick it from the pet shop's cardboard box on a Mac.
+From Add a pet, the pet's card opens first, to see everything it does and what its maker says about it.
 
 Only pets you made can be saved. A pet someone sent you stays theirs: it says who made it, and you can't share it or
 pass it on from the app.

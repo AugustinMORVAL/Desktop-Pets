@@ -1,7 +1,8 @@
 """A pet as one file, to give to someone without the marketplace. Qt-free (docs/adr/0001).
 
 A .deskpet file is a zip of two entries: sheet.webp, and pet.json with
-{"format": 1, "name", "species", "by": the maker's name, "creator": the hash others know them by, "config": how to draw it}.
+{"format": 1, "name", "species", "by": the maker's name, "creator": the hash others know them by, "config": how to draw it,
+"bio": what its card says (pet_bio.py), if anything}.
 The maker's key is never in it. Only your own pets can be saved, by the marketplace's rules (Market.check_yours).
 A file comes from someone else: what it says is checked like a download. A pet that came as a file has "from" in its
 pet.json like one from the marketplace, with no listing: {"id": "", ...}.
@@ -13,6 +14,7 @@ import zipfile
 from dataclasses import replace
 from pathlib import Path
 
+import pet_bio
 from catalogue import clean_name
 from market import MAX_SHEET, MarketError, pack, unpack
 
@@ -33,6 +35,8 @@ def save(market, folder, name, species, path):
     market.key()
     about = {"format": FORMAT, "name": name, "species": species, "by": market.name, "creator": market.creator_id,
              "config": config}
+    if bio := pet_bio.read(Path(folder)):
+        about["bio"] = bio
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:  # stored as it is: WebP doesn't get smaller
         z.writestr("pet.json", json.dumps(about))
@@ -71,10 +75,12 @@ def load(path, catalogue, mine=""):
     if not all(isinstance(t, str) for t in texts) or not isinstance(about.get("config"), dict):
         raise MarketError(DAMAGED)
     name, species, by, creator = texts
-    by = " ".join("".join(c if c.isprintable() else " " for c in by).split())[:30]
+    by = pet_bio.one_line(by, 30)
     if not by or not re.fullmatch(r"[0-9a-f]{32}", creator):
         raise MarketError(DAMAGED)
     name, species = clean_name(name), clean_name(species)
     came = None if creator == mine else {"id": "", "creator": creator, "by": by}
     draft = unpack(sheet, name, about["config"], came, catalogue)
+    if bio := pet_bio.clean(about.get("bio")):
+        pet_bio.write(draft.folder, bio)
     return replace(draft, species="" if species == name else species)

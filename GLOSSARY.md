@@ -76,6 +76,14 @@ _Avoid_: author, user, account
 Put one of your pets or families on the marketplace, or update what is there.
 _Avoid_: publish, upload
 
+**Card**:
+The window about one pet: what it does, its species, who made it and its bio.
+_Avoid_: profile (that is a creator's), details page
+
+**Bio**:
+What a pet's maker says about it on its card: a line or two, its character, its favourite thing.
+_Avoid_: description
+
 **Pet file**:
 One of your pets saved as a single `.deskpet` file, to give to someone without the marketplace.
 _Avoid_: export, archive, package
