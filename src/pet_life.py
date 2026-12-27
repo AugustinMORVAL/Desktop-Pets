@@ -95,6 +95,19 @@ def distractible(kind) -> bool:
 # for previews that should look like the real thing. Keep in step with the fps passed to Pose and Move.
 SCREEN_FPS = {"idle": 7, "walk": 10, "run": 14, "sit": 9, "sleep": 4, "jump": 10, "play": 9, "stretch": 6}
 
+# Previews that go on: once sat or lying down, a pet stays so. anim -> (frames, fps), as sit_steps and Sleep hold it
+RESTS = {"sit": ((5,), 2), "sleep": ((3, 4, 5, 4), 0.9)}
+
+
+def card_frame(anim, seconds):
+    """The frame a pet shows `seconds` after it was asked for an animation, as it would on screen."""
+    i = int(seconds * SCREEN_FPS[anim])
+    if anim not in RESTS or i < 6:
+        return i % 6
+    frames, fps = RESTS[anim]
+    return frames[int((seconds - 6 / SCREEN_FPS[anim]) * fps) % len(frames)]
+
+
 # (from, to) -> the transition's (anim, frames, fps); only its last step sets the target posture
 TRANSITIONS = {
     ("sit", "stand"): [("sit", (5, 4, 3, 2, 1, 0), 11)],

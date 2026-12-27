@@ -14,9 +14,10 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFileDialog, QF
 
 from catalogue import BadSheet, CatalogueError, say, title_of
 from extract_frames import COLS
-from hub import (Hero, Strip, Switch, add_row, button, choice, empty_state, group, label, page_body, paw_pixmap,
-                 paw_spots, pets_line, repolish, scrolling, setting, settings_group, shop_front)
+from hub import (Hero, Opens, Strip, Switch, add_row, button, choice, empty_state, group, label, page_body, pets_line,
+                 plain, repolish, scrolling, setting, settings_group)
 from market import MarketError, explore, kinds, local_name, origin, set_origin
+from pet_card import ActionShow, Showcase, draw_standing, fit_height
 from pet_file import SUFFIX, save as save_pet_file
 from shop import FamilyError
 
@@ -60,14 +61,6 @@ class Jobs(QObject):
         return bool(self.waiting)
 
 
-def plain(text, name, **kw):
-    """A label that never reads its text as rich text."""
-    w = label("", name, **kw)
-    w.setTextFormat(Qt.PlainText)
-    w.setText(text)
-    return w
-
-
 def literal(text):
     """A button's text shown as typed: no & shortcut."""
     return text.replace("&", "&&")
@@ -98,40 +91,6 @@ def armed(b, question, then):
     b.clicked.connect(click)
 
 
-class Opens:
-    """Mixed into a frame: a click anywhere on it but on its buttons, or Enter while it has the focus, runs opened()."""
-
-    def make_link(self, name):
-        self.setProperty("link", True)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setFocusPolicy(Qt.TabFocus)
-        self.setAccessibleName(name)
-
-    def mousePressEvent(self, e):
-        e.setAccepted(e.button() == Qt.LeftButton)
-
-    def mouseReleaseEvent(self, e):
-        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
-            self.opened()
-
-    def keyPressEvent(self, e):
-        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
-            self.opened()
-        else:
-            super().keyPressEvent(e)
-
-
-def draw_walk(qp, strip, i, room, ground):
-    """Frame i of a preview standing on `ground`, centred in `room` and as large as fits; a paw until it arrives."""
-    if strip.isNull():
-        qp.drawPixmap(QPointF(room.center().x() - 10, room.center().y() - 10), paw_pixmap(20))
-        return
-    fw, fh = strip.width() / COLS, strip.height()
-    k = min(room.height() / fh, room.width() / fw)
-    qp.drawPixmap(QRectF(room.center().x() - fw * k / 2, ground - fh * k, fw * k, fh * k), strip,
-                  QRectF((i % COLS) * fw, 0, fw, fh))
-
-
 # ---------------------------------------------------------------- the page
 class Walker(QWidget):
     """A shared pet's preview (six walk frames side by side) walking on a ground line; a paw until it arrives."""
@@ -157,7 +116,7 @@ class Walker(QWidget):
         ground = r.bottom() - 10
         qp.setPen(QColor(255, 255, 255, 30))
         qp.drawLine(QPointF(10, ground), QPointF(r.right() - 10, ground))
-        draw_walk(qp, self.strip, self.i, r.adjusted(6, 8, -6, -8), ground)
+        draw_standing(qp, self.strip, self.i, COLS, r.adjusted(6, 8, -6, -8), ground)
 
 
 def pet_action(page, pet, removed=lambda: None):
@@ -246,28 +205,6 @@ class SharedFamilyRow(QFrame):
             show_action(self.action, self.family.id in self.page.adding, added, "Add family")
 
 
-class Showcase(QWidget):
-    """A pet walking in the pet shop's window, for its details."""
-
-    def __init__(self, seed):
-        super().__init__()
-        self.strip, self.i, self.paws = QPixmap(), 0, paw_spots(seed)
-        self.setFixedHeight(200)
-
-    def show_frame(self, strip, i):
-        self.strip, self.i = strip, i
-        self.update()
-
-    def paintEvent(self, _):
-        qp = QPainter(self)
-        qp.setRenderHint(QPainter.Antialiasing)
-        qp.setRenderHint(QPainter.SmoothPixmapTransform)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        shelf = shop_front(qp, r, self.paws)
-        top = r.top() + Hero.AWNING + Hero.SCALLOP + 6
-        draw_walk(qp, self.strip, self.i, QRectF(r.left() + 20, top, r.width() - 40, shelf.top() - top), shelf.top() + 1)
-
-
 class Neighbour(Opens, QFrame):
     """Another pet of the same creator, small; a click shows its details instead."""
 
@@ -291,7 +228,8 @@ class Neighbour(Opens, QFrame):
 
 
 class PetDetails(QDialog):
-    """A shared pet's card: walking in the shop window, its species, who made it and what else they share."""
+    """A shared pet's card: walking in the shop window, its species, who made it and what else they share.
+    Once you have it, it does everything it can: the marketplace's preview only has it walking."""
 
     WIDTH, NEIGHBOURS = 440, 4
 
@@ -316,8 +254,9 @@ class PetDetails(QDialog):
         lay = QVBoxLayout(self.body)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
-        self.showcase = Showcase(pet.id)
-        lay.addWidget(self.showcase)
+        self.here = page.installed().get(pet.id)  # the pet it became here
+        self.show_ = ActionShow(page.hub, self.here, pet.id) if self.here else Showcase(pet.id)
+        lay.addWidget(self.show_)
 
         head = QHBoxLayout()
         head.setSpacing(10)
@@ -363,9 +302,14 @@ class PetDetails(QDialog):
             foot.addWidget(b)
         lay.addLayout(foot)
         self.lay.addWidget(self.body)
+        self.body.show()  # a hidden widget takes no room
         self.refresh()
         self.tick(page.frame_i)
-        self.adjustSize()
+        fit_height(self)
+
+    def say(self, error):
+        tell(self.line, error, error=True)
+        fit_height(self)
 
     def see_creator(self):
         pet = self.pet
@@ -374,11 +318,15 @@ class PetDetails(QDialog):
         self.page.see_creator(pet.creator, pet.by)
 
     def refresh(self):
-        if not self.mine:
-            show_action(self.action, self.pet.id in self.page.adding, self.pet.id in self.page.installed())
+        here = self.page.installed().get(self.pet.id)
+        if here != self.here:  # added, renamed or removed meanwhile
+            self.show_pet(self.pet)
+        elif not self.mine:
+            show_action(self.action, self.pet.id in self.page.adding, bool(here))
 
     def tick(self, i):
-        self.showcase.show_frame(self.page.pixmap(self.pet), i)
+        if not self.here:
+            self.show_.show_frame(self.page.pixmap(self.pet), i, COLS)
         for n in self.neighbours:
             n.walker.show_frame(self.page.pixmap(n.pet), i)
 
@@ -697,7 +645,7 @@ class MarketPage(QWidget):
         self.adding.add(listing)
         tell(self.status, "")
         if self.details:
-            tell(self.details.line, "")
+            self.details.say("")
         catalogue = self.hub.catalogue
 
         def work():
@@ -728,7 +676,7 @@ class MarketPage(QWidget):
             if error:
                 tell(self.status, error, error=True)
                 if self.details:  # it covers the page's own line
-                    tell(self.details.line, error, error=True)
+                    self.details.say(error)
             else:
                 then()
             self.refresh()

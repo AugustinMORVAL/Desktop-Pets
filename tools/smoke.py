@@ -391,6 +391,10 @@ def market_listed():
     check(details.pet.id == "p1" and [n.pet.id for n in details.neighbours] == ["p2"],
           "market: a click on another pet shows its details")
     page.tick(1)
+    tall = details.height()
+    details.say("Couldn't reach the marketplace.")
+    check(details.height() > tall, "market: the details make room for an error")
+    details.say("")
     details.action.click()
     check(details.action.text() == "Adding…" and not page.cards["p1"].action.isEnabled(),
           "market: Add in the details shows on the page too")
@@ -401,6 +405,9 @@ def market_added():
     hub, shop = panel.hub, panel.shop
     page = hub.page["market"]
     check(page.details.action.text() == "✓ Added", "market: the details say it is added")
+    details = page.details
+    details.show_.actions["sleep"].click()
+    check(details.here == "bandito" and details.show_.anim == "sleep", "market: a pet you have shows what it can do")
     page.details.by.click()
     check(page.details is None and page.creator == ("h", "Zoé"), "market: the details lead to the creator's page")
     page.show_all()
@@ -450,6 +457,30 @@ def family_added():
     page.show_all()
     page.share_yours()
     check(hub.pages.currentWidget() is hub.page["pets"], "market: Share yours goes to your pets")
+    # a pet's card: its actions, and the bio its maker writes
+    row = hub.page["pets"].rows["smokey"]
+    QTest.mouseClick(row.name, Qt.LeftButton)
+    card = hub.card
+    check(card is not None and card.isVisible() and card.by.text() == "Made by you", "card: a click on a pet's name opens it")
+    for anim, b in card.show_.actions.items():
+        b.click()
+        card.grab()
+        check(card.show_.anim == anim and b.isChecked() and not card.show_.showcase.strip.isNull(), f"card: {anim}")
+    card.edit_btn.click()
+    card.edits["text"].setText("Sleeps all day, steals socks all night.")
+    card.edits["character"].setText("greedy, a bit of a thief")
+    card.save_btn.click()
+    QCoreApplication.processEvents()
+    check([line.text() for line in card.lines] == ["Sleeps all day, steals socks all night.",
+                                                   "Character: greedy, a bit of a thief"], "card: shows its bio")
+    show = card.show_
+    check(show.showcase.geometry().bottom() < show.actions["idle"].y() and show.height() >= show.sizeHint().height(),
+          "card: nothing is squeezed once the bio is saved")
+    card.reject()
+    check(hub.card is None, "card: closed")
+    hub.open_card("honey")
+    check(hub.card.by.text() == "Came with the app", "card: the app's own pets have one too")
+    hub.card.reject()
     hub.share_pet("smokey")
     dialog = hub.dialog
     check(not dialog.share_btn.isEnabled(), "share: needs a name and a yes")
@@ -474,10 +505,14 @@ def saved():
     add.check()
     check(add.draft is not None and add.name.text() == "Smokey 2" and add.species.currentText() == "Dog",
           "file: opened, with its name and species")
+    card = hub.card
+    check(card is not None and card.isVisible() and card.by.text() == "by Smoke" and len(card.lines) == 2
+          and card.edit_btn.isHidden(), "file: opens on the pet's card, its bio its maker's")
     check("Smoke" in add.maker.text() and not add.maker.isHidden(), "file: says who made it")
     page = add.findChild(QScrollArea)
     check(page.widget().width() <= page.viewport().width(), "window: Add a pet fits the window's width")
-    add.add()
+    card.add_btn.click()
+    check(hub.card is None and "smokey_2" in panel.shop.names(), "file: Add on the card")
     row = hub.page["pets"].rows["smokey_2"]
     check("by Smoke" in row.sub.text() and row.share_btn.isHidden(), "file: the pet stays its maker's")
     (work / "bad.deskpet").write_bytes(b"nope")

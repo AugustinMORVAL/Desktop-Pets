@@ -6,6 +6,7 @@ from PIL import Image
 
 import extract_frames
 import market
+import pet_bio
 import pet_file
 from catalogue import Catalogue
 from market import Market, MarketError
@@ -34,7 +35,7 @@ def saved(tmp_path, sheet):
     """Zoé's ziggy, edited, saved as a file: (its folder, the file, Zoé's market)."""
     folder = tmp_path / "zoe" / "lemur" / "ziggy"
     sheet(folder / "sheet.png")
-    (folder / "pet.json").write_text(json.dumps({"flip": ["idle"], "note": "private"}))
+    (folder / "pet.json").write_text(json.dumps({"flip": ["idle"], "note": "private", "bio": {"text": "Steals socks"}}))
     zoe, path = maker(), tmp_path / "ziggy.deskpet"
     pet_file.save(zoe, folder, "ziggy", "lemur", path)
     return folder, path, zoe
@@ -59,7 +60,8 @@ def test_a_file_brings_the_pet_its_edits_and_its_maker(saved, stock):
     entry = stock.adopt(draft, "Ziggy", draft.species)
     mine = stock.folder_of(entry.name)
     assert market.origin(mine) == {"id": "", "creator": zoe.creator_id, "by": "Zoé"}
-    assert extract_frames.config(mine).keys() == {"flip", "from"} and extract_frames.up_to_date(mine)
+    assert pet_bio.read(mine) == {"text": "Steals socks"}
+    assert extract_frames.config(mine).keys() == {"flip", "from", "bio"} and extract_frames.up_to_date(mine)
     extract_frames.extract(folder)
     look = lambda f: Image.open(f / "frames" / "idle_0.png").convert("RGBA").tobytes()  # noqa: E731
     assert look(mine) == look(folder)
@@ -103,7 +105,7 @@ def test_your_own_file_comes_back_as_yours(saved, stock):
 
 def test_what_a_file_says_is_cleaned(saved, stock):
     rewrite(saved[1], {"name": "../../Evil", "species": "../x", "by": "  Zoé\n\u202eeoZ " + "a" * 50,
-                       "config": {"flip": 3, "from": {"id": "forged"}, "other": 1}})
+                       "config": {"flip": 3, "from": {"id": "forged"}, "other": 1}, "bio": "junk"})
     draft = pet_file.load(saved[1], stock)
     came = market.origin(draft.folder)
     assert (draft.suggested_name, draft.species) == ("evil", "x") and draft.folder.parent.parent == stock.root

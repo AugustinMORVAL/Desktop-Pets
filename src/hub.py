@@ -146,6 +146,12 @@ QToolButton#seg {
 }
 QToolButton#seg:hover { background: rgba(255, 255, 255, 21); }
 QToolButton#seg:checked { background: ACCENT; color: ACCENT_INK; font-weight: 600; border-color: ACCENT; }
+QToolButton#action {
+    background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18); border-radius: 4px; padding: 5px 4px;
+}
+QToolButton#action:hover { background: rgba(255, 255, 255, 21); }
+QToolButton#action:checked { background: ACCENT; border-color: ACCENT; color: ACCENT_INK; font-weight: 600; }
+QLabel#rowTitle[link="true"]:hover, QLabel#rowTitle[link="true"]:focus { color: #f3b37a; }
 QToolButton#chip {
     background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18); border-radius: 4px;
     padding: 4px 10px 4px 4px; color: #ffffff;
@@ -223,6 +229,14 @@ def hub_css(palette=DEFAULT_PALETTE, zoom=1.0):
 
 def label(text, name, **kw):
     return QLabel(text, objectName=name, **kw)
+
+
+def plain(text, name, **kw):
+    """A label that never reads its text as rich text."""
+    w = label("", name, **kw)
+    w.setTextFormat(Qt.PlainText)
+    w.setText(text)
+    return w
 
 
 def button(text, name, slot, kind=QPushButton):
@@ -304,6 +318,29 @@ def show(b, icon, text=""):
 def repolish(w):
     w.style().unpolish(w)
     w.style().polish(w)
+
+
+class Opens:
+    """Mixed into a frame: a click anywhere on it but on its buttons, or Enter while it has the focus, runs opened()."""
+
+    def make_link(self, name):
+        self.setProperty("link", True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setAccessibleName(name)
+
+    def mousePressEvent(self, e):
+        e.setAccepted(e.button() == Qt.LeftButton)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.opened()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.opened()
+        else:
+            super().keyPressEvent(e)
 
 
 class QuietTools(QObject):
@@ -753,6 +790,19 @@ class AnimSheet(QWidget):
 
 
 # ---------------------------------------------------------------- Pets page
+class CardLink(Opens, QLabel):
+    """A pet's picture or name on its row: a click opens its card."""
+
+    def __init__(self, row, *args, **kw):
+        super().__init__(*args, **kw)
+        self.row = row
+        self.make_link(f"{title_of(row.pet)}: card")
+        self.setToolTip("See its card")
+
+    def opened(self):
+        self.row.hub.open_card(self.row.pet)
+
+
 class PetRow(QFrame):
     """One pet: how it looks now, its name, rename, remove, and a switch to let it out or bring it home."""
 
@@ -765,12 +815,13 @@ class PetRow(QFrame):
         lay = QHBoxLayout()
         lay.setSpacing(12)
         outer.addLayout(lay)
-        self.pic = QLabel(fixedSize=QSize(56, 48), alignment=Qt.AlignCenter)
+        self.pic = CardLink(self, fixedSize=QSize(56, 48), alignment=Qt.AlignCenter)
+        self.pic.setFocusPolicy(Qt.NoFocus)  # its name is enough for the keyboard
         lay.addWidget(self.pic)
 
         col = QVBoxLayout()
         col.setSpacing(1)
-        self.name = label(title_of(pet), "rowTitle")
+        self.name = CardLink(self, title_of(pet), objectName="rowTitle")
         self.edit = QLineEdit(title_of(pet))
         self.edit.hide()
         self.edit.returnPressed.connect(self.save)
@@ -782,7 +833,7 @@ class PetRow(QFrame):
         status.setSpacing(6)
         status.addWidget(self.dot, 0, Qt.AlignVCenter)
         status.addWidget(self.sub, 1)
-        col.addWidget(self.name)
+        col.addWidget(self.name, 0, Qt.AlignLeft)  # only its own width is a link
         col.addWidget(self.edit)
         col.addLayout(status)
         lay.addLayout(col, 1)
@@ -1319,6 +1370,7 @@ class AddPage(QWidget):
         self.draft = self.failure = None
         self.worker = None
         self.manager = None  # the frame manager, while it is open on the new arrival
+        self.from_file = False  # the new arrival is a pet file: its card opens first
         body, lay = page_body()
         hero = Hero("Add a pet", "A sprite sheet is one image of 6 columns × 8 rows: idle, walk, run, sit, sleep, "
                                  "jump, play, stretch, with the pet facing right. A plain background is removed.")
@@ -1589,6 +1641,7 @@ class AddPage(QWidget):
         self.pic.setText("Cutting the sheet into frames…")
         self.looks_row.hide()
         self.maker.hide()
+        self.from_file = is_pet_file(path)
         self.worker = threading.Thread(target=self.unpack, args=(path,), daemon=True)
         self.worker.start()
         self.poll.start()
@@ -1612,6 +1665,8 @@ class AddPage(QWidget):
             self.show_draft(title_of(self.draft.suggested_name))
             if self.draft.species:
                 self.species.setEditText(title_of(self.draft.species))
+            if self.from_file:
+                self.hub.open_card(self.draft, add=self.add)
 
     def show_draft(self, name):
         came = origin(self.draft.folder)
@@ -1674,6 +1729,8 @@ class AddPage(QWidget):
     def drop_draft(self):
         if self.manager:  # it is showing the draft that goes
             self.manager.accept()
+        if self.draft and self.hub.card and self.hub.card.pet is self.draft:
+            self.hub.card.reject()
         if self.worker:
             self.worker.join()
             self.worker = None
@@ -2406,6 +2463,7 @@ class Hub(QWidget):
         except (TypeError, ValueError):
             self.zoom = 1.0
         self.back_to = "home"
+        self.card = None  # the PetCard open, if any
         self.setStyleSheet(hub_css(self.palette, self.zoom))
         self.resize(940, 660)
         self.setMinimumSize(760, 520)
@@ -2489,6 +2547,16 @@ class Hub(QWidget):
             b.setChecked(b.key == key)
         self.tick(advance=False)
 
+    def open_card(self, pet, add=None):
+        """A pet's card, or a new arrival's; add(): what its Add to shop does."""
+        from pet_card import PetCard  # here: it builds on this module
+        self.card = PetCard(self, pet, add)
+        self.card.finished.connect(self.card_closed)
+        self.card.open()
+
+    def card_closed(self):
+        self.card = None
+
     # the marketplace
     def origin(self, pet):
         """Where a pet came from, if it was shared (market.origin); None without a marketplace."""
@@ -2530,6 +2598,8 @@ class Hub(QWidget):
     def refresh(self):
         """The Shop changed: forget looks of pets that left or were redrawn, then let every page re-read it."""
         names = set(self.shop.names())
+        if self.card and isinstance(self.card.pet, str) and self.card.pet not in names:
+            self.card.reject()  # renamed or removed from the pet shop meanwhile
         keep = names - {self.shop.redrawn}
         self.looks = {k: v for k, v in self.looks.items() if not isinstance(k[0], str) or k[0] in keep}
         for p in self.page.values():
