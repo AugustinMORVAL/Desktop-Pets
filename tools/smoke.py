@@ -247,9 +247,41 @@ def window():
     add.check()
     check(add.looks_row.isVisibleTo(add), "window: a new arrival shows every animation")
     hub.tick()
+    # its frames can be edited before it is added
+    incoming = lambda: list((work / "pets" / ".incoming").iterdir())  # noqa: E731
+    was = hub.look(add.draft, "walk", 0, 72).toImage()
+    add.frames_btn.click()
+    fm = add.manager
+    QCoreApplication.processEvents()
+    check(fm is not None and fm.isVisible(), "new arrival: the frame manager opens")
+    fm.select_all()
+    fm.mirror_btn.click()
+    check(hub.look(add.draft, "walk", 0, 72).toImage() != was, "new arrival: the page shows the edit")
+    fm.accept()
+    check(add.manager is None and add.draft is not None, "new arrival: still there once its frames are done")
+    mirrored = stock.frame(add.draft, "walk", 0).read_bytes()
     add.name.setText("Bandit")
     add.species.setEditText("Raccoon")
     add.add()
+    check(stock.frame("bandit", "walk", 0).read_bytes() == mirrored, "new arrival: its edits come along")
+    # the pet shop's card hands its new arrival to the window, to edit its frames there
+    card = pets.NewPetCard(panel, str(work / "Smokey.webp"))
+    card.show_at(QPoint(300, 300))
+    card.worker.join()
+    card.step()
+    card.edit.setText("Ziggy")
+    card.species.setEditText("Lemur")
+    card.frames_btn.click()
+    QCoreApplication.processEvents()
+    check(hub.pages.currentWidget() is add and add.manager is not None and add.manager.isVisible(),
+          "new arrival: the card's Edit frames opens the manager in the window")
+    check((add.name.text(), add.species.currentText()) == ("Ziggy", "Lemur") and add.draft.folder.is_dir(),
+          "new arrival: the card's name and species come along")
+    add.manager.edits.mirror(("walk", 0))
+    add.reset()
+    check(add.manager is None and not incoming() and "ziggy" not in shop.names(),
+          "new arrival: Cancel drops it and its edits")
+    hub.go("pets")
     check(shop.species_of("bandit") == "raccoon" and shop.is_out("bandit"), "window: add a pet to a species")
     check(hub.pages.currentWidget() is pets_page and "bandit" in pets_page.rows, "window: back on the pets page")
     check(shop.families_of("bandit") == ["Bandits"], "window: a new pet joins the families picked")

@@ -1252,6 +1252,7 @@ class AddPage(QWidget):
         self.hub = hub
         self.draft = self.failure = None
         self.worker = None
+        self.manager = None  # the frame manager, while it is open on the new arrival
         body, lay = page_body()
         hero = Hero("Add a pet", "A sprite sheet is one image of 6 columns × 8 rows: idle, walk, run, sit, sleep, "
                                  "jump, play, stretch, with the pet facing right. A plain background is removed.")
@@ -1334,6 +1335,9 @@ class AddPage(QWidget):
         lr.addWidget(label("Every animation: check each one stands on its line, faces right and isn't cut off.", "rowSub",
                            wordWrap=True))
         lr.addWidget(self.looks)
+        self.frames_btn = button("Edit frames…", "ghost", self.edit_frames)
+        self.frames_btn.setToolTip("Mirror, swap or crop its frames before adding it")
+        lr.addWidget(self.frames_btn, 0, Qt.AlignLeft)
         pv.addWidget(self.looks_row)
         add_row(box, preview)
         self.name = QLineEdit(placeholderText="Its name")
@@ -1523,13 +1527,37 @@ class AddPage(QWidget):
             self.say(f"Couldn't cut frames from it: {self.failure.reason}")
             return
         if self.draft:
-            self.looks.show_pet(self.draft)
-            self.looks_row.show()
-            self.name.setText(title_of(self.draft.suggested_name))
-            self.name.selectAll()
-            self.name.setFocus()
-            self.add_btn.setEnabled(True)
-            self.cancel_btn.setEnabled(True)
+            self.show_draft(title_of(self.draft.suggested_name))
+
+    def show_draft(self, name):
+        self.looks.show_pet(self.draft)
+        self.looks_row.show()
+        self.name.setText(name)
+        self.name.selectAll()
+        self.name.setFocus()
+        self.add_btn.setEnabled(True)
+        self.cancel_btn.setEnabled(True)
+
+    def take(self, draft, name, species):
+        """Go on with a new arrival unpacked elsewhere (the pet shop's card), as filled in there."""
+        self.reset()
+        self.draft = draft
+        self.show_draft(name)
+        self.species.setEditText(species)
+
+    def edit_frames(self):
+        from frame_editor import FrameManager  # here: it builds on this module
+        self.say("")
+        try:
+            self.manager = FrameManager(self.hub, self.draft)
+        except BadSheet as e:
+            self.say(f"Couldn't open the frames: {e.reason}")
+            return
+        self.manager.finished.connect(self.frames_done)
+        self.manager.open()
+
+    def frames_done(self):
+        self.manager = None
 
     def tick(self, i):
         if self.draft and not self.worker:
@@ -1557,6 +1585,8 @@ class AddPage(QWidget):
         self.error.setVisible(bool(text))
 
     def drop_draft(self):
+        if self.manager:  # it is showing the draft that goes
+            self.manager.accept()
         if self.worker:
             self.worker.join()
             self.worker = None
