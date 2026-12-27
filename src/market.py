@@ -30,6 +30,7 @@ PREVIEW_H = 128  # the preview's height: six walk frames side by side
 FIELDS = ("flip", "frames", "boxes")  # what of pet.json travels with a pet
 RETIRED = {  # sheets (sha256) that used to come with the app: people still have them, and they still can't be shared
     "4972bf68a36a9e7ce1c7033c2b973e84b9b2160b6886db6ad5ba5d1abbf59f8c",  # pinky_pie
+    "aba2a41d234d3717e8c18e722ce87389866dc77095c5fc3fa11a009614b31458",  # olive
 }
 
 

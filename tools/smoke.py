@@ -93,12 +93,12 @@ def poke():
     panel.popup_at(tray.geometry())
     shop.toggle("biscuit")
     # a family: let out from its spot on the shelf, it sends everyone else home
-    shop.create_family("Pack", ["honey", "kuma", "olive"])
+    shop.create_family("Pack", ["honey", "kuma", "mistigri"])
     check("Pack" in panel.family_cards, "a new family gets a spot on the shelf")
     panel.family_cards["Pack"].click()
-    check(set(shop.out()) == {"olive", "honey", "kuma"}, "letting a family out brings exactly its pets out")
+    check(set(shop.out()) == {"mistigri", "honey", "kuma"}, "letting a family out brings exactly its pets out")
     # rename, remove and a new arrival, through the shop's own cards
-    panel.pet_menu("olive", QPoint(10, 10))
+    panel.pet_menu("mistigri", QPoint(10, 10))
     panel.menu.edit.setText("Tom")
     panel.menu.rename()
     check("tom" in shop.out() and (work / "pets" / "cat" / "tom").is_dir(), "rename keeps the pet out, in its species")
