@@ -276,7 +276,10 @@ class QuietTools(QObject):
 
     def eventFilter(self, row, e):
         if e.type() in (QEvent.Enter, QEvent.Leave):
-            self.hush(row, e.type() == QEvent.Leave)
+            # Not right now: Qt also sends these while it destroys a row under the mouse, and walking its half-deleted
+            # children then crashes the app. A destroyed row takes this timer with it.
+            on = e.type() == QEvent.Leave
+            QTimer.singleShot(0, self, lambda: self.hush(self.parent(), on))
         return False
 
 
