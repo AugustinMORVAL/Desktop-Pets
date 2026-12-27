@@ -736,6 +736,7 @@ class PetRow(QFrame):
         self.switch.toggled.connect(lambda _: hub.shop.toggle(pet))
         self.share_btn = None
         if hub.market:
+            self.bundled = hub.market.comes_with_app(hub.catalogue.folder_of(pet))
             self.share_btn = button("", "icon", lambda: hub.share_pet(pet), QToolButton)
             self.share_btn.setToolTip("Share this pet on the marketplace")
         for w in (self.looks_btn, self.share_btn, self.rename_btn, self.remove_btn, self.switch):
@@ -776,12 +777,12 @@ class PetRow(QFrame):
         self.dot.setVisible(not self.sub.property("error"))
         found = self.hub.origin(self.pet)
         theirs = bool(found) and found["creator"] != self.hub.market.creator_id
-        if self.share_btn:
-            self.share_btn.setVisible(not theirs)  # someone else's pet is theirs to share
+        if self.share_btn:  # someone else's pet is theirs to share, and everyone has the app's own
+            self.share_btn.setVisible(not theirs and (bool(found) or not self.bundled))
             show(self.share_btn, "share", "Shared" if found else "Share")
         if self.sub.property("error"):
             return
-        where = "Out on screen" if out else "Napping at home"
+        where = "Out on screen" if out else "At home"
         if theirs:
             where += f"  ·  by {found['by']}"
         fams = self.hub.shop.families_of(self.pet)
@@ -2086,6 +2087,8 @@ class HomePage(QWidget):
         self.hero = Hero("Hello")
         self.hero.add_action(button("Everyone out", "primary", lambda: hub.shop.set_all(True)))
         self.hero.add_action(button("All home", "ghost", lambda: hub.shop.set_all(False)))
+        if hub.market:
+            self.hero.add_action(button("Browse the marketplace", "ghost", lambda: hub.go("market")))
         self.hero.finish_actions()
         lay.addWidget(self.hero)
 

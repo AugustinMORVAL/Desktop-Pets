@@ -1398,7 +1398,7 @@ def build_tray(app, root=None):
     updates = Updates(QSettings(), app.quit)
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
               autostart=(autostart_enabled, set_autostart) if IS_WIN else None, updates=updates,
-              market=Market(QSettings()))
+              market=Market(QSettings(), bundle=ASSETS / "pets"))
     panel.hub = hub
 
     def open_window(page="home"):

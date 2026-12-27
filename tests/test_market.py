@@ -152,3 +152,19 @@ def test_a_big_png_is_converted_to_fit(tmp_path, sheet, monkeypatch):
     monkeypatch.setattr(market, "MAX_SHEET", 10)
     with pytest.raises(MarketError, match="too big"):
         market.pack(folder)
+
+
+def test_pets_that_come_with_the_app_are_not_shared(tmp_path, sheet):
+    data = webp(sheet, tmp_path / "sheet.webp")
+    app, theirs, own = (tmp_path / p for p in ("app/cat/olive", "pets/cat/tom", "pets/cat/mine"))
+    for folder in (app, theirs, own):
+        folder.mkdir(parents=True)
+        (folder / "sheet.webp").write_bytes(data + (b"mine" if folder == own else b""))
+    server = Server({})
+    m = Market(Prefs({"market/name": "Zoé"}), url="https://market.test", opener=server, bundle=tmp_path / "app")
+    assert m.comes_with_app(theirs) and not m.comes_with_app(own)  # known by its sheet, renamed or not
+    with pytest.raises(MarketError, match="Tom comes with the app"):
+        m.share_pet(theirs, "tom", "cat")
+    with pytest.raises(MarketError, match="Take it out"):
+        m.share_family("Pack", [(own, "mine", "cat"), (theirs, "tom", "cat")])
+    assert server.sent == []  # not even the pets before it

@@ -14,6 +14,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from PIL import Image  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, QSettings, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QImage, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
@@ -105,7 +106,8 @@ def poke():
     panel.remove_pet("pinky_pie")
     check("pinky_pie" not in shop.names() and not (work / "pets" / "pony").exists(), "remove")
     sheet = work / "Smokey.webp"
-    shutil.copy(ROOT / "assets" / "pets" / "raccoon" / "rascal" / "sheet.webp", sheet)
+    with Image.open(ROOT / "assets" / "pets" / "raccoon" / "rascal" / "sheet.webp") as im:
+        im.save(sheet, lossless=True)  # another file, so not one of the app's own pets
     global arrival
     arrival = pets.NewPetCard(panel, str(sheet))  # not shown: a popup may be closed by focus changes here
 
@@ -388,7 +390,19 @@ def family_added():
     family = shop.family("Masks")
     check(family is not None and set(family.pets) == {"bandito", "biscuit_zoe"},
           "market: a family brings the pets you don't have; a taken name gets its creator's")
-    hub.share_pet("honey")
+    rows = hub.page["pets"].rows
+    check(rows["honey"].share_btn.isHidden() and not rows["smokey"].share_btn.isHidden(),
+          "share: your own pets, not the ones that come with the app")
+    hub.go("market")
+    page = hub.page["market"]
+    page.show_tab("pets")
+    page.search.setText("zzz")
+    check(not page.cards, "market: a search can find nothing")
+    page.show_all()
+    check(set(page.cards) == {"p1", "p2"}, "market: Show everyone's brings the shelf back")
+    page.share_yours()
+    check(hub.pages.currentWidget() is hub.page["pets"], "market: Share yours goes to your pets")
+    hub.share_pet("smokey")
     dialog = hub.dialog
     check(not dialog.share_btn.isEnabled(), "share: needs a name and a yes")
     dialog.name.setText("Smoke")
@@ -402,7 +416,7 @@ def shared():
     check([p[:2] for p in posted] == [("POST", "/pets")] and b"Smoke" in posted[0][2], "share: the pet is sent")
     check("find" in hub.dialog.line.text(), "share: says everyone can find it")
     hub.dialog.share_btn.click()  # Done
-    check(hub.page["pets"].rows["honey"].share_btn.text().endswith("Shared"), "share: the row says Shared")
+    check(hub.page["pets"].rows["smokey"].share_btn.text().endswith("Shared"), "share: the row says Shared")
     hub.go("settings")
     hub.page["settings"].show_section("market")
     global bare

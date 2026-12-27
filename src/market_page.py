@@ -228,7 +228,7 @@ class MarketPage(QWidget):
 
         body, lay = page_body()
         self.hero = Hero("Marketplace", "Pets and families people share. Add one and it comes out on your screen.")
-        self.hero.add_action(button("Share yours", "primary", lambda: hub.go("pets")))
+        self.hero.add_action(button("Share yours", "primary", self.share_yours))
         self.hero.add_action(button("Refresh", "ghost", self.load))
         self.hero.finish_actions()
         lay.addWidget(self.hero)
@@ -332,6 +332,17 @@ class MarketPage(QWidget):
         self.creator_btn.setVisible(bool(creator))
         self.rebuild()
 
+    def show_all(self):
+        self.search.clear()
+        self.see_creator(None, None)
+
+    def share_yours(self):
+        """To the Pets page, where Share is; to Add a pet while there is nothing of yours to share."""
+        market, folder = self.market, self.hub.catalogue.folder_of
+        mine = any(found["creator"] == market.creator_id if (found := self.hub.origin(p)) else
+                   not market.comes_with_app(folder(p)) for p in self.hub.shop.names())
+        self.hub.go("pets" if mine else "add")
+
     def matches(self, *texts):
         words = self.search.text().lower().split()
         return all(any(w in t.lower() for t in texts) for w in words)
@@ -359,8 +370,9 @@ class MarketPage(QWidget):
                 self.hub, f"No {what} matches" if filtered else "Nothing here yet",
                 "Try another word, or show everyone's again." if filtered else
                 f"Be the first: share a {what} from your {'Pets' if what == 'pet' else 'Families'} page.",
-                None if filtered else button("Share yours", "ghost",
-                                             lambda: self.hub.go("pets" if what == "pet" else "families"))))
+                button("Show everyone's", "ghost", self.show_all) if filtered else
+                button("Share yours", "ghost", self.share_yours if what == "pet" else
+                       lambda: self.hub.go("families"))))
             return
         box = QWidget()
         if self.tab == "pets":
