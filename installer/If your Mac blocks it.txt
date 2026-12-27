@@ -1,0 +1,23 @@
+﻿IF YOUR MAC BLOCKS DESKTOP PETS
+
+The first time, your Mac says "Apple could not verify DesktopPets is free of malware".
+That's because this small free app isn't registered with Apple. Here is what to do:
+
+1. Drag DesktopPets onto the Applications folder, then open it from Applications.
+2. In the warning, click Done (not Move to Trash).
+3. Open System Settings > Privacy & Security and scroll down.
+4. Next to DesktopPets, click Open Anyway and confirm with your password.
+
+Your pets appear on screen. Look for the paw icon in the menu bar.
+
+Help: https://augustinmorval.github.io/Desktop-Pets/#steps-mac
+
+
+SI VOTRE MAC BLOQUE DESKTOP PETS
+
+1. Glissez DesktopPets sur le dossier Applications, puis ouvrez-le depuis Applications.
+2. Dans l'alerte, cliquez sur Terminé (pas sur Placer dans la corbeille).
+3. Ouvrez Réglages Système > Confidentialité et sécurité et descendez en bas de la page.
+4. À côté de DesktopPets, cliquez sur Ouvrir quand même et confirmez avec votre mot de passe.
+
+Vos animaux apparaissent à l'écran. Cherchez l'icône de patte dans la barre des menus.

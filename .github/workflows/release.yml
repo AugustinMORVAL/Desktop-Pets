@@ -119,6 +119,7 @@ jobs:
           mkdir -p build/dmg
           ditto dist/DesktopPets.app build/dmg/DesktopPets.app
           ln -s /Applications build/dmg/Applications
+          cp "installer/If your Mac blocks it.txt" build/dmg/
           hdiutil create -volname "Desktop Pets" -srcfolder build/dmg -ov -format UDZO dist/DesktopPets-mac.dmg
       - uses: actions/upload-artifact@v4
         with:

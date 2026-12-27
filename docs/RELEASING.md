@@ -50,11 +50,13 @@ never touches it.
 
 Neither file is signed, so first launches warn:
 
-- **Windows SmartScreen:** "Windows protected your PC". Users click **More info > Run anyway**.
+- **Windows SmartScreen:** "Windows protected your PC". Users click **More info > Run anyway**
+  (the download page shows them how, and what to do if Edge holds back the download).
   The warning fades as a signed file builds reputation; an unsigned one never quite does.
 - **macOS Gatekeeper:** the app "cannot be opened because Apple cannot check it" (it is only
   ad-hoc signed). Users go to **System Settings > Privacy & Security > Open Anyway** (or, on
-  older macOS, right-click the app > Open).
+  older macOS, right-click the app > Open). The download page and a text file in the `.dmg`
+  (`installer/If your Mac blocks it.txt`) walk them through it.
 
 Where signing would plug in, both in `release.yml`:
 
