@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import extract_frames  # noqa: E402
 
-SITE_PETS = ["dog/honey", "cat/olive", "raccoon/rascal"]  # the pets in the page's yard
+SITE_PETS = ["dog/honey", "cat/mistigri", "raccoon/rascal"]  # the pets in the page's yard
 
 
 def pack(pet: Path, out: Path):

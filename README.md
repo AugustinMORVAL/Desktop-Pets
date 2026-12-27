@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="site/img/honey.png" height="88" alt="Honey the golden retriever">
-  <img src="site/img/olive.png" height="88" alt="Olive the cat">
+  <img src="site/img/mistigri.png" height="88" alt="Mistigri the cat">
   <img src="site/img/rascal.png" height="88" alt="Rascal the raccoon">
 </p>
 
