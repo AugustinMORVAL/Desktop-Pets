@@ -1969,10 +1969,22 @@ class SettingsPage(QWidget):
         hub = self.hub
         if autostart:
             box = settings_group(lay, "Startup")
-            enabled, set_enabled = autostart
-            sw = Switch(enabled())
-            sw.toggled.connect(set_enabled)
-            add_row(box, setting("Start with Windows", "Your pets come out when you log in.", sw))
+            says = "Your pets come out when you log in."
+            sw = self.autostart = Switch(autostart.enabled())
+            row = setting("Start with Windows" if autostart.IS_WIN else "Start with your Mac", says, sw)
+            line = row.findChild(QLabel, "rowSub")
+
+            def turn(on):
+                error = autostart.turn(on)
+                line.setText(error or says)
+                line.setProperty("error", bool(error))
+                repolish(line)
+                if error:  # show how things are, not what was asked
+                    sw.blockSignals(True)
+                    sw.setChecked(autostart.enabled())
+                    sw.blockSignals(False)
+            sw.toggled.connect(turn)
+            add_row(box, row)
 
         box = settings_group(lay, "Pets folder", "Your own pets and their sprite sheets. The ones that came with "
                                                  "the app are copied here once; the app never changes the originals.")

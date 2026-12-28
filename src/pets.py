@@ -23,6 +23,7 @@ from PySide6.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetric
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMenu, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
 
+import autostart
 import catalogue
 import updater
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
@@ -31,7 +32,6 @@ from market import Market, MarketError, origin
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from shop import Shop
 
-FROZEN = getattr(sys, "frozen", False)
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))  # repo root, or bundled files (read-only when frozen)
 ASSETS = BASE / "assets"
 APP_ICON = ASSETS / "icon.ico"  # drawn by make_icon.py; also the .exe's icon
@@ -297,45 +297,6 @@ class Pet(QWidget):
         if e.button() == Qt.LeftButton:
             g = e.globalPosition().toPoint()
             self.mouse(PointerUp(g.x(), g.y()))
-
-
-# ---------------------------------------------------------------- Windows autostart
-RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-
-
-BACKGROUND = "--background"  # started at login: straight to the tray, no window
-
-
-def autostart_command():
-    if FROZEN:
-        return f'"{sys.executable}" {BACKGROUND}'
-    exe = sys.executable
-    pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
-    if os.path.exists(pyw):
-        exe = pyw
-    return f'"{exe}" "{os.path.abspath(__file__)}" {BACKGROUND}'
-
-
-def autostart_enabled():
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
-            winreg.QueryValueEx(k, "DesktopPets")
-            return True
-    except OSError:
-        return False
-
-
-def set_autostart(on):
-    import winreg
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
-        if on:
-            winreg.SetValueEx(k, "DesktopPets", 0, winreg.REG_SZ, autostart_command())
-        else:
-            try:
-                winreg.DeleteValue(k, "DesktopPets")
-            except OSError:
-                pass
 
 
 # ---------------------------------------------------------------- tray
@@ -1005,8 +966,8 @@ class PetsPanel(QWidget):
 
         if IS_WIN:
             auto = QToolButton(objectName="small", text="Start with Windows", checkable=True)
-            auto.setChecked(autostart_enabled())
-            auto.toggled.connect(set_autostart)
+            auto.setChecked(autostart.enabled())
+            auto.toggled.connect(autostart.turn)
             lay.addWidget(auto)
 
         self.restock()
@@ -1429,7 +1390,7 @@ def build_tray(app, root=None):
     updates = Updates(QSettings(), app.quit)
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
               desktops=(stage.every_desktop, stage.set_every_desktop) if sys.platform == "darwin" else None,
-              autostart=(autostart_enabled, set_autostart) if IS_WIN else None, updates=updates,
+              autostart=autostart if autostart.AVAILABLE else None, updates=updates,
               market=Market(QSettings(), bundle=ASSETS / "pets"))
     panel.hub = hub
 
@@ -1530,8 +1491,7 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DesktopPets")
         except Exception:
             pass
-        if autostart_enabled():
-            set_autostart(True)  # keep the login entry pointing at this copy, wherever it now lives
+    autostart.keep_up()
     QApplication.setOrganizationName("DesktopPets")
     QApplication.setApplicationName("DesktopPets")
     app = QApplication(sys.argv)
@@ -1542,7 +1502,7 @@ def main():
         sys.exit(0)
     tray, panel = build_tray(app)
     server = listen_for_copies(panel.hub.present)  # noqa: F841 (kept alive until exit)
-    if BACKGROUND not in sys.argv:  # opened by hand (Start menu, search, double-click): show the window
+    if autostart.BACKGROUND not in sys.argv:  # opened by hand (Start menu, search, double-click): show the window
         panel.hub.present()
     sys.exit(app.exec())
 
