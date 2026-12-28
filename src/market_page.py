@@ -17,7 +17,7 @@ from extract_frames import COLS
 from hub import (Hero, Opens, Strip, Switch, add_row, armed, button, choice, empty_state, group, label, page_body, pets_line,
                  plain, repolish, scrolling, setting, settings_group, tell)
 from market import MarketError, explore, kinds, local_name, origin, set_origin
-from pet_card import ActionShow, Showcase, draw_standing, fit_height
+from pet_card import ActionShow, draw_standing, fit_height
 from pet_file import SUFFIX, save as save_pet_file
 from shop import FamilyError
 
@@ -203,8 +203,8 @@ class Neighbour(Opens, QFrame):
 
 
 class PetDetails(QDialog):
-    """A shared pet's card: walking in the shop window, its species, who made it and what else they share.
-    Once you have it, it does everything it can: the marketplace's preview only has it walking."""
+    """A shared pet's card: doing what you pick in the shop window, its species, who made it and what else they share.
+    The marketplace's preview only has it walking: the rest is fetched when it is first asked for."""
 
     WIDTH, NEIGHBOURS = 440, 4
 
@@ -230,7 +230,7 @@ class PetDetails(QDialog):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
         self.here = page.installed().get(pet.id)  # the pet it became here
-        self.show_ = ActionShow(page.hub, self.here, pet.id) if self.here else Showcase(pet.id)
+        self.show_ = ActionShow(page.hub, self.here or page.drafts.get((pet.id, pet.version)), pet.id, ask=self.look)
         lay.addWidget(self.show_)
 
         head = QHBoxLayout()
@@ -282,9 +282,20 @@ class PetDetails(QDialog):
         self.tick(page.frame_i)
         fit_height(self)
 
-    def say(self, error):
-        tell(self.line, error, error=True)
+    def say(self, text, error=True):
+        tell(self.line, text, error=error)
+        self.body.updateGeometry()  # or it is still measured with the line that just went
         fit_height(self)
+
+    def look(self):
+        self.say("Fetching what it can do…", error=False)
+        self.page.look(self.pet)
+
+    def looked(self, draft, error):
+        if self.here:  # added meanwhile: it plays from your own copy
+            return
+        self.say(error or "")
+        self.show_.arrived(draft)
 
     def see_creator(self):
         pet = self.pet
@@ -300,8 +311,8 @@ class PetDetails(QDialog):
             show_action(self.action, self.pet.id in self.page.adding, bool(here))
 
     def tick(self, i):
-        if not self.here:
-            self.show_.show_frame(self.page.pixmap(self.pet), i, COLS)
+        if not self.show_.pet:
+            self.show_.showcase.show_frame(self.page.pixmap(self.pet), i, COLS)
         for n in self.neighbours:
             n.walker.show_frame(self.page.pixmap(n.pet), i)
 
@@ -317,6 +328,8 @@ class MarketPage(QWidget):
         self.hub, self.market = hub, hub.market
         self.pets, self.families = [], []
         self.previews, self.pixmaps = {}, {}  # (pet id, version) -> the preview's bytes, then its pixmap
+        self.drafts = {}  # (pet id, version) -> a pet looked at closely, as a new arrival; the next launch clears its files
+        self.looking = set()  # the same keys, being fetched
         self.cards = {}  # listing id -> card or row shown
         self.details = None  # the PetDetails open, if any
         self.creator = None  # (id, name) while looking at one creator's things
@@ -551,6 +564,21 @@ class MarketPage(QWidget):
         self.details = PetDetails(self, pet)
         self.details.finished.connect(self.details_closed)
         self.details.open()
+
+    def look(self, pet):
+        """Fetches a pet's whole sheet for the details open on it, off the GUI thread, once."""
+        key = (pet.id, pet.version)
+        if key in self.looking:
+            return
+        self.looking.add(key)
+
+        def done(draft, error):
+            self.looking.discard(key)
+            if draft:
+                self.drafts[key] = draft
+            if self.details and (self.details.pet.id, self.details.pet.version) == key:
+                self.details.looked(draft, error)
+        self.jobs.run(lambda: self.market.download(pet, self.hub.catalogue, look=True), done)
 
     def details_closed(self):
         self.details = None

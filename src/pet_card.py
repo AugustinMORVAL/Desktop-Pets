@@ -58,13 +58,15 @@ class Showcase(QWidget):
 
 
 class ActionShow(QWidget):
-    """A pet you have (or a new arrival) in the window, and a button for each thing it can do; or all of them at once."""
+    """A pet in the window, and a button for each thing it can do; or all of them at once. With no pet yet (None),
+    whoever made this shows it walking, and ask() is called to fetch it once it is wanted: then arrived()."""
 
     PER_ROW, PET_H = 4, 160
 
-    def __init__(self, hub, pet, seed, anim="walk"):
+    def __init__(self, hub, pet, seed, anim="walk", ask=None):
         super().__init__()
-        self.hub, self.pet, self.anim = hub, pet, anim
+        self.hub, self.pet, self.anim, self.ask = hub, pet, anim, ask
+        self.want_all = False  # all at once, as soon as the pet is here
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
@@ -98,6 +100,10 @@ class ActionShow(QWidget):
 
     def show_all(self, on):
         """Every animation side by side, or one in the window."""
+        self.want_all = on
+        if on and not self.pet:
+            self.ask()
+            return
         self.showcase.setVisible(not on)
         self.choices.setVisible(not on)
         self.sheet.show_pet(self.pet)
@@ -113,13 +119,26 @@ class ActionShow(QWidget):
         self.choices.setVisible(not on)
         self.all_btn.setVisible(not on)
 
+    def arrived(self, pet):
+        """What ask() went for; None when it couldn't be had."""
+        self.pet = pet
+        if not pet:
+            self.act("walk")
+        elif self.want_all:
+            self.show_all(True)
+        self.clock.start()
+
     def act(self, anim):
-        self.anim = anim
+        self.anim, self.want_all = anim, False
         self.actions[anim].setChecked(True)
+        if anim != "walk" and not self.pet:
+            self.ask()
         self.clock.start()  # from its first frame
         self.tick()
 
     def tick(self):
+        if not self.pet:
+            return
         i = card_frame(self.anim, self.clock.elapsed() / 1000)
         self.showcase.show_frame(self.hub.look(self.pet, self.anim, i, self.PET_H))
 

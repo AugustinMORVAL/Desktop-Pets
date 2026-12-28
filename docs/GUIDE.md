@@ -82,8 +82,8 @@ The **Marketplace** page of the window shows the pets and families other people 
 
 - **Add** brings a pet into your shop and out onto your screen; **Add family** brings the whole lineup. A pet whose
   name you already use gets its creator's too (Olive Zoe).
-- Click a pet to open its card: it walks in the shop window, with its species, who made it, how often it was
-  downloaded and the creator's other pets. Once you have added it, the card shows everything it does.
+- Click a pet to open its card: pick what it does or **See them all at once**, before you add it. The card also has
+  its species, who made it, how often it was downloaded and the creator's other pets.
 - Pick a species to see only its pets, and choose **Newest first** or **Most downloaded**.
 - Click **by …** to see everything one creator shares, or search by pet or creator.
 - **Share** on a pet's card (Pets page) or on a family (Families page) puts it there: choose the name you're shown as and

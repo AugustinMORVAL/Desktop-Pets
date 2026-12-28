@@ -44,12 +44,14 @@ updates.fetch = lambda url: NEWER  # never GitHub: a pretend release, newer than
 announced = []
 updates.announce = announced.append
 market = panel.hub.market
-posted = []
+posted, asked = [], []
+broken = set()  # paths answered with nonsense
 
 
 def pretend_market(request, timeout):
     """The server's answers: Zoé shares two pets and their family."""
     path = request.full_url.removeprefix("https://market.invalid")
+    asked.append(path)
     sheet = ROOT / "assets" / "pets" / "raccoon" / "rascal" / "sheet.webp"
     if request.get_method() != "GET":
         posted.append((request.get_method(), path, request.data))
@@ -61,6 +63,8 @@ def pretend_market(request, timeout):
                      {**pet, "id": "p2", "name": "biscuit", "species": "dog", "downloads": 9}],
             "families": [{"id": "f1", "name": "Masks", "creator": "h", "by": "Zoé", "pets": ["p1", "p2"]}],
         }).encode())
+    if path in broken:
+        return io.BytesIO(b"nope")
     return io.BytesIO(sheet.read_bytes())  # a sheet, and good enough as a preview
 
 
@@ -414,6 +418,40 @@ def market_listed():
     check(details.pet.id == "p1" and [n.pet.id for n in details.neighbours] == ["p2"],
           "market: a click on another pet shows its details")
     page.tick(1)
+    global short
+    short = details.height()
+    check(not details.show_.showcase.strip.isNull() and not [p for p in asked if p.startswith("/sheet/")],
+          "market: a pet you don't have walks, without its whole sheet")
+    broken.add("/sheet/p1/v1?look=1")
+    details.show_.actions["sleep"].click()
+    settled(page.jobs, look_failed)
+
+
+def look_failed():
+    page = panel.hub.page["market"]
+    details = page.details
+    check("damaged" in details.line.text() and details.show_.anim == "walk", "market: a sheet that can't be read says so")
+    broken.clear()
+    details.show_.actions["sleep"].click()
+    settled(page.jobs, looked)
+
+
+def looked():
+    page = panel.hub.page["market"]
+    details = page.details
+    show = details.show_
+    check(details.height() == short, "market: the details close up once the sheet is here")
+    check(details.line.isHidden() and show.anim == "sleep" and show.pet is page.drafts["p1", "v1"]
+          and "bandito" not in panel.shop.names(), "market: a pet you don't have shows what it can do")
+    for anim, b in show.actions.items():
+        b.click()
+        check(not show.showcase.strip.isNull(), f"market: look at {anim}")
+    show.all_btn.click()
+    check(show.sheet.isVisible() and details.height() >= details.sizeHint().height(), "market: every animation at once")
+    show.all_btn.click()
+    details.show_pet(details.pet)
+    details.show_.actions["play"].click()
+    check(not page.jobs.busy and asked.count("/sheet/p1/v1?look=1") == 2, "market: a pet looked at isn't fetched again")
     tall = details.height()
     details.say("Couldn't reach the marketplace.")
     check(details.height() > tall, "market: the details make room for an error")
@@ -427,6 +465,7 @@ def market_listed():
 def market_added():
     hub, shop = panel.hub, panel.shop
     page = hub.page["market"]
+    check(asked.count("/sheet/p1/v1") == 1, "market: Add is a download, looked at or not")
     check(page.details.action.text() == "✓ Added", "market: the details say it is added")
     details = page.details
     details.show_.actions["sleep"].click()

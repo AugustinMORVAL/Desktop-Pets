@@ -178,10 +178,11 @@ async function catalog(env) {
   }, { "cache-control": "max-age=60" });
 }
 
-async function picture(env, ctx, kind, id, version) {
+/** `look`: someone is only looking at what the pet does, which isn't a download. */
+async function picture(env, ctx, kind, id, version, look) {
   const bytes = await env.FILES.get(`${kind}/${id}/${version}`, "arrayBuffer");
   if (!bytes) throw new Fail(404, "That pet is no longer shared.");
-  if (kind === "sheet") {
+  if (kind === "sheet" && !look) {
     ctx.waitUntil(env.DB.prepare("UPDATE pets SET downloads = downloads + 1 WHERE id = ?").bind(id).run());
   }
   return new Response(bytes, { headers: { "content-type": "image/webp", "x-content-type-options": "nosniff" } });
@@ -262,7 +263,8 @@ const UUID = "([0-9a-f-]{36})", HASH = "([0-9a-f]{32})";
 const FILE = `(sheet|thumb)/${UUID}/([0-9a-f]{8})`;
 const ROUTES = [
   ["GET", "/catalog", (rq, env) => catalog(env)],
-  ["GET", `/${FILE}`, (rq, env, ctx, kind, id, v) => picture(env, ctx, kind, id, v)],
+  ["GET", `/${FILE}`, (rq, env, ctx, kind, id, v) =>
+    picture(env, ctx, kind, id, v, new URL(rq.url).searchParams.get("look") === "1")],
   ["POST", "/pets", (rq, env) => sharePet(rq, env)],
   ["POST", "/families", (rq, env) => shareFamily(rq, env)],
   ["DELETE", `/pets/${UUID}`, async (rq, env, ctx, id) => removePet(env, id, await creatorOf(rq))],
