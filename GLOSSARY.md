@@ -58,6 +58,10 @@ _Avoid_: active/inactive, shown/hidden, enabled
 Something the user asks of every pet that is out: Call, Treat, Play, Nap, or turning Chase on/off.
 _Avoid_: action, command (in user-facing talk)
 
+**Pace**:
+How lively pets are: Calm, Balanced or Playful. One choice, for every pet.
+_Avoid_: mode, speed, mood
+
 **Size**:
 How big pets are drawn, from Tiny to Large.
 _Avoid_: scale, zoom

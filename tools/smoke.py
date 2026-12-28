@@ -155,6 +155,19 @@ def window():
         check(joins() == 2 and not shop.stage.every_desktop(), "desktops: switched off, pets stay on theirs")
         hub.page["play"].desktops.click()
         check(joins() == 1, "desktops: and back on every one")
+    # Play: a calm pace reaches the pets and rests Chase, here and in the pet shop, without forgetting it
+    play, chase = hub.page["play"], shop.chase
+    pace = lambda name: next(b for b in play.paces.buttons() if b.value == name).click()  # noqa: E731
+    pace("calm")
+    check({w[0].life.pace for w in shop.stage.windows.values()} == {"calm"}, "play: the pace reaches the pets")
+    check(not play.chase.isEnabled() and "Calm" in play.chase_line.text() and not panel.chase.isEnabled()
+          and shop.chase == chase, "play: no Chase while calm, but it is remembered")
+    pace("balanced")
+    check(play.chase.isEnabled() and panel.chase.isEnabled(), "play: Chase is back")
+    play.chase.click()
+    check(panel.chase.isChecked() == shop.chase != chase, "play: the pet shop's Chase follows")
+    panel.chase.click()
+    check(play.chase.isChecked() == shop.chase == chase, "play: and the other way round")
     hub.go("settings")
     settings = hub.page["settings"]
     check(hub.sidebar.currentWidget() is settings.nav, "settings: its sections fill the sidebar")
