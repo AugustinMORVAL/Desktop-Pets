@@ -144,7 +144,7 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
   window's Families page to build or change one.
 - **Pets:** one spot per pet, grouped by species. Click a pet to let it out on your screen
   or bring it home; pets that are out walk and glow, pets at home sit faded.
-  **Everyone out · All home** under the shelves does it for all of them.
+  **Everyone out · All home** under the shelves does it for all of them. With many pets, the shelves scroll.
 - **Right-click a pet** to rename it or remove it from the shop (it asks twice, and the
   pet's folder goes to the Trash).
 - **The cardboard box (+ New pet):** pick a sprite sheet, give the pet a name and,
