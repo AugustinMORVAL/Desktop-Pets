@@ -35,6 +35,9 @@ class FakeStage:
     def perform(self, pet, action):
         self.calls.append(("perform", pet, action))
 
+    def tuck(self, pet):
+        self.tucked = pet
+
     def rename(self, old, new):
         self.out.remove(old)
         self.out.add(new)

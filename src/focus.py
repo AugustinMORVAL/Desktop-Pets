@@ -1,0 +1,92 @@
+"""Focus: work for a while, your pets asleep beside you, one of them on the cushion that keeps the time.
+No Qt here (docs/adr/0001): time comes in through tick(now), in seconds, about once a second while state is set."""
+import math
+import random
+
+LENGTHS = (15, 25, 50)  # minutes offered
+DEFAULT = 25
+AWAY = 60       # s without a tick: the computer slept, and that time doesn't count
+CHEER = 5 * 60  # s the cushion stays once time is up, if nobody clicks it
+
+
+class Focus:
+    """The only writer of the store key `focus/minutes`. Subscribers get a call after each change and each tick.
+    A session isn't kept if the app quits."""
+
+    def __init__(self, shop, store, rng=random):
+        self.shop, self.store, self.rng = shop, store, rng
+        saved = str(store.value("focus/minutes"))  # some stores only give strings back
+        self.minutes = next((n for n in LENGTHS if str(n) == saved), DEFAULT)
+        self.state = None   # None | "focus" | "done"
+        self.pet = None     # the one on the cushion; None if the shop is empty
+        self.now = self.until = 0.0
+        self.announce = lambda minutes: None  # called once when time is up
+        self.subscribers = []
+        shop.subscribe(self._shop_changed)
+
+    # reading
+    def subscribe(self, fn):
+        self.subscribers.append(fn)
+
+    def minutes_left(self) -> int:
+        return max(1, math.ceil((self.until - self.now) / 60))
+
+    def progress(self) -> float:
+        """How much of the session is behind you, 0 to 1."""
+        if self.state != "focus":
+            return float(self.state == "done")
+        return min(1.0, max(0.0, 1 - (self.until - self.now) / (self.minutes * 60)))
+
+    # commands
+    def set_minutes(self, minutes):
+        """How long the next session is; the one going on keeps its length."""
+        if self.state != "focus":
+            self.minutes = minutes
+            self.store.setValue("focus/minutes", minutes)
+        self._changed()
+
+    def start(self, now):
+        if self.state == "focus":
+            return
+        self.state, self.now, self.until = "focus", now, now + self.minutes * 60
+        self.pet = None
+        self._pick()
+        self.shop.set_asleep(True)
+        self._changed()
+
+    def stop(self):
+        """Give up, or put the cushion away once time is up: everyone is awake and back on the screen."""
+        self.state = self.pet = None
+        self.shop.set_asleep(False)
+        self.shop.stage.tuck(None)
+        self._changed()
+
+    def tick(self, now):
+        gap, self.now = now - self.now, now
+        if not 0 <= gap <= AWAY:  # asleep, or the clock was set: carry on from where we were
+            self.until += gap
+        if self.state and now >= self.until:
+            if self.state == "done":
+                self.stop()
+                return
+            self.state, self.until = "done", now + CHEER
+            self.shop.set_asleep(False)
+            self.announce(self.minutes)
+        self._changed()
+
+    # inside
+    def _pick(self):
+        """Someone for the cushion, off the screen meanwhile: a pet that is out, else any."""
+        if self.pet not in self.shop.names():
+            pets = self.shop.out() or self.shop.names()
+            self.pet = self.rng.choice(pets) if pets else None
+        self.shop.stage.tuck(self.pet)
+
+    def _shop_changed(self):
+        if self.state:
+            self._pick()  # it may have been removed, renamed or let out again
+            self._changed()
+
+    def _changed(self):
+        for fn in list(self.subscribers):
+            fn()

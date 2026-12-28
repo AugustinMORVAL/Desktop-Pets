@@ -30,6 +30,7 @@ sys.excepthook = lambda *e: errors.append("".join(traceback.format_exception(*e)
 
 QCoreApplication.setOrganizationName("DesktopPetsSmoke")
 import autostart  # noqa: E402
+import focus_timer  # noqa: E402
 import market_page  # noqa: E402
 import pets  # noqa: E402
 from market import Friend, report_url  # noqa: E402
@@ -145,6 +146,32 @@ def poke():
     arrival = pets.NewPetCard(panel, str(sheet))  # not shown: a popup may be closed by focus changes here
 
 
+def focus_session():
+    """Focus: pets sleep, one of them on the cushion; stopped from the cushion, then finished."""
+    play, shop, focus, cushion = panel.hub.page["play"], panel.shop, panel.focus, panel.cushion
+    paces = lambda: {w[0].life.pace for w in shop.stage.windows.values()}  # noqa: E731
+    hidden = lambda: [p for p, w in shop.stage.windows.items() if w[0].isHidden()]  # noqa: E731
+    play.focus_btn.click()
+    check(paces() == {"asleep"} and hidden() == [focus.pet], "focus: pets sleep, one of them on the cushion only")
+    check(cushion.isVisible() and play.focus_btn.text() == "Stop" and "Stop" in panel.focus_btn.text(),
+          "focus: the cushion shows, and it can be stopped from the window and the pop-up")
+    cushion.grab()
+    cross = focus_timer.CROSS.center().toPoint()
+    QTest.mouseClick(cushion, Qt.LeftButton, pos=cross)
+    check(focus.state == "focus", "focus: the cross asks first")
+    QTest.mouseClick(cushion, Qt.LeftButton, pos=cross)
+    check(focus.state is None and not hidden() and paces() == {"balanced"} and not cushion.isVisible(),
+          "focus: stopped, everyone is awake and back")
+    panel.focus_btn.click()
+    told = len(notices)
+    focus.until = focus.now
+    focus.tick(focus.now)
+    check(focus.state == "done" and len(notices) == told + 1 and paces() == {"balanced"}, "focus: time is up, once")
+    cushion.grab()
+    QTest.mouseClick(cushion, Qt.LeftButton, pos=cushion.rect().center())
+    check(focus.state is None and not hidden() and not cushion.isVisible(), "focus: a click puts the cushion away")
+
+
 def adopt():
     arrival.worker.join()  # a slow runner may still be cutting the sheet
     arrival.step()
@@ -193,6 +220,7 @@ def window():
     check(not play.chase.isEnabled() and "Calm" in play.chase_line.text() and not panel.chase.isEnabled()
           and shop.chase == chase, "play: no Chase while calm, but it is remembered")
     pace("balanced")
+    focus_session()
     check(play.chase.isEnabled() and panel.chase.isEnabled(), "play: Chase is back")
     play.chase.click()
     check(panel.chase.isChecked() == shop.chase != chase, "play: the pet shop's Chase follows")

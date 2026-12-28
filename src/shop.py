@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
-from pet_life import PACES
+from pet_life import ASLEEP, PACES
 
 DEFAULT_SIZE = 0.45  # Small
 
@@ -36,6 +36,7 @@ class Stage(Protocol):
     def bring_home(self, pet: str) -> None: ...
     def configure(self, pet: str, size: float, chase: bool, pace: str) -> None: ...
     def perform(self, pet: str, action: str) -> None: ...  # "call" | "treat" | "play" | "nap"
+    def tuck(self, pet: str | None) -> None: ...           # off the screen while on the cushion (focus.py); None: nobody
     def rename(self, old: str, new: str) -> None: ...      # a pet that is out keeps its window
     def redraw(self, pet: str) -> None: ...                # its frames changed on disk
 
@@ -85,6 +86,7 @@ class Shop:
         self.chase = as_bool(store.value("chase"), True)
         pace = str(store.value("pace"))
         self.pace = pace if pace in PACES else "balanced"
+        self.asleep = False  # while the user focuses (focus.py): over their pace, never saved
         self._families = as_families(store.value("families"), set(self.names()))  # [(name, [pet])]
         for s in self.species():
             store.remove(f"variant/{s.name}")  # each species' lead pet, from before families were built
@@ -160,6 +162,12 @@ class Shop:
         self.pace = pace
         self.store.setValue("pace", pace)
         self._configure()
+
+    def set_asleep(self, on):
+        """Every pet sleeps, whatever the user's pace; False gives it back."""
+        if on != self.asleep:
+            self.asleep = on
+            self._configure()
 
     def interact(self, action):
         for p in self.out():
@@ -265,7 +273,7 @@ class Shop:
 
     def _let_out(self, pet):
         if pet not in self.pets_out:
-            self.stage.let_out(pet, self.size, self.chase, self.pace)
+            self.stage.let_out(pet, self.size, self.chase, ASLEEP if self.asleep else self.pace)
             self.pets_out.add(pet)
 
     def _bring_home(self, pet):
@@ -275,7 +283,7 @@ class Shop:
 
     def _configure(self):
         for p in self.out():
-            self.stage.configure(p, self.size, self.chase, self.pace)
+            self.stage.configure(p, self.size, self.chase, ASLEEP if self.asleep else self.pace)
         self._changed()
 
     def _save_active(self):

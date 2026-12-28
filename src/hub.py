@@ -9,6 +9,7 @@ import random
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
                                QStackedWidget, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
+from focus import LENGTHS
 from market import MarketError, origin
 from pet_file import is_pet_file, load as load_pet_file
 from pet_life import PACES, SCREEN_FPS
@@ -146,6 +148,8 @@ QToolButton#seg {
 }
 QToolButton#seg:hover { background: rgba(255, 255, 255, 21); }
 QToolButton#seg:checked { background: ACCENT; color: ACCENT_INK; font-weight: 600; border-color: ACCENT; }
+QToolButton#seg:disabled { background: rgba(255, 255, 255, 6); color: rgba(255, 255, 255, 93); }
+QToolButton#seg:checked:disabled { background: rgba(255, 255, 255, 40); border-color: transparent; }
 QToolButton#action {
     background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18); border-radius: 4px; padding: 5px 4px;
 }
@@ -1749,6 +1753,19 @@ class PlayPage(QWidget):
             grid.addWidget(t, 0, i)
         lay.addLayout(grid)
 
+        if hub.focus:
+            lay.addWidget(label("Focus", "section"))
+            box = group()
+            seg, self.lengths = segments(self, {f"{n} min": n for n in LENGTHS}, hub.focus.set_minutes)
+            add_row(box, setting("How long", "", seg))
+            self.focus_btn = button("Start", "primary", self.focus_clicked)
+            row = setting("Work while they nap", "-", self.focus_btn)
+            self.focus_line = row.findChild(QLabel, "rowSub")
+            add_row(box, row)
+            lay.addWidget(box)
+            hub.focus.subscribe(self.show_focus)
+            self.show_focus()
+
         lay.addWidget(label("Behaviour", "section"))
         box = group()
         seg, self.paces = segments(self, {p.capitalize(): p for p in PACES}, hub.shop.set_pace)
@@ -1772,6 +1789,21 @@ class PlayPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolling(body))
+
+    def focus_clicked(self):
+        focus = self.hub.focus
+        focus.stop() if focus.state == "focus" else focus.start(time.time())
+
+    def show_focus(self):
+        focus = self.hub.focus
+        on = focus.state == "focus"
+        self.focus_btn.setText("Stop" if on else "Start")
+        self.focus_line.setText(f"{focus.minutes_left()} min left. Your pets are asleep." if on
+                                else "Time's up, well done!" if focus.state == "done"
+                                else "Your pets sleep while you focus, and wake up when time is up.")
+        for b in self.lengths.buttons():
+            b.setChecked(b.value == focus.minutes)
+            b.setEnabled(not on)
 
     def refresh(self):
         shop = self.hub.shop
@@ -2369,8 +2401,9 @@ class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
     def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
-                 desktops=None):
+                 desktops=None, focus=None):
         super().__init__(objectName="hub")
+        self.focus = focus  # the Focus sessions (focus.py), on the Play page; None: not offered
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.market = market if market and market.available else None  # None: no marketplace anywhere

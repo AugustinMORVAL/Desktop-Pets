@@ -13,6 +13,7 @@ import os
 import random
 import sys
 import threading
+import time
 from pathlib import Path
 
 from PySide6.QtCore import (QDateTime, QElapsedTimer, QEvent, QFile, QObject, QPoint, QPointF, QRectF, QSettings, QSize,
@@ -28,6 +29,8 @@ import catalogue
 import pet_file
 import updater
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
+from focus import Focus
+from focus_timer import Cushion
 from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, unpack_any, why_not
 from market import Market, MarketError, origin
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
@@ -887,11 +890,22 @@ class NewPetCard(ShopCard):
         super().closeEvent(e)
 
 
+def focus_words(focus):
+    """What the pop-up's button and the tray menu's entry say."""
+    if focus.state == "focus":
+        return f"Stop focusing ({focus.minutes_left()} min left)"
+    return f"Focus for {focus.minutes} min"
+
+
+def toggle_focus(focus):
+    focus.stop() if focus.state == "focus" else focus.start(time.time())
+
+
 class PetsPanel(QWidget):
     """Pet-shop panel under the menu-bar icon. Stays open until Esc or a click outside.
     Shows the Shop; every click is a Shop command, and the shelf re-reads the Shop when it changes."""
 
-    def __init__(self, shop, catalogue):
+    def __init__(self, shop, catalogue, focus):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(PANEL_CSS)
@@ -969,6 +983,14 @@ class PetsPanel(QWidget):
             row.addWidget(b)
         row.addStretch()
         lay.addLayout(row)
+
+        self.focus_btn = QToolButton(objectName="small", toolTip="Your pets sleep while you focus")
+        self.focus_btn.setCursor(Qt.PointingHandCursor)
+        self.focus_btn.clicked.connect(lambda: toggle_focus(focus))
+        lay.addWidget(self.focus_btn, alignment=Qt.AlignHCenter)
+        say_focus = lambda: self.focus_btn.setText(f"🌙 {focus_words(focus)}")  # noqa: E731
+        focus.subscribe(say_focus)
+        say_focus()
 
         if IS_WIN:
             auto = QToolButton(objectName="small", text="Start with Windows", checkable=True)
@@ -1259,6 +1281,14 @@ class QtStage:
             w.set_pace(pace)
         self.windows[pet] = (w, size, chase, pace)
 
+    def tuck(self, pet):
+        """It is on the cushion (focus_timer.py), so not on the screen as well."""
+        for name, (w, *_) in self.windows.items():
+            if w.isHidden() == (name != pet):
+                w.setVisible(name != pet)
+                if name != pet:
+                    on_every_desktop(w, self.every_desktop())
+
     def perform(self, pet, action):
         self.windows[pet][0].perform(action)
 
@@ -1411,7 +1441,8 @@ def build_tray(app, root=None):
     stage = QtStage(stock)
     # QSettings: scope from the app's organization/application names (set in main)
     shop = Shop([(e.name, e.species) for e in stock.pets()], QSettings(), stage)
-    panel = PetsPanel(shop, stock)
+    focus = Focus(shop, QSettings())
+    panel = PetsPanel(shop, stock, focus)
 
     icon = QIcon(str(APP_ICON))
     tray = QSystemTrayIcon(icon, app)
@@ -1420,8 +1451,10 @@ def build_tray(app, root=None):
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
               desktops=(stage.every_desktop, stage.set_every_desktop) if sys.platform == "darwin" else None,
               autostart=autostart if autostart.AVAILABLE else None, updates=updates,
-              market=Market(QSettings(), bundle=ASSETS / "pets"))
+              market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus)
     panel.hub = hub
+    panel.focus = focus
+    panel.cushion = Cushion(focus, hub.look, QSettings(), lambda w: on_every_desktop(w, stage.every_desktop()))
 
     def open_window(page="home"):
         hub.go(page)
@@ -1472,6 +1505,8 @@ def build_tray(app, root=None):
             if families.isEmpty():
                 families.addAction("Build one…", lambda: open_window("families"))
         families.aboutToShow.connect(list_families)
+        focus_action = menu.addAction("", lambda: toggle_focus(focus))
+        menu.aboutToShow.connect(lambda: focus_action.setText(focus_words(focus)))
         menu.addSeparator()
         menu.addAction("Quit", app.quit)
         tray.setContextMenu(menu)
@@ -1506,6 +1541,11 @@ def build_tray(app, root=None):
         elif said["what"] == "friends":
             open_window("friends")
             friends.open_news()
+
+    def announce_focus(minutes):
+        said["what"] = "focus"
+        tray.showMessage("Time's up, well done!", f"You focused for {minutes} minutes. Your pets are awake.", icon, 10_000)
+    focus.announce = announce_focus
     updates.announce = announce_update
     tray.messageClicked.connect(clicked)
     updates.start()
