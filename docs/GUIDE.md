@@ -161,11 +161,16 @@ Pick 15, 25 or 50 minutes on the window's **Play** page and press **Start**. **F
 or in the tray icon's right-click menu (Windows) starts one of the length you picked last.
 
 - Every pet falls asleep, whatever its pace. You can still click or call one: it goes back to sleep afterwards.
-- One of them, picked at random among those that are out, sleeps on a small **cushion** that keeps the time: five paws
-  fill up as you go. Drag it wherever you like; it comes back there next time.
+- One of them, picked at random among those that are out, sleeps in a small pet bed, the **cushion**, that keeps the time: five
+  paws fill up as you go. Drag it wherever you like; it comes back there next time.
 - To stop early, use the cushion's **✕** (click twice), or **Stop** where you started it.
-- When time is up the pets wake and stretch, and a notification tells you. Click the cushion to put it away; it leaves by
-  itself after 5 minutes.
+- When time is up the pets wake and stretch, and a notification tells you. Then you have a 5-minute break: click the
+  cushion to **play a game** with the pet on it, or its **✕** to put it away. It leaves by itself after the break.
+
+**The game:** your pet runs through the house, you make it jump over what lies on the floor with **Space**, **↑** or a
+click. It gets faster as you go. Play as often as you like during the break; a run already started is never cut short.
+Your best score, and who did it, stay on the **Play** page. The only way to play again is to finish another focus. The
+game waits if you switch to another window; **Esc** closes it.
 
 While the computer sleeps, the time stands still. Quitting the app ends the session.
 

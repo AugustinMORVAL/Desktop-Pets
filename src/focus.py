@@ -6,11 +6,11 @@ import random
 LENGTHS = (15, 25, 50)  # minutes offered
 DEFAULT = 25
 AWAY = 60       # s without a tick: the computer slept, and that time doesn't count
-CHEER = 5 * 60  # s the cushion stays once time is up, if nobody clicks it
+BREAK = 5 * 60  # s to play once time is up; then the cushion leaves by itself
 
 
 class Focus:
-    """The only writer of the store key `focus/minutes`. Subscribers get a call after each change and each tick.
+    """The only writer of the store keys `focus/minutes`, `focus/best` and `focus/best_pet`. Subscribers get a call after each change and each tick.
     A session isn't kept if the app quits."""
 
     def __init__(self, shop, store, rng=random):
@@ -19,6 +19,10 @@ class Focus:
         self.minutes = next((n for n in LENGTHS if str(n) == saved), DEFAULT)
         self.state = None   # None | "focus" | "done"
         self.pet = None     # the one on the cushion; None if the shop is empty
+        self.playing = False  # the game is open: the pet is in it, not on the cushion
+        best = str(store.value("focus/best"))
+        self.best = int(best) if best.isdecimal() else 0
+        self.best_pet = str(store.value("focus/best_pet") or "")
         self.now = self.until = 0.0
         self.announce = lambda minutes: None  # called once when time is up
         self.subscribers = []
@@ -37,6 +41,10 @@ class Focus:
             return float(self.state == "done")
         return min(1.0, max(0.0, 1 - (self.until - self.now) / (self.minutes * 60)))
 
+    def can_play(self) -> bool:
+        """A game may start: a focus was finished, and the break isn't over."""
+        return self.state == "done" and self.now < self.until
+
     # commands
     def set_minutes(self, minutes):
         """How long the next session is; the one going on keeps its length."""
@@ -49,7 +57,7 @@ class Focus:
         if self.state == "focus":
             return
         self.state, self.now, self.until = "focus", now, now + self.minutes * 60
-        self.pet = None
+        self.pet, self.playing = None, False
         self._pick()
         self.shop.set_asleep(True)
         self._changed()
@@ -57,21 +65,45 @@ class Focus:
     def stop(self):
         """Give up, or put the cushion away once time is up: everyone is awake and back on the screen."""
         self.state = self.pet = None
+        self.playing = False
         self.shop.set_asleep(False)
         self.shop.stage.tuck(None)
         self._changed()
+
+    def play(self):
+        """Open the game, if there is someone to play with."""
+        if self.can_play() and self.pet:
+            self.playing = True
+            self._changed()
+
+    def leave_game(self):
+        """Back to the cushion, or everyone back on the screen if the break is over."""
+        if self.playing:
+            self.playing = False
+            self._changed() if self.can_play() else self.stop()
+
+    def score(self, points, pet) -> bool:
+        """Whether it is a new best; then it is kept."""
+        if points <= self.best:
+            return False
+        self.best, self.best_pet = points, pet
+        self.store.setValue("focus/best", points)
+        self.store.setValue("focus/best_pet", pet)
+        self._changed()
+        return True
 
     def tick(self, now):
         gap, self.now = now - self.now, now
         if not 0 <= gap <= AWAY:  # asleep, or the clock was set: carry on from where we were
             self.until += gap
         if self.state and now >= self.until:
-            if self.state == "done":
+            if self.state == "focus":
+                self.state, self.until = "done", now + BREAK
+                self.shop.set_asleep(False)
+                self.announce(self.minutes)
+            elif not self.playing:  # a game going on is never cut short
                 self.stop()
                 return
-            self.state, self.until = "done", now + CHEER
-            self.shop.set_asleep(False)
-            self.announce(self.minutes)
         self._changed()
 
     # inside

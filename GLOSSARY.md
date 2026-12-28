@@ -67,8 +67,12 @@ A stretch of work, 15, 25 or 50 minutes, during which every pet sleeps; once tim
 _Avoid_: pomodoro, session (in user-facing talk), work mode
 
 **Cushion**:
-The small window that keeps the time during a focus, with one pet asleep on it instead of on the screen.
-_Avoid_: timer window, widget, bed
+The small pet bed that keeps the time during a focus, with one pet asleep in it instead of on the screen.
+_Avoid_: timer window, widget, basket
+
+**Break**:
+The five minutes after a finished focus, when the pet on the cushion plays a jumping game with you.
+_Avoid_: reward, pause
 
 **Size**:
 How big pets are drawn, from Tiny to Large.
