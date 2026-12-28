@@ -1,6 +1,7 @@
 import io
 import json
 import urllib.error
+import urllib.parse
 
 import pytest
 from PIL import Image
@@ -204,6 +205,20 @@ def test_a_pet_the_app_no_longer_ships_is_still_not_shared(tmp_path, monkeypatch
     assert not app().comes_with_app(old)
     monkeypatch.setattr(market, "RETIRED", {market.sheet_hash(old).hex()})
     assert app().comes_with_app(old)
+
+
+def test_a_report_is_prefilled_and_strangers_cant_break_it():
+    evil = "x&title=y#\n```\n@owner <b>\u202e\ud800"
+    url = market.report_url(SharedPet("id&labels=z\n```", "olive_cat", "cat", "v1", "c" * 32, evil, 0, {}))
+    parts = urllib.parse.urlsplit(url)
+    assert url.isascii() and " " not in url and parts.fragment == ""
+    assert (parts.scheme, parts.netloc, parts.path) == ("https", "github.com", "/AugustinMORVAL/Desktop-Pets/issues/new")
+    found = urllib.parse.parse_qs(parts.query, strict_parsing=True)
+    assert found.keys() == {"title", "body"} and found["title"] == ["Report a pet: Olive Cat"]
+    asked, block = found["body"][0].split("```text\n")
+    assert "public" in asked and "@" not in asked
+    assert block.split("\n") == ["Pet: olive_cat", "Listing: id&labels=z ```", "Creator: x&title=y# ``` @owner <b>",
+                                 "Creator id: " + "c" * 32, "```", ""]  # one fence closes it, the last
 
 
 def test_explore_by_species_and_downloads():

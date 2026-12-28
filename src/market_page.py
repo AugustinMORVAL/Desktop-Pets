@@ -7,8 +7,8 @@ import threading
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QObject, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
+from PySide6.QtCore import QElapsedTimer, QObject, QPointF, QRectF, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QPainter, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
@@ -16,7 +16,7 @@ from catalogue import BadSheet, CatalogueError, say, title_of
 from extract_frames import COLS
 from hub import (Hero, Opens, Strip, Switch, add_row, armed, button, choice, empty_state, group, label, page_body, pets_line,
                  plain, repolish, scrolling, setting, settings_group, tell)
-from market import MarketError, explore, kinds, local_name, origin, set_origin
+from market import MarketError, explore, kinds, local_name, origin, report_url, set_origin
 from pet_card import ActionShow, bio_lines, draw_standing, fit_height
 from pet_file import SUFFIX, save as save_pet_file
 from shop import FamilyError
@@ -272,6 +272,12 @@ class PetDetails(QDialog):
         self.line.hide()
         lay.addWidget(self.line)
         foot = QHBoxLayout()
+        self.report_btn = button("Report", "link", self.report)
+        self.report_btn.setToolTip("Say that this pet shouldn't be on the marketplace")
+        self.report_btn.setAutoDefault(False)
+        if self.mine:
+            self.report_btn.hide()
+        foot.addWidget(self.report_btn)
         foot.addStretch()
         close = button("Close", "ghost", self.reject)
         self.action = pet_action(page, pet, removed=self.accept)
@@ -299,6 +305,15 @@ class PetDetails(QDialog):
             return
         self.say(error or "")
         self.show_.arrived(draft)
+
+    def report(self):
+        """The first click says who will read it, the second opens the browser."""
+        if self.report_btn.text() == "Report":
+            self.report_btn.setText("Write it on GitHub ↗")
+            self.say("A report is public: anyone can read it on GitHub, with your account's name. You need a GitHub "
+                     "account, and nothing is sent until you post it there.", error=False)
+        else:
+            QDesktopServices.openUrl(QUrl(report_url(self.pet)))
 
     def see_creator(self):
         pet = self.pet
