@@ -12,7 +12,9 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PIL import Image  # noqa: E402
@@ -28,7 +30,9 @@ sys.excepthook = lambda *e: errors.append("".join(traceback.format_exception(*e)
 
 QCoreApplication.setOrganizationName("DesktopPetsSmoke")
 import autostart  # noqa: E402
+import market_page  # noqa: E402
 import pets  # noqa: E402
+from market import report_url  # noqa: E402
 
 app = pets.App(sys.argv)
 QSettings().clear()  # the throwaway scope: what an earlier run left (families too) is forgotten
@@ -475,6 +479,18 @@ def looked():
     details.say("Couldn't reach the marketplace.")
     check(details.height() > tall, "market: the details make room for an error")
     details.say("")
+    opened = []
+    market_page.QDesktopServices = SimpleNamespace(openUrl=opened.append)  # never the real browser
+    details.report_btn.click()
+    check(not opened and "public" in details.line.text() and details.height() > short,
+          "report: says it is public before the browser opens")
+    details.report_btn.click()
+    check([bytes(u.toEncoded()).decode() for u in opened] == [report_url(details.pet)], "report: opens the filled-in issue")
+    market.set_key("cd" * 32)
+    zoe = details.pet
+    details.show_pet(replace(zoe, creator=market.creator_id))
+    check(details.report_btn.isHidden(), "report: not your own pets")
+    details.show_pet(zoe)
     details.action.click()
     check(details.action.text() == "Adding…" and not page.cards["p1"].action.isEnabled(),
           "market: Add in the details shows on the page too")

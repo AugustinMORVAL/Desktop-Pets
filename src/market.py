@@ -13,6 +13,7 @@ import re
 import secrets
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +22,7 @@ import extract_frames
 import pet_bio
 from catalogue import clean_name, title_of
 from updater import urlopen
+from version import REPO
 
 URL = "https://desktop-pets-market.augustin-morval-pro.workers.dev"  # the deployed server (server/README.md). Empty: the app has no marketplace. PETS_MARKET_URL overrides it.
 AGENT = "DesktopPets"
@@ -78,6 +80,16 @@ def kinds(pets):
     for p in pets:
         count[p.kind] = count.get(p.kind, 0) + 1
     return sorted(count.items(), key=lambda k: (k[0] == "", k[0]))
+
+
+def report_url(pet):
+    """A new GitHub issue about a shared pet, ready to complete. What strangers typed goes on one line each in a code
+    block, where GitHub reads neither markup nor @mentions; the title has only the pet's name, cleaned."""
+    facts = (("Pet", pet.name), ("Listing", pet.id), ("Creator", pet.by), ("Creator id", pet.creator))
+    body = ("What is wrong with this pet? (This report is public.)\n\n\n\n```text\n"
+            + "".join(f"{what}: {pet_bio.one_line(value, 60)}\n" for what, value in facts) + "```\n")
+    query = {"title": f"Report a pet: {title_of(clean_name(pet.name))[:60]}", "body": body}
+    return f"https://github.com/{REPO}/issues/new?{urllib.parse.urlencode(query, quote_via=urllib.parse.quote)}"
 
 
 def address(url):

@@ -93,6 +93,8 @@ The **Marketplace** page of the window shows the pets and families other people 
   confirm you made it. It appears on the marketplace at once.
   The pets that come with the app can't be shared, alone or in a family: everyone has them already.
   **Share** again to update it, also after changing its bio; **Stop sharing** (or **Remove** on its card) to take it down.
+- Something that shouldn't be there? Open the pet and click **Report**: it starts a GitHub issue with the pet's details,
+  for you to add why and post. It is public, and you need a GitHub account.
 - There is no account. **Settings → Marketplace** has your name and your key: copy the key to keep your profile on a
   new computer, and don't post it.
 

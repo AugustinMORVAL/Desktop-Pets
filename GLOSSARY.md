@@ -80,6 +80,10 @@ _Avoid_: author, user, account
 Put one of your pets or families on the marketplace, or update what is there.
 _Avoid_: publish, upload
 
+**Report**:
+Tell the marketplace's owner, in public on GitHub, that a shared pet shouldn't be there.
+_Avoid_: flag, complaint
+
 **Card**:
 The window about one pet: what it does, its species, who made it and its bio.
 _Avoid_: profile (that is a creator's), details page
