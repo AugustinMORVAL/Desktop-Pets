@@ -173,14 +173,15 @@ def window():
     pets_page.rows["noodle"].switch.click()
     check(shop.is_out("noodle") != was, "window: a switch lets a pet out or home")
     row = pets_page.rows["noodle"]
-    row.looks_btn.click()
-    hub.tick()
-    check(row.looks.isVisibleTo(row), "window: a pet row opens its animations")
+    QTest.mouseClick(row, Qt.LeftButton)
+    card = hub.card
+    check(card is not None and card.isVisible() and card.pet == "noodle", "window: a click on a pet's row opens its card")
     # the frame manager: drag frames and animations, crop, undo; the pet on screen shows the edits at once
     if not shop.is_out("noodle"):
         shop.toggle("noodle")
-    row.frames_btn.click()
-    fm = row.manager
+    card.edit_btn.click()
+    card.frames_btn.click()
+    fm = card.manager
     QCoreApplication.processEvents()
     check(fm is not None and fm.isVisible(), "frames: the manager opens")
     stock = panel.catalogue
@@ -243,13 +244,22 @@ def window():
     fm.crop_btn.click()
     check(frame("walk", 0) == walk, "frames: Reset crop")
     fm.accept()
-    row.rename_btn.click()
-    row.edit.setText("Gigi")
-    row.rename_btn.click()
-    check("gigi" in shop.names() and (work / "pets" / "giraffe" / "gigi").is_dir(), "window: rename")
-    row = pets_page.rows["gigi"]
-    row.remove_btn.click()
-    row.remove_btn.click()  # the second click removes
+    card.name.setText("Honey")
+    card.save_btn.click()
+    check("already" in card.line.text() and card.editing, "card: a taken name says so, and stays to be changed")
+    card.name.setText("Gigi")
+    card.edits["text"].setText("Tall.")
+    card.save_btn.click()
+    QCoreApplication.processEvents()
+    check("gigi" in shop.names() and (work / "pets" / "giraffe" / "gigi").is_dir(), "card: rename")
+    check(hub.card is card and card.title == "Gigi" and card.lines[0].text() == "Tall.", "card: goes on under the new name")
+    card.edit_btn.click()
+    card.reject()
+    check(hub.card is card and not card.editing, "card: Esc leaves the changes, then the card")
+    card.edit_btn.click()
+    card.remove_btn.click()
+    card.remove_btn.click()  # the second click removes
+    check(hub.card is None, "card: closes with its pet")
     check("gigi" not in shop.names() and "gigi" not in pets_page.rows, "window: remove")
     shop.create_family("Bandits", [])
     hub.go("add")
@@ -414,7 +424,12 @@ def market_added():
     check("bandito" in shop.names() and shop.is_out("bandito"), "market: Add brings the pet into the shop and out")
     check(not page.cards["p1"].action.isEnabled(), "market: an added pet can't be added twice")
     check("by Zoé" in hub.page["pets"].rows["bandito"].sub.text(), "market: the pet says who made it")
-    check(hub.page["pets"].rows["bandito"].share_btn.isHidden(), "market: someone else's pet can't be shared")
+    hub.open_card("bandito")
+    hub.card.edit_btn.click()
+    check(not hub.card.edits, "card: someone else's words can't be changed")
+    hub.card.view()
+    check(hub.card.share_btn.isHidden(), "market: someone else's pet can't be shared")
+    hub.card.done(0)
     page.show_tab("families")
     page.cards["f1"].action.click()
     settled(page.jobs, family_added)
@@ -425,9 +440,6 @@ def family_added():
     family = shop.family("Masks")
     check(family is not None and set(family.pets) == {"bandito", "biscuit_zoe"},
           "market: a family brings the pets you don't have; a taken name gets its creator's")
-    rows = hub.page["pets"].rows
-    check(rows["honey"].share_btn.isHidden() and not rows["smokey"].share_btn.isHidden(),
-          "share: your own pets, not the ones that come with the app")
     hub.go("market")
     page = hub.page["market"]
     page.show_tab("pets")
@@ -459,9 +471,9 @@ def family_added():
     check(hub.pages.currentWidget() is hub.page["pets"], "market: Share yours goes to your pets")
     # a pet's card: its actions, and the bio its maker writes
     row = hub.page["pets"].rows["smokey"]
-    QTest.mouseClick(row.name, Qt.LeftButton)
+    QTest.mouseClick(row.pic, Qt.LeftButton)
     card = hub.card
-    check(card is not None and card.isVisible() and card.by.text() == "Made by you", "card: a click on a pet's name opens it")
+    check(card is not None and card.isVisible() and card.by.text() == "Made by you", "card: a click on a pet's picture opens it")
     for anim, b in card.show_.actions.items():
         b.click()
         card.grab()
@@ -473,13 +485,22 @@ def family_added():
     QCoreApplication.processEvents()
     check([line.text() for line in card.lines] == ["Sleeps all day, steals socks all night.",
                                                    "Character: greedy, a bit of a thief"], "card: shows its bio")
+    check(not card.share_btn.isHidden(), "share: your own pets")
+    card.show_.all_btn.click()
+    card.grab()
+    check(card.show_.sheet.isVisible() and card.show_.showcase.isHidden() and card.height() >= card.sizeHint().height(),
+          "card: every animation at once")
+    card.edit_btn.click()
+    check(card.show_.showcase.isVisible() and card.show_.sheet.isHidden(), "card: Edit brings the window back")
+    card.view()
     show = card.show_
-    check(show.showcase.geometry().bottom() < show.actions["idle"].y() and show.height() >= show.sizeHint().height(),
+    check(show.showcase.geometry().bottom() < show.choices.y() and show.height() >= show.sizeHint().height(),
           "card: nothing is squeezed once the bio is saved")
     card.reject()
     check(hub.card is None, "card: closed")
     hub.open_card("honey")
     check(hub.card.by.text() == "Came with the app", "card: the app's own pets have one too")
+    check(hub.card.share_btn.isHidden(), "share: not the pets that come with the app")
     hub.card.reject()
     hub.share_pet("smokey")
     dialog = hub.dialog
@@ -514,7 +535,7 @@ def saved():
     card.add_btn.click()
     check(hub.card is None and "smokey_2" in panel.shop.names(), "file: Add on the card")
     row = hub.page["pets"].rows["smokey_2"]
-    check("by Smoke" in row.sub.text() and row.share_btn.isHidden(), "file: the pet stays its maker's")
+    check("by Smoke" in row.sub.text(), "file: the pet stays its maker's")
     (work / "bad.deskpet").write_bytes(b"nope")
     add.load(str(work / "bad.deskpet"))
     add.worker.join()
@@ -537,13 +558,17 @@ def shared():
     check([p[:2] for p in posted] == [("POST", "/pets")] and b"Smoke" in posted[0][2], "share: the pet is sent")
     check("find" in hub.dialog.line.text(), "share: says everyone can find it")
     hub.dialog.share_btn.click()  # Done
-    check(hub.page["pets"].rows["smokey"].share_btn.text().endswith("Shared"), "share: the row says Shared")
+    check("on the marketplace" in hub.page["pets"].rows["smokey"].sub.text(), "share: the row says so")
+    hub.open_card("smokey")
+    check(hub.card.share_btn.text() == "Shared", "share: the card says so too")
+    hub.card.done(0)
     hub.go("settings")
     hub.page["settings"].show_section("market")
     global bare
     bare = pets.Hub(panel.shop, panel.catalogue, pets.SIZES, quit=app.quit)
-    check("market" not in bare.page and bare.page["pets"].rows["honey"].share_btn is None,
-          "no server address: no marketplace anywhere")
+    bare.open_card("smokey")
+    check("market" not in bare.page and bare.card.share_btn.isHidden(), "no server address: no marketplace anywhere")
+    bare.card.done(0)
     second_launch()
 
 

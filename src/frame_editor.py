@@ -294,10 +294,10 @@ class FrameManager(QDialog):
             "two animations. Click a name to pick its whole line; Cmd/Ctrl or Shift and a click pick more. "
             "Your sprite sheet is never changed.")
 
-    def __init__(self, hub, pet):
+    def __init__(self, hub, pet, parent=None):
         """`pet`: a pet's name, or a new arrival (Draft). Raises BadSheet when its sheet can't be read."""
         edits = FrameEdits(hub.catalogue.folder_of(pet))
-        super().__init__(hub, objectName="hub")
+        super().__init__(parent or hub, objectName="hub")
         self.hub, self.pet, self.edits = hub, pet, edits
         self.sheet = QPixmap(str(hub.catalogue.sheet(pet)))
         self.place = self.anchor = ("idle", 0)  # the frame the crop shows, and where a Shift-click starts from
