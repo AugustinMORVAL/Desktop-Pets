@@ -60,6 +60,7 @@ PACES = {
     "balanced": {},
     "playful": {"idle": 0.6, "dash": 2.5, "zoomies": 3, "hop": 2.5, "play": 2, "nap": 0.4},
 }
+ASLEEP = "asleep"  # instead of a pace while the user focuses (focus.py): sleeps, and goes back to sleep if woken
 CALM_STEP = 0.75  # a calm pet's walk, against its usual one
 
 MAX_STEP = 20.0  # safety net: no step lasts longer
@@ -239,7 +240,7 @@ class Command:
 class Configure:
     size: float | None = None
     chase: bool | None = None
-    pace: str | None = None  # a PACES key
+    pace: str | None = None  # a PACES key, or ASLEEP
 
 
 @dataclass(frozen=True)
@@ -385,11 +386,16 @@ class PetLife:
         return SLOW
 
     def chases(self):
-        return self.chase_enabled and self.pace != "calm"
+        return self.chase_enabled and self.pace not in ("calm", ASLEEP)
 
     def set_pace(self, pace):
-        self.pace = pace
-        if pace == "calm" and any(lively(s) for s in (self.step, *self.queue)):
+        was, self.pace = self.pace, pace
+        if self.held:
+            return  # drop() plans what comes next
+        if ASLEEP in (was, pace):
+            wake = lambda r: self.idle_steps(self.stretch_steps(r))  # noqa: E731
+            self.interrupt(self.land_steps if self.airborne else self.choose() if pace == ASLEEP else wake)
+        elif pace == "calm" and any(lively(s) for s in (self.step, *self.queue)):
             self.interrupt(self.land_steps if self.airborne else self.idle_steps)
 
     def set_frame_size(self, frame_size):
@@ -535,6 +541,8 @@ class PetLife:
 
     # ------------------------------------------------------------ brain
     def choose(self):
+        if self.pace == ASLEEP:
+            return lambda r: r.do("lie", Sleep(self.rng.uniform(120, 300)))
         if self.energy < 25 and self.rng.random() < 0.75:
             return self.nap_steps
         options = [
@@ -648,7 +656,7 @@ class PetLife:
             case Sleep():
                 self.energy = min(100, self.energy + dt * 100 / max(20, s.length))
                 self.zzz_t += dt
-                if self.zzz_t > 1.6:
+                if self.zzz_t > 1.6 and self.pace != ASLEEP:  # nothing drifting up while the user works
                     self.zzz_t = 0
                     self.emit(self.rng.choice("zZ"), BLUE, size=0.11)
             case Chase():

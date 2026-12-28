@@ -62,6 +62,14 @@ _Avoid_: action, command (in user-facing talk)
 How lively pets are: Calm, Balanced or Playful. One choice, for every pet.
 _Avoid_: mode, speed, mood
 
+**Focus**:
+A stretch of work, 15, 25 or 50 minutes, during which every pet sleeps; once time is up they wake. Stopped early, it doesn't count.
+_Avoid_: pomodoro, session (in user-facing talk), work mode
+
+**Cushion**:
+The small window that keeps the time during a focus, with one pet asleep on it instead of on the screen.
+_Avoid_: timer window, widget, bed
+
 **Size**:
 How big pets are drawn, from Tiny to Large.
 _Avoid_: scale, zoom

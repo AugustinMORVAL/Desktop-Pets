@@ -31,7 +31,7 @@ behind, and they stay on top of other apps.
 
 On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
 stays until you close it. Right-click the icon for **Everyone out**, **All home**, **Let a family
-out** and **Quit**.
+out**, **Focus** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
 - **Home:** where the window opens. A greeting with the pets that are out walking by;
@@ -64,7 +64,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   prompt or click **ChatGPT ↗** (opens with the prompt typed in, the photo ready to paste),
   **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
   the image the AI makes.
-- **Play:** Call, Treat, Play, Nap for every pet that is out; Pace; Chase on/off; Size.
+- **Play:** Call, Treat, Play, Nap for every pet that is out; Focus; Pace; Chase on/off; Size.
+  **Focus**: see [Focus with your pets](#focus-with-your-pets).
   **Pace** is for all your pets: *Calm* ones stroll, sit and nap, and never run, hop or chase on their own; *Playful*
   ones dash about; *Balanced* (the default) is in between. Chase is greyed out while they are calm, and comes back as
   you left it. They still answer Call, Treat, Play and Nap.
@@ -152,6 +153,21 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 - **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
   **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse; not while their pace is Calm).
 - **Size:** from one paw (Tiny) to four paws (Large).
+- **Focus:** the button at the bottom starts or stops one: see [Focus with your pets](#focus-with-your-pets).
+
+## Focus with your pets
+
+Pick 15, 25 or 50 minutes on the window's **Play** page and press **Start**. **Focus for 25 min** in the pet shop (Mac)
+or in the tray icon's right-click menu (Windows) starts one of the length you picked last.
+
+- Every pet falls asleep, whatever its pace. You can still click or call one: it goes back to sleep afterwards.
+- One of them, picked at random among those that are out, sleeps on a small **cushion** that keeps the time: five paws
+  fill up as you go. Drag it wherever you like; it comes back there next time.
+- To stop early, use the cushion's **✕** (click twice), or **Stop** where you started it.
+- When time is up the pets wake and stretch, and a notification tells you. Click the cushion to put it away; it leaves by
+  itself after 5 minutes.
+
+While the computer sleeps, the time stands still. Quitting the app ends the session.
 
 ## Playing with a pet on screen
 

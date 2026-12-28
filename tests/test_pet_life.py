@@ -496,3 +496,43 @@ def test_calm_pet_still_does_what_it_is_asked():
         life.handle(Command(ask), there)
         assert any(f.sprite[0] == anim for f in run(life, 6, there)), ask
         assert ask != "call" or abs(life.x - 800) < life.k(60)
+
+
+# ---------------------------------------------------------------- asleep, while the user focuses
+@pytest.mark.parametrize("seed", range(5))
+def test_asleep_it_lies_down_and_nothing_drifts_up(seed):
+    life = at_pace("asleep", seed)
+    run(life, 5)
+    shaking = lambda i: world((life.x + 200 * (-1) ** (i // 4), life.y - 40))  # noqa: E731
+    frames = run(life, 400, shaking)
+    assert {f.sprite[0] for f in frames} == {"sleep"}
+    assert not any(p.text in "zZ" for f in frames for p in f.particles)
+
+
+def test_woken_while_asleep_it_goes_back_to_sleep():
+    for wake in (lambda life: click(life, world()), lambda life: life.handle(Command("treat"), world())):
+        life = at_pace("asleep")
+        run(life, 5)
+        wake(life)
+        assert {f.sprite[0] for f in run(life, 4)} != {"sleep"} and run(life, 20)[-1].sprite[0] == "sleep"
+
+
+def test_it_stretches_when_the_user_is_done():
+    life = at_pace("asleep")
+    run(life, 5)
+    life.handle(Configure(pace="balanced"), world())
+    assert "stretch" in {f.sprite[0] for f in run(life, 3)}
+
+
+def test_falling_asleep_in_mid_air_or_held():
+    life = make()
+    life.handle(Configure(pace="asleep"), world())
+    run(life, 8)
+    assert not life.airborne and life.cur[0] == "sleep"
+    pick_up(life, world())
+    life.handle(Configure(pace="balanced"), world())
+    life.handle(Configure(pace="asleep"), world())
+    assert life.held
+    life.handle(PointerUp(life.x, life.y), world())
+    run(life, 12)
+    assert life.cur[0] == "sleep"
