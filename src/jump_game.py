@@ -1,4 +1,4 @@
-"""The little game a finished focus opens: a pet runs, you make it jump over what lies on the floor.
+"""The little game a finished focus opens: a pet runs, you make it jump over what is in the way.
 No Qt here (docs/adr/0001): time comes in through advance(dt). Lengths are squares of the scene's grid."""
 import random
 from dataclasses import dataclass
@@ -6,14 +6,23 @@ from dataclasses import dataclass
 WIDTH = 320      # of the scene: things come in at its right edge
 PET_X = 58       # the pet stays there, the room goes by
 PET_HALF = 9     # half of what can bump into things: less than the drawing, so close calls are yours
-JUMP_H, AIR = 48, 0.64  # how high a jump goes, and how long it lasts
-GRAVITY = 8 * JUMP_H / AIR ** 2
-SLOWEST, FASTEST, RAMP = 130, 255, 1.4  # squares a second, and how much faster each second
+JUMP_H = 48      # how high a jump goes
+# How long it lasts, at the slowest and at the fastest. Speed alone would make the game easier: things pass under
+# the pet sooner. Snappier jumps, as high as before, leave less and less room for error.
+AIR, AIR_FAST = 0.64, 0.42
+AGAIN = 0.8      # a second jump, taken in the air, against the first
+SLOWEST, FASTEST, RAMP = 150, 380, 3.5  # squares a second, and how much faster each second: about a minute to the top
 EARLY = 0.13     # s: a jump asked for just before landing still counts
 STEP = 1 / 120
 
-# what lies about: name -> (width, height to clear, score from which it shows up)
-THINGS = {"yarn": (13, 11, 0), "books": (20, 11, 0), "box": (18, 15, 60), "puddle": (30, 2, 120), "plant": (13, 22, 220)}
+# what is in the way: name -> (width, height to clear, score from which it shows up)
+THINGS = {"yarn": (13, 11, 0), "books": (20, 11, 0), "box": (18, 15, 50), "puddle": (30, 2, 100), "plant": (13, 22, 160),
+          "tower": (18, 54, 260), "pair": (38, 22, 380), "lamp": (24, 0, 480)}
+TWICE = {"tower"}      # too high for one jump
+HANGS = {"lamp": 26}   # from the ceiling: how high a pet can be and still pass under it
+UP = {True: 0.9, False: 0.5}     # from the ground to the top of a jump, taken twice or once, in AIRs
+DOWN = {True: 0.65, False: 0.5}  # and back
+SPARE = ((0.5, 1.2), (0.16, 0.55))   # s between landing and the next jump, at the slowest and at the fastest
 
 
 @dataclass
@@ -40,23 +49,40 @@ class JumpGame:
         self.run = 0.0        # how far the pet has run
         self.speed = SLOWEST
         self.up, self.vy = 0.0, 0.0  # the pet's height and speed upwards
+        self.lasts = self.gravity = 0.0  # of the jump going on
+        self.jumps = 0        # since it left the ground
         self.asked = 0.0      # s left for a jump asked for in the air
         self.things = []
-        self.next_in = WIDTH * 0.9  # how far until the next thing comes in
+        self.next, self.next_in = self._pick(), WIDTH * 0.7  # the next thing, and how far until it comes in
         self.left_over = 0.0
+
+    @property
+    def hard(self):
+        """From 0, at the slowest, to 1."""
+        return (self.speed - SLOWEST) / (FASTEST - SLOWEST)
+
+    def air(self):
+        """How long a jump lasts now."""
+        return AIR + (AIR_FAST - AIR) * self.hard
 
     @property
     def score(self):
         return int(self.run / 10)
 
     def press(self):
-        """The one button: starts, then jumps."""
+        """The one button: starts, then jumps; again in the air, higher."""
         if self.state == "over":
             self.reset()
         if self.state == "ready":
             self.state = "running"
+        elif self.jumps == 1 and not self._landing():
+            self.vy, self.jumps = self.gravity * self.lasts / 2 * AGAIN, 2
         else:
             self.asked = EARLY
+
+    def _landing(self):
+        """About to touch the ground: a press now is for the next jump."""
+        return self.vy < 0 and self.up < -self.vy * EARLY
 
     def advance(self, dt):
         """In small steps of the same length, so a slow computer plays the same game."""
@@ -71,24 +97,32 @@ class JumpGame:
         by = self.speed * STEP
         self.run += by
         if self.asked > 0 and self.up == 0:
-            self.vy, self.asked = GRAVITY * AIR / 2, 0.0
+            self.lasts = self.air()
+            self.gravity = 8 * JUMP_H / self.lasts ** 2
+            self.vy, self.asked, self.jumps = self.gravity * self.lasts / 2, 0.0, 1
         self.asked = max(0.0, self.asked - STEP)
         if self.vy or self.up:
             self.up += self.vy * STEP
-            self.vy -= GRAVITY * STEP
+            self.vy -= self.gravity * STEP
             if self.up <= 0:
-                self.up = self.vy = 0.0
+                self.up, self.vy, self.jumps = 0.0, 0.0, 0
         for t in self.things:
             t.x -= by
         self.things = [t for t in self.things if t.x > -60]
         self.next_in -= by
         if self.next_in <= 0:
-            kind = self.rng.choice([k for k, (_, _, since) in THINGS.items() if self.score >= since])
+            kind, self.next = self.next, self._pick()
             self.things.append(Thing(kind, WIDTH))
-            # room to land and see the next one coming, whatever the speed
-            self.next_in = THINGS[kind][0] + self.speed * (AIR + self.rng.uniform(0.4, 1.3))
+            # always room to land and jump again, whatever the speed; less and less to spare
+            low, high = (a + (b - a) * self.hard for a, b in zip(*SPARE))
+            self.next_in = THINGS[kind][0] + self.speed * (
+                (DOWN[kind in TWICE] + UP[self.next in TWICE]) * self.air() + self.rng.uniform(low, high))
         if any(self._bumps(t) for t in self.things):
             self.state = "over"
 
+    def _pick(self):
+        return self.rng.choice([k for k, (_, _, since) in THINGS.items() if self.score >= since])
+
     def _bumps(self, t):
-        return t.x < PET_X + PET_HALF and t.x + t.width > PET_X - PET_HALF and self.up < t.height
+        beside = t.x < PET_X + PET_HALF and t.x + t.width > PET_X - PET_HALF
+        return beside and (self.up > HANGS[t.kind] if t.kind in HANGS else self.up < t.height)

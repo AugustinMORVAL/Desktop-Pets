@@ -2,7 +2,7 @@
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainterPath
 
-PX = 2  # everything is drawn on a grid of squares this big
+PX = 2  # everything is drawn on a grid of squares, this big unless told otherwise
 LINE = QColor("#3d2620")  # the outline, as dark and warm as the pets' own
 BED, BED_LIGHT, BED_DARK = QColor("#5f97a3"), QColor("#86bcc2"), QColor("#437582")
 FLEECE, FLEECE_DARK, FLEECE_DEEP = QColor("#fff1d8"), QColor("#ecd3b0"), QColor("#cfae8b")
@@ -66,13 +66,13 @@ def words_font(px):
     return font
 
 
-def words(qp, x, y, w, h, text, px=14, color=LINE):
+def words(qp, x, y, w, h, text, px=14, color=LINE, size=PX):
     """Text in a box given in squares, over the drawing (letters aren't pixel art: they stay easy to read)."""
     qp.setFont(words_font(px))
     qp.setPen(color)
-    qp.drawText(QRectF(x * PX, y * PX, w * PX, h * PX), Qt.AlignCenter, text)
+    qp.drawText(QRectF(x * size, y * size, w * size, h * size), Qt.AlignCenter, text)
 
 
-def blow_up(qp, image):
+def blow_up(qp, image, size=PX):
     """The grid on the widget: not smoothed, so the squares stay square."""
-    qp.drawImage(QRectF(0, 0, image.width() * PX, image.height() * PX), image, QRectF(image.rect()))
+    qp.drawImage(QRectF(0, 0, image.width() * size, image.height() * size), image, QRectF(image.rect()))

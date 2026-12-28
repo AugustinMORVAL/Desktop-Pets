@@ -9,13 +9,14 @@ from PySide6.QtWidgets import QWidget
 
 from pet_life import RESTS, card_frame
 from pixel_art import (BED, BED_DARK, BED_LIGHT, DONE, FLEECE, FLEECE_DARK, FLEECE_DEEP, HEART, LINE, PAW, PINK,
-                       PINK_LIGHT, PX, TODO, blow_up, grid_image, outlined, oval, stamp, tag, words)
+                       PINK_LIGHT, TODO, blow_up, grid_image, outlined, oval, stamp, tag, words)
 
+PX = 1  # squares smaller than the game's: it stays in a corner while you work
 GW, GH = 92, 100
 W, H = GW * PX, GH * PX
-PET_H = 124
+PET_H = 62 * PX
 PET_FEET = 65 * PX  # inside the bed: its front hides the pet's paws
-CROSS = QRectF(W - 32, 34, 26, 26)
+CROSS = QRectF(W - 20, 14, 18, 18)
 
 ZED = ("XXXXXX",
        "XXXXXX",
@@ -170,7 +171,7 @@ class Cushion(QWidget):
     def paintEvent(self, _):
         state = self.focus.state
         qp = QPainter(self)
-        blow_up(qp, self.back)
+        blow_up(qp, self.back, PX)
         if self.focus.pet:
             pm = self.look(self.focus.pet, *self.sprite(), PET_H)
             w, h = pm.width() / pm.devicePixelRatio(), pm.height() / pm.devicePixelRatio()
@@ -178,19 +179,19 @@ class Cushion(QWidget):
             qp.setRenderHint(QPainter.SmoothPixmapTransform)
             qp.drawPixmap(QRectF(W / 2 - w * k / 2, PET_FEET - h * k, w * k, h * k), pm, QRectF(pm.rect()))
             qp.setRenderHint(QPainter.SmoothPixmapTransform, False)
-        blow_up(qp, self.front)
+        blow_up(qp, self.front, PX)
         over = grid_image(GW, GH)
         art = QPainter(over)
         self.paint_paws(art)
-        tag(art, *self.tag(), strings=3)
+        tag(art, *self.tag(), strings=2)
         if state == "done":
             self.paint_hearts(art)
         elif self.focus.pet:
             for i in range(self.zeds()):
                 outlined(art, ZED, 60 + 8 * i, 22 - 9 * i, FLEECE)
         art.end()
-        blow_up(qp, over)
-        words(qp, *self.tag(), self.words())
+        blow_up(qp, over, PX)
+        words(qp, *self.tag(), self.words(), 10, size=PX)
         if self.hover:
             self.paint_cross(qp)
         qp.end()
@@ -205,8 +206,8 @@ class Cushion(QWidget):
             stamp(qp, PAW, x, y, DONE, columns=max(0, done - i * wide))
 
     def tag(self):
-        wide = 42 if self.focus.state == "done" else 32
-        return 46 - wide // 2, 86, wide, 13
+        wide = 58 if self.focus.state == "done" else 42
+        return 46 - wide // 2, 85, wide, 15
 
     def paint_hearts(self, qp):
         t = self.cheering()
@@ -225,7 +226,7 @@ class Cushion(QWidget):
         qp.setPen(QPen(FLEECE if self.sure.isActive() else LINE, 2.5, Qt.SolidLine, Qt.RoundCap))
         c = CROSS.center()
         for k in (-1, 1):
-            qp.drawLine(c + QPointF(-4, -4 * k), c + QPointF(4, 4 * k))
+            qp.drawLine(c + QPointF(-3, -3 * k), c + QPointF(3, 3 * k))
 
     # ------------------------------------------------------------ mouse
     def enterEvent(self, _):

@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import QWidget
 
 from catalogue import title_of
-from jump_game import PET_X, SLOWEST, WIDTH, JumpGame
+from jump_game import HANGS, PET_X, SLOWEST, WIDTH, JumpGame
 from pet_life import SCREEN_FPS, card_frame
 from pixel_art import (BED, BED_DARK, BED_LIGHT, DONE, FLEECE, FLEECE_DARK, HEART, LINE, PAW, PINK, PINK_LIGHT, PX, blow_up,
                        grid_image, outlined, oval, stamp, tag, words)
@@ -91,7 +91,34 @@ def plant(qp):
     box(qp, 2, 18, 12, 8, CORAL, None, CORAL_DARK)
 
 
-LOOKS = {"yarn": (20, 15, yarn), "books": (21, 13, books), "box": (20, 18, carton), "puddle": (32, 7, puddle),
+def tower(qp):
+    for x, y in ((1, 38), (3, 19), (0, 0)):
+        im = painted(20, 18, carton)
+        qp.drawImage(x, y, im)
+
+
+def pair(qp):
+    qp.drawImage(0, 8, painted(20, 18, carton))
+    qp.drawImage(24, 0, painted(16, 26, plant))
+
+
+def lamp(qp):
+    """Hangs from the ceiling, its cord included."""
+    qp.fillRect(13, 0, 2, LAMP_H - 17, LINE)
+    y = LAMP_H - 17
+    qp.fillPath(oval(14, LAMP_H - 4, 5, 4), LINE)
+    qp.fillPath(oval(14, LAMP_H - 4.5, 4, 3), FLEECE)
+    for i in range(12):  # the shade, wider and wider
+        half = 4 + i * 0.8
+        qp.fillRect(round(14 - half) - 1, y + i, round(2 * half) + 2, 2, LINE)
+    for i in range(11):
+        half = 4 + i * 0.8
+        qp.fillRect(round(14 - half), y + 1 + i, round(2 * half), 1, DONE if i < 8 else CORAL)
+        qp.fillRect(round(14 - half), y + 1 + i, 2, 1, SUN)
+
+
+LAMP_H = 65  # how low it hangs: over a pet that runs, in the way of one that jumps
+LOOKS = {"tower": (23, 56, tower), "pair": (40, 26, pair), "lamp": (28, LAMP_H, lamp), "yarn": (20, 15, yarn), "books": (21, 13, books), "box": (20, 18, carton), "puddle": (32, 7, puddle),
          "plant": (16, 26, plant)}
 
 
@@ -171,6 +198,7 @@ class GameWindow(QWidget):
         self.focus, self.look, self.shown = focus, look, shown
         self.game = JumpGame()
         self.pet, self.paused, self.record = None, False, False
+        self.puff = None  # (how far it had run, how high it was) at its second jump
         self.since = 0.0  # s since the game's state changed
         self.legs = 0.0   # frames of its run gone by
         self.wall, self.floor = painted(FAR_W, FLOOR, wall), painted(NEAR_W, HEIGHT - FLOOR, floor)
@@ -227,8 +255,11 @@ class GameWindow(QWidget):
         if self.game.state == "over" and (self.since < AGAIN or not self.focus.can_play()):
             return
         if self.game.state != "running":
-            self.since = 0.0
+            self.since, self.puff = 0.0, None
+        jumps = self.game.jumps
         self.game.press()
+        if jumps == 1 and self.game.jumps == 2:
+            self.puff = (self.game.run, self.game.up)
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape:
@@ -257,7 +288,7 @@ class GameWindow(QWidget):
         if g.state == "over":  # it sits down and looks at you
             return "sit", card_frame("sit", self.since)
         if g.up:
-            return "jump", 2 if g.vy > 60 else 3 if g.vy > -170 else 4
+            return "jump", 2 if g.vy > 60 else 3 if g.up > 16 or g.vy > 0 else 4
         return "run", int(self.legs) % 6
 
     def message(self):
@@ -266,8 +297,7 @@ class GameWindow(QWidget):
         if self.paused:
             return "Paused", "Click to go on"
         if g.state == "ready":
-            best = f"Best: {self.focus.best}, with {title_of(self.focus.best_pet)}" if self.focus.best else ""
-            return "Space or click to jump", best
+            return "Space or click to jump", "Once more in the air to go higher"
         if g.state == "over":
             more = "Space or click to play again" if self.focus.can_play() else "Break's over. Focus again to play!"
             return (f"New best: {g.score}!" if self.record else f"{g.score}  ·  best {self.focus.best}"), more
@@ -288,9 +318,17 @@ class GameWindow(QWidget):
         for t in g.things:
             im = self.things[t.kind]
             x = round(t.x + t.width / 2 - im.width() / 2)
+            if t.kind in HANGS:
+                qp.drawImage(x, 0, im)
+                continue
             if t.kind != "puddle":
                 qp.fillPath(oval(x + im.width() / 2, FEET, im.width() * 0.55, 2.5), shade)
             qp.drawImage(x, FEET - im.height() + (3 if t.kind == "puddle" else 1), im)
+        if self.puff and g.run - self.puff[0] < 70:  # what the second jump pushed off from
+            gone = g.run - self.puff[0]
+            for k in (-2, -1, 0, 1, 2):
+                qp.fillRect(round(PET_X - gone + k * (4 + gone / 12)), round(FEET - self.puff[1] + abs(k) - gone / 20), 3, 2,
+                            QColor(255, 241, 216, round(230 * (1 - gone / 70))))
         if g.state == "running" and not g.up:  # dust behind its feet
             for k in range(3):
                 age = (self.legs / 6 + k / 3) % 1
@@ -313,8 +351,8 @@ class GameWindow(QWidget):
         art = QPainter(over)
         says = self.message()
         if says:
-            wide = 150 if says[1] else 130
-            place = (WIDTH // 2 - wide // 2, 34, wide, 32 if says[1] else 20)
+            wide = 150
+            place = (WIDTH // 2 - wide // 2, 34, wide, 32)
             tag(art, *place)
             if self.game.state == "over" and self.record:
                 for k, x in enumerate((place[0] - 12, place[0] + wide + 5)):
