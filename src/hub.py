@@ -857,7 +857,8 @@ class PetRow(Opens, QFrame):
         where = "Out on screen" if out else "At home"
         if found := self.hub.origin(self.pet):
             theirs = found["creator"] != self.hub.market.creator_id
-            where += f"  ·  by {found['by']}" if theirs else "  ·  on the marketplace"
+            where += f"  ·  by {found['by']}" if theirs else (
+                "  ·  shared with friends" if found.get("private") else "  ·  on the marketplace")
         fams = self.hub.shop.families_of(self.pet)
         self.sub.setText(where + (f"  ·  in {', '.join(fams)}" if fams else ""))
 

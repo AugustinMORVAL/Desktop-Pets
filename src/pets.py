@@ -1391,6 +1391,21 @@ class Updates(QObject):
             self.changed("Couldn't download the update. Try again later, or get it from the website.")
 
 
+def with_dot(icon, on):
+    """The tray's icon, with a dot when something from friends waits."""
+    if not on:
+        return icon
+    pm = icon.pixmap(64, 64)
+    qp = QPainter(pm)
+    qp.setRenderHint(QPainter.Antialiasing)
+    side = min(pm.width(), pm.height()) / pm.devicePixelRatio()
+    qp.setPen(QPen(QColor("#221c17"), side / 20))
+    qp.setBrush(QColor("#ff5c5c"))
+    qp.drawEllipse(QRectF(side * 0.6, side * 0.03, side * 0.37, side * 0.37))
+    qp.end()
+    return QIcon(pm)
+
+
 def build_tray(app, root=None):
     stock = Catalogue(root or pets_root(), lambda p: QFile.moveToTrash(str(p)))
     stage = QtStage(stock)
@@ -1484,9 +1499,26 @@ def build_tray(app, root=None):
     def clicked():
         if said["what"] == "update":
             to_updates()
+        elif said["what"] == "friends":
+            open_window("market")
+            friends.open_news()
     updates.announce = announce_update
     tray.messageClicked.connect(clicked)
     updates.start()
+
+    if friends := hub.page.get("market"):  # what friends share, and who asks to be one
+        def announce_friends(title, text):
+            said["what"] = "friends"
+            tray.showMessage(title, text, icon, 10_000)
+
+        def waiting(n):
+            tray.setIcon(with_dot(icon, n))
+            tray.setToolTip(f"Desktop Pets: {n} new from friends" if n else "Desktop Pets")
+            for b in hub.nav.buttons():
+                if b.key == "market":
+                    b.set_count(n)
+        friends.announce, friends.on_waiting = announce_friends, waiting
+        friends.start_watching()
 
     def app_state(state):  # clicking another app (or Cmd-Tab) closes the shop like any menu
         if state != Qt.ApplicationActive:
