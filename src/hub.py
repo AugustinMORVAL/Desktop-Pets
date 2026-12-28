@@ -1798,9 +1798,10 @@ class PlayPage(QWidget):
         focus = self.hub.focus
         on = focus.state == "focus"
         self.focus_btn.setText("Stop" if on else "Start")
+        best = f" Best: {focus.best}, with {title_of(focus.best_pet)}." if focus.best else ""
         self.focus_line.setText(f"{focus.minutes_left()} min left. Your pets are asleep." if on
-                                else "Time's up, well done!" if focus.state == "done"
-                                else "Your pets sleep while you focus, and wake up when time is up.")
+                                else "Time's up, well done! Click the cushion to play." if focus.state == "done"
+                                else "Your pets sleep while you focus. Finish, and one of them plays a game with you." + best)
         for b in self.lengths.buttons():
             b.setChecked(b.value == focus.minutes)
             b.setEnabled(not on)

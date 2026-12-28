@@ -168,8 +168,31 @@ def focus_session():
     focus.tick(focus.now)
     check(focus.state == "done" and len(notices) == told + 1 and paces() == {"balanced"}, "focus: time is up, once")
     cushion.grab()
+    game = panel.game
     QTest.mouseClick(cushion, Qt.LeftButton, pos=cushion.rect().center())
-    check(focus.state is None and not hidden() and not cushion.isVisible(), "focus: a click puts the cushion away")
+    check(game.isVisible() and not cushion.isVisible() and hidden() == [focus.pet], "focus: a click opens the game")
+    game.timer.stop()  # time goes by here only
+    QTest.keyClick(game, Qt.Key_Space)
+    game.paused = False  # a runner's desktop may never make the window active
+    QTest.keyClick(game, Qt.Key_Space)
+    game.advance(0.1)
+    check(game.game.state == "running" and game.game.up > 0, "game: space starts, then jumps")
+    for _ in range(200):
+        game.paused = False
+        game.advance(0.05)
+        game.grab()
+    check(game.game.state == "over" and focus.best == game.game.score > 0 and focus.best_pet == focus.pet,
+          "game: it ends on the first thing not jumped, and the score is kept")
+    was = focus.pet
+    focus.pet = next(p for p in shop.out() if p != was)
+    game.refresh()
+    game.grab()
+    check(game.pet == focus.pet, "game: if its pet leaves the shop, another goes on")
+    QTest.keyClick(game, Qt.Key_Escape)
+    check(focus.state == "done" and cushion.isVisible() and not game.isVisible(), "game: closed, back to the cushion")
+    QTest.mouseClick(cushion, Qt.LeftButton, pos=cross)
+    check(focus.state is None and not hidden() and not cushion.isVisible(), "focus: the cross puts the cushion away")
+    check(str(focus.best) in play.focus_line.text(), "game: the best score is on the Play page")
 
 
 def adopt():

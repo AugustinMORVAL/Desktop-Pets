@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from focus import AWAY, CHEER, Focus
+from focus import AWAY, BREAK, Focus
 from test_shop import DictStore, shop
 
 
@@ -31,7 +31,7 @@ def test_a_whole_session():
     now = run(f, now, 15 * 60)
     assert f.state == "done" and f.done == [25] and f.progress() == 1
     assert stage.calls[-1][-1] == "balanced" and stage.tucked == f.pet  # awake, and still on the cushion
-    run(f, now, CHEER)
+    run(f, now, BREAK)
     assert f.state is None and stage.tucked is None and f.done == [25]
 
 
@@ -88,3 +88,50 @@ def test_a_pet_let_out_meanwhile_sleeps_too():
     f.start(0)
     s.toggle("pony")
     assert ("let_out", "pony", 0.45, True, "asleep") in stage.calls
+
+
+def finished():
+    f, s, stage = make()
+    f.start(0)
+    return f, s, stage, run(f, 0, 25 * 60)
+
+
+def test_only_a_finished_focus_opens_the_game():
+    f, _, _ = make()
+    f.play()
+    f.start(0)
+    f.play()
+    assert not f.playing
+    f.stop()
+    f.play()
+    assert not f.playing
+    f, _, _, _ = finished()
+    f.play()
+    assert f.playing and f.pet
+
+
+def test_the_break_ends_but_never_in_the_middle_of_a_game():
+    f, _, stage, now = finished()
+    f.play()
+    f.leave_game()
+    assert f.state == "done" and f.can_play()  # there is time for another
+    f.play()
+    run(f, now, BREAK + 10)
+    assert f.playing and not f.can_play() and stage.tucked == f.pet
+    f.leave_game()
+    assert f.state is None and stage.tucked is None
+
+
+def test_best_score_is_kept_with_who_did_it():
+    f, _, _, _ = finished()
+    assert f.score(40, "cat") and not f.score(40, "puppy") and not f.score(12, "puppy")
+    again = make(store=f.store)[0]
+    assert (again.best, again.best_pet) == (40, "cat")
+    assert make(store=DictStore({"focus/best": "lots"}))[0].best == 0
+
+
+def test_focusing_again_closes_the_game():
+    f, _, _, now = finished()
+    f.play()
+    f.start(now)
+    assert f.state == "focus" and not f.playing

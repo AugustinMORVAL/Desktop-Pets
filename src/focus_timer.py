@@ -4,36 +4,19 @@ import math
 import time
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from pet_life import RESTS, card_frame
+from pixel_art import (BED, BED_DARK, BED_LIGHT, DONE, FLEECE, FLEECE_DARK, FLEECE_DEEP, HEART, LINE, PAW, PINK,
+                       PINK_LIGHT, PX, TODO, blow_up, grid_image, outlined, oval, stamp, tag, words)
 
-PX = 2  # the cushion is pixel art, like the pets: everything of its own is drawn on a grid of squares this big
 GW, GH = 92, 100
 W, H = GW * PX, GH * PX
 PET_H = 124
 PET_FEET = 65 * PX  # inside the bed: its front hides the pet's paws
 CROSS = QRectF(W - 32, 34, 26, 26)
 
-LINE = QColor("#3d2620")  # the outline, as dark and warm as the pets' own
-BED, BED_LIGHT, BED_DARK = QColor("#5f97a3"), QColor("#86bcc2"), QColor("#437582")
-FLEECE, FLEECE_DARK, FLEECE_DEEP = QColor("#fff1d8"), QColor("#ecd3b0"), QColor("#cfae8b")
-TODO, DONE = QColor("#3a6875"), QColor("#ffc35c")
-PINK, PINK_LIGHT = QColor("#f0648c"), QColor("#ffb3c7")
-
-PAW = (".XX.XX.",
-       ".XX.XX.",
-       "X.....X",
-       "X.XXX.X",
-       ".XXXXX.",
-       ".XXXXX.")
-HEART = (".XX.XX.",
-         "XooXXXX",
-         "XoXXXXX",
-         ".XXXXX.",
-         "..XXX..",
-         "...X...")
 ZED = ("XXXXXX",
        "XXXXXX",
        "...XX.",
@@ -42,26 +25,6 @@ ZED = ("XXXXXX",
        "XXXXXX",
        "XXXXXX")
 PAWS = 5  # stitched on the bed's front, filled one after the other as time goes by
-
-
-def stamp(qp, art, x, y, color, light=None, columns=99):
-    """Pixel art given as rows of text: X in color, o in light. Only its first columns."""
-    for j, row in enumerate(art):
-        for i, c in enumerate(row[:columns]):
-            if c != ".":
-                qp.fillRect(x + i, y + j, 1, 1, light if c == "o" and light else color)
-
-
-def outlined(qp, art, x, y, color, light=None):
-    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-        stamp(qp, art, x + dx, y + dy, LINE)
-    stamp(qp, art, x, y, color, light)
-
-
-def oval(cx, cy, rx, ry):
-    p = QPainterPath()
-    p.addEllipse(QPointF(cx, cy), rx, ry)
-    return p
 
 
 def bed_shape(grow=0.0):
@@ -74,15 +37,9 @@ def hollow(grow=0.0):
     return oval(46, 54, 29 + grow, 10 + grow)
 
 
-def grid_image():
-    im = QImage(GW, GH, QImage.Format_ARGB32_Premultiplied)
-    im.fill(Qt.transparent)
-    return im
-
-
 def bed_back():
     """What is behind the pet: the whole bed, and the fleece it lies on."""
-    im = grid_image()
+    im = grid_image(GW, GH)
     qp = QPainter(im)
     qp.fillPath(oval(46, 83, 36, 3), QColor(0, 0, 0, 50))
     qp.fillPath(bed_shape(1), LINE)
@@ -102,7 +59,7 @@ def bed_back():
 
 def bed_front():
     """What is before the pet: the near half of the rim, with fluffy fleece folded over it."""
-    im = grid_image()
+    im = grid_image(GW, GH)
     near = QPainterPath()
     near.addRect(QRectF(0, 56, GW, GH))
     cloth = bed_shape().intersected(near).subtracted(hollow())
@@ -120,7 +77,7 @@ def bed_front():
 
 
 class Cushion(QWidget):
-    """Shows itself while there is a session, and once time is up until it is clicked. Drag it anywhere.
+    """Shows itself while there is a session, and once time is up until you play or put it away. Drag it anywhere.
     look(pet, anim, i, height) gives a pixmap; shown(widget) is called each time it appears."""
 
     def __init__(self, focus, look, prefs, shown=lambda w: None):
@@ -145,10 +102,12 @@ class Cushion(QWidget):
 
     def refresh(self):
         state = self.focus.state
-        if not state:
-            for t in (self.seconds, self.frames, self.sure):
+        if not state or self.focus.playing:  # the pet is in the game meanwhile
+            for t in (self.frames, self.sure):
                 t.stop()
-            self.cheer_from = None
+            if not state:
+                self.seconds.stop()
+                self.cheer_from = None
             self.hide()
             return
         if state == "done" and self.cheer_from is None:
@@ -186,7 +145,7 @@ class Cushion(QWidget):
     def words(self):
         f = self.focus
         if f.state == "done":
-            return "Well done!"
+            return "Well done!" if self.cheering() < 3 else "Let's play!"
         if self.sure.isActive():
             return "Stop?"
         return f"{f.minutes_left()} min"
@@ -211,7 +170,7 @@ class Cushion(QWidget):
     def paintEvent(self, _):
         state = self.focus.state
         qp = QPainter(self)
-        self.paint_grid(qp, self.back)
+        blow_up(qp, self.back)
         if self.focus.pet:
             pm = self.look(self.focus.pet, *self.sprite(), PET_H)
             w, h = pm.width() / pm.devicePixelRatio(), pm.height() / pm.devicePixelRatio()
@@ -219,25 +178,22 @@ class Cushion(QWidget):
             qp.setRenderHint(QPainter.SmoothPixmapTransform)
             qp.drawPixmap(QRectF(W / 2 - w * k / 2, PET_FEET - h * k, w * k, h * k), pm, QRectF(pm.rect()))
             qp.setRenderHint(QPainter.SmoothPixmapTransform, False)
-        self.paint_grid(qp, self.front)
-        over = grid_image()
+        blow_up(qp, self.front)
+        over = grid_image(GW, GH)
         art = QPainter(over)
         self.paint_paws(art)
-        self.paint_tag(art)
+        tag(art, *self.tag(), strings=3)
         if state == "done":
             self.paint_hearts(art)
         elif self.focus.pet:
             for i in range(self.zeds()):
                 outlined(art, ZED, 60 + 8 * i, 22 - 9 * i, FLEECE)
         art.end()
-        self.paint_grid(qp, over)
-        self.paint_words(qp)
-        if self.hover and state == "focus":
+        blow_up(qp, over)
+        words(qp, *self.tag(), self.words())
+        if self.hover:
             self.paint_cross(qp)
         qp.end()
-
-    def paint_grid(self, qp, image):
-        qp.drawImage(QRectF(0, 0, W, H), image, QRectF(image.rect()))  # not smoothed: the squares stay square
 
     def paint_paws(self, qp):
         wide, step = len(PAW[0]), 13
@@ -251,25 +207,6 @@ class Cushion(QWidget):
     def tag(self):
         wide = 42 if self.focus.state == "done" else 32
         return 46 - wide // 2, 86, wide, 13
-
-    def paint_tag(self, qp):
-        """A shop tag, hanging from the bed."""
-        x, y, w, h = self.tag()
-        for sx in (x + 6, x + w - 7):
-            qp.fillRect(sx, 83, 1, 3, LINE)
-        for inset, color in ((0, LINE), (1, FLEECE)):  # corners cut by a square
-            qp.fillRect(x + inset + 1, y + inset, w - 2 * inset - 2, h - 2 * inset, color)
-            qp.fillRect(x + inset, y + inset + 1, w - 2 * inset, h - 2 * inset - 2, color)
-        qp.fillRect(x + 2, y + h - 2, w - 4, 1, FLEECE_DARK)
-
-    def paint_words(self, qp):
-        x, y, w, h = self.tag()
-        font = QFont(["Arial Rounded MT Bold", "Segoe UI"])
-        font.setPixelSize(14)
-        font.setBold(True)
-        qp.setFont(font)
-        qp.setPen(LINE)
-        qp.drawText(QRectF(x * PX, y * PX, w * PX, h * PX), Qt.AlignCenter, self.words())
 
     def paint_hearts(self, qp):
         t = self.cheering()
@@ -316,11 +253,11 @@ class Cushion(QWidget):
         self.press = None
         if self.dragged:
             self.prefs.setValue("focus/pos", self.pos())
-        elif self.focus.state == "done":
-            self.focus.stop()
         elif CROSS.contains(e.position()):
-            if self.sure.isActive():
+            if self.sure.isActive() or self.focus.state == "done":
                 self.focus.stop()
             else:
                 self.sure.start()
                 self.update()
+        elif self.focus.state == "done":
+            self.focus.play()

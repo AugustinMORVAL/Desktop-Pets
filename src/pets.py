@@ -31,6 +31,7 @@ import updater
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
 from focus import Focus
 from focus_timer import Cushion
+from game_window import GameWindow
 from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, unpack_any, why_not
 from market import Market, MarketError, origin
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
@@ -1455,6 +1456,7 @@ def build_tray(app, root=None):
     panel.hub = hub
     panel.focus = focus
     panel.cushion = Cushion(focus, hub.look, QSettings(), lambda w: on_every_desktop(w, stage.every_desktop()))
+    panel.game = GameWindow(focus, hub.look, icon, lambda w: activate_app())
 
     def open_window(page="home"):
         hub.go(page)
@@ -1538,13 +1540,16 @@ def build_tray(app, root=None):
     def clicked():
         if said["what"] == "update":
             to_updates()
+        elif said["what"] == "focus":
+            focus.play()
         elif said["what"] == "friends":
             open_window("friends")
             friends.open_news()
 
     def announce_focus(minutes):
         said["what"] = "focus"
-        tray.showMessage("Time's up, well done!", f"You focused for {minutes} minutes. Your pets are awake.", icon, 10_000)
+        tray.showMessage("Time's up, well done!", f"You focused for {minutes} minutes. "
+                         + (f"{title_of(focus.pet)} wants to play." if focus.pet else ""), icon, 10_000)
     focus.announce = announce_focus
     updates.announce = announce_update
     tray.messageClicked.connect(clicked)
