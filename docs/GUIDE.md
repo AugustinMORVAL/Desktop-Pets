@@ -167,8 +167,9 @@ or in the tray icon's right-click menu (Windows) starts one of the length you pi
 - When time is up the pets wake and stretch, and a notification tells you. Then you have a 5-minute break: click the
   cushion to **play a game** with the pet on it, or its **✕** to put it away. It leaves by itself after the break.
 
-**The game:** your pet runs through the house, you make it jump over what lies on the floor with **Space**, **↑** or a
-click. It gets faster as you go. Play as often as you like during the break; a run already started is never cut short.
+**The game:** your pet runs through the house, you make it jump over what is in the way with **Space**, **↑** or a
+click. Press again in the air to go higher: a tower of boxes takes two jumps. Under a lamp, stay on the ground. It gets
+faster as you go, and things come closer together. Play as often as you like during the break; a run already started is never cut short.
 Your best score, and who did it, stay on the **Play** page. The only way to play again is to finish another focus. The
 game waits if you switch to another window; **Esc** closes it.
 
