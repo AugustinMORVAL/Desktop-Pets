@@ -65,6 +65,9 @@ test("a shared pet is listed at once and can be downloaded", async () => {
   assert.deepEqual(pet.config, { flip: ["idle"] });
   assert.equal((await call("GET", `/sheet/${pet.id}/${pet.version}`)).status, 200);
   assert.equal((await catalog(call)).pets[0].downloads, 1);
+  const look = await call("GET", `/sheet/${pet.id}/${pet.version}?look=1`);
+  assert.deepEqual(new Uint8Array(await look.arrayBuffer()), IMAGE);
+  assert.equal((await catalog(call)).pets[0].downloads, 1, "looking isn't downloading");
 });
 
 test("sharing again updates the listing, renamed or not, and drops the old files", async () => {

@@ -133,6 +133,17 @@ def test_a_downloaded_pet_is_cut_with_its_settings_and_says_who_made_it(tmp_path
     assert extract_frames.up_to_date(folder)
 
 
+def test_looking_at_a_pet_says_so_and_checks_its_sheet_like_a_download(tmp_path, sheet):
+    data = webp(sheet, tmp_path / "src" / "sheet.webp")
+    stock = Catalogue(tmp_path / "pets", lambda p: False)
+    pet = SharedPet("abc", "olive", "cat", "v1", "them", "Zoé", 0, {})
+    m, _ = make_market({("GET", "/sheet/abc/v1?look=1"): data})
+    assert stock.frame(m.download(pet, stock, look=True), "sleep", 0).is_file()
+    m, _ = make_market({("GET", "/sheet/abc/v1?look=1"): b"not an image"})
+    with pytest.raises(MarketError, match="damaged"):
+        m.download(pet, stock, look=True)
+
+
 @pytest.mark.parametrize("data", [b"not an image", b"RIFF\x00\x00\x00\x00WEBPjunk"])
 def test_a_damaged_download_leaves_nothing_behind(tmp_path, data):
     stock = Catalogue(tmp_path, lambda p: False)

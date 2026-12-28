@@ -291,9 +291,10 @@ class Market:
     def preview(self, pet):
         return self.request("GET", f"/thumb/{pet.id}/{pet.version}")
 
-    def download(self, pet, catalogue):
-        """A shared pet as a new arrival, cut and ready for catalogue.adopt(). Raises MarketError or BadSheet."""
-        data = self.request("GET", f"/sheet/{pet.id}/{pet.version}")
+    def download(self, pet, catalogue, look=False):
+        """A shared pet as a new arrival, cut and ready for catalogue.adopt(). Raises MarketError or BadSheet.
+        look: only to see what it does; the server doesn't count it as a download."""
+        data = self.request("GET", f"/sheet/{pet.id}/{pet.version}" + "?look=1" * look)
         return unpack(data, pet.name, pet.config,
                       {"id": pet.id, "version": pet.version, "creator": pet.creator, "by": pet.by}, catalogue)
 
