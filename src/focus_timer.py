@@ -11,12 +11,12 @@ from pet_life import RESTS, card_frame
 from pixel_art import (BED, BED_DARK, BED_LIGHT, DONE, FLEECE, FLEECE_DARK, FLEECE_DEEP, HEART, LINE, PAW, PINK,
                        PINK_LIGHT, TODO, blow_up, grid_image, outlined, oval, stamp, tag, words)
 
-PX = 1  # squares smaller than the game's: it stays in a corner while you work
+PX = 1.5  # squares smaller than the game's: it stays in a corner while you work
 GW, GH = 92, 100
-W, H = GW * PX, GH * PX
-PET_H = 62 * PX
+W, H = round(GW * PX), round(GH * PX)
+PET_H = round(62 * PX)
 PET_FEET = 65 * PX  # inside the bed: its front hides the pet's paws
-CROSS = QRectF(W - 20, 14, 18, 18)
+CROSS = QRectF(W - 27, 22, 22, 22)
 
 ZED = ("XXXXXX",
        "XXXXXX",
@@ -191,7 +191,7 @@ class Cushion(QWidget):
                 outlined(art, ZED, 60 + 8 * i, 22 - 9 * i, FLEECE)
         art.end()
         blow_up(qp, over, PX)
-        words(qp, *self.tag(), self.words(), 10, size=PX)
+        words(qp, *self.tag(), self.words(), 13, size=PX)
         if self.hover:
             self.paint_cross(qp)
         qp.end()
@@ -226,7 +226,7 @@ class Cushion(QWidget):
         qp.setPen(QPen(FLEECE if self.sure.isActive() else LINE, 2.5, Qt.SolidLine, Qt.RoundCap))
         c = CROSS.center()
         for k in (-1, 1):
-            qp.drawLine(c + QPointF(-3, -3 * k), c + QPointF(3, 3 * k))
+            qp.drawLine(c + QPointF(-3.5, -3.5 * k), c + QPointF(3.5, 3.5 * k))
 
     # ------------------------------------------------------------ mouse
     def enterEvent(self, _):
