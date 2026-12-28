@@ -43,7 +43,7 @@ The panel under the menu-bar icon where pets and families are let out, pets brou
 _Avoid_: panel, menu, settings window
 
 **Desktop Pets window**:
-An ordinary window with a sidebar of pages (Pets, Families, Add a pet, Play, Settings) that manages the same pet shop; the tray icon opens it on Windows.
+An ordinary window with a sidebar of pages (Home, Pets, Families, Add a pet, Marketplace, Friends, Play, Settings) that manages the same pet shop; the tray icon opens it on Windows.
 _Avoid_: hub, dashboard, settings window
 
 **Shelf**:
@@ -86,6 +86,7 @@ _Avoid_: flag, complaint
 
 **Friend**:
 Another creator who shares private pets with you, and you with them: one asked with a friend code, the other accepted.
+They have their own page in the window, apart from the marketplace.
 _Avoid_: contact, follower
 
 **Friend code**:

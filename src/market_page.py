@@ -1,5 +1,5 @@
-"""The marketplace in the Desktop Pets window: the page to browse and add, your friends and what they share with you, the
-window to share a pet or a family, and the profile rows in Settings. A Qt face on market.py, built from hub.py's pieces.
+"""The marketplace in the Desktop Pets window: the page to browse and add, the window to share a pet or a family,
+and the profile rows in Settings. A Qt face on market.py, built from hub.py's pieces.
 
 Every name shown here may have been typed by a stranger: labels showing one are plain text."""
 import sys
@@ -15,9 +15,8 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFileDialog, QF
 from catalogue import BadSheet, CatalogueError, say, title_of
 from extract_frames import COLS
 from hub import (Hero, Opens, Strip, Switch, add_row, armed, button, choice, empty_state, group, label, page_body, pets_line,
-                 plain, repolish, scrolling, setting, settings_group, settings_group_head, tell)
-from market import (Friends, MarketError, explore, headline, kinds, local_name, origin, report_url, set_origin,
-                    shown_code)
+                 plain, repolish, scrolling, setting, settings_group, tell)
+from market import Friends, MarketError, explore, kinds, local_name, origin, report_url, set_origin
 from pet_card import ActionShow, bio_lines, draw_standing, fit_height
 from pet_file import SUFFIX, save as save_pet_file
 from shop import FamilyError
@@ -266,7 +265,7 @@ class PetDetails(QDialog):
         for line in self.lines:
             lay.addWidget(line)
 
-        others = [p for p in (page.from_friends() if pet.private else page.pets) if p.creator == pet.creator and p.id != pet.id]
+        others = [p for p in page.pets if p.creator == pet.creator and p.id != pet.id]
         self.neighbours = [Neighbour(self, p) for p in others[:self.NEIGHBOURS]]
         if others:
             lay.addWidget(plain("Your other pets" if self.mine else f"More from {pet.by}", "section"))
@@ -346,315 +345,47 @@ class PetDetails(QDialog):
             n.walker.show_frame(self.page.pixmap(n.pet), i)
 
 
-def name_field(market):
-    field = QLineEdit(market.name, placeholderText="Your name, e.g. Zoé")
-    field.setMaxLength(30)
-    field.setMinimumWidth(200)
-    return field
+def own_pets(hub):
+    """The pets you may share: not someone else's, nor the app's."""
+    market, folder = hub.market, hub.catalogue.folder_of
+    return [p for p in hub.shop.names() if (found["creator"] == market.creator_id if (found := hub.origin(p)) else
+                                            not market.comes_with_app(folder(p)))]
 
 
-def person(friend, *controls):
-    """A friend's row. Their name was typed by them: plain text."""
-    row = setting("", "", *controls)
-    name = row.findChild(QLabel, "rowTitle")
-    name.setTextFormat(Qt.PlainText)
-    name.setText(friend.name)
-    return row
+class SharedPage(QWidget):
+    """What a page of shared pets does, whoever they are for: their previews and cards, the details of one, adding it."""
 
-
-class FriendsPane(QWidget):
-    """The Friends tab: who asks, what your friends share with you, your code and theirs, and who they are. Someone
-    without a code only sees how to get one."""
-
-    def __init__(self, page):
-        super().__init__()
-        self.page, self.market = page, page.market
-        self.cards = {}
-        self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(0, 0, 0, 0)
-        self.lay.setSpacing(8)
-        self.line = plain("", "rowSub", wordWrap=True)
-        self.line.hide()
-        self.code = self.name = None
-        found = page.friends
-        if found is None:
-            if page.friends_error:
-                self.lay.addWidget(empty_state(page.hub, "Your friends can't be shown", "Try again in a moment.",
-                                               button("Try again", "ghost", page.load_friends)))
-                self.lay.addWidget(self.line)
-                tell(self.line, page.friends_error, error=True)
-            return
-        if not found.code:
-            self.start()
-        else:
-            self.everything(found)
-
-    def start(self):
-        box = settings_group(self.lay, "Share pets with just your friends",
-                             "Choose the name they'll see. You get a code to give them.")
-        self.name = name_field(self.market)
-        self.start_btn = button("Get my friend code", "primary", self.get_code)
-        self.name.returnPressed.connect(self.start_btn.click)
-        self.name.textChanged.connect(lambda text: self.start_btn.setEnabled(bool(text.strip())))
-        self.start_btn.setEnabled(bool(self.market.name))
-        add_row(box, setting("Your name", "No account needed.", self.name, self.start_btn))
-        self.lay.addWidget(self.line)
-
-    def get_code(self):
-        self.market.set_name(self.name.text())
-        self.market.key()  # made here, on the GUI thread
-        self.run(self.market.new_code, "")
-
-    def everything(self, found):
-        if found.requests:
-            box = settings_group(self.lay, "They want to be your friend")
-            for f in found.requests:
-                add_row(box, person(f, button("Decline", "ghost", lambda _=False, f=f: self.run(lambda: self.market.drop(f), "")),
-                                    button("Accept", "primary", lambda _=False, f=f: self.accept(f))))
-        if found.friends:
-            self.shelf()
-        box = settings_group(self.lay, "Add a friend", "Give them your code, or type theirs. One of you is enough.")
-        self.copy_btn = button("Copy", "ghost", self.copy)
-        mine = QLabel(shown_code(found.code), objectName="groupTitle", textInteractionFlags=Qt.TextSelectableByMouse)
-        add_row(box, setting("Your friend code", "Their request shows on this page.", mine, self.copy_btn))
-        self.code = QLineEdit(placeholderText="e.g. K7MPQ-3XWRT")
-        self.code.setMinimumWidth(170)
-        self.ask_btn = button("Add friend", "primary", self.ask)
-        self.ask_btn.setEnabled(False)
-        self.code.textChanged.connect(lambda text: self.ask_btn.setEnabled(bool(text.strip())))
-        self.code.returnPressed.connect(self.ask_btn.click)
-        waiting = f"{found.asked} of your requests {'is' if found.asked == 1 else 'are'} waiting for an answer." if found.asked else ""
-        add_row(box, setting("Your friend's code", waiting, self.code, self.ask_btn))
-        self.lay.addWidget(self.line)
-        self.removers = {}
-        if found.friends:
-            box = settings_group(self.lay, "Your friends")
-            for f in found.friends:
-                b = self.removers[f.id] = button("Remove", "danger", lambda: None)
-                b.setToolTip("You stop seeing each other's private pets. Pets already added stay.")
-                armed(b, "Remove this friend?", lambda f=f: self.run(lambda: self.market.drop(f), f"{f.name} is no longer your friend."))
-                add_row(box, person(f, b))
-        self.renew_btn = button("Get a new code", "link", lambda: None)
-        self.renew_btn.setToolTip("When someone you don't know has yours")
-        armed(self.renew_btn, "The old one stops working. Click again to replace it.",
-              lambda: self.run(self.market.new_code, "This is your new code. Your friends are still here."))
-        self.lay.addWidget(self.renew_btn, 0, Qt.AlignLeft)
-
-    def shelf(self):
-        settings_group_head(self.lay, "From friends")
-        pets = self.page.from_friends()
-        if not pets:
-            self.lay.addWidget(empty_state(self.page.hub, "Nothing yet",
-                                           "A pet a friend shares with you shows here. To share one of yours, open its card.",
-                                           button("Your pets", "ghost", lambda: self.page.hub.go("pets"))))
-            return
-        box = QWidget()
-        box.setLayout(self.page.card_grid(pets, self.cards))
-        self.lay.addWidget(box)
-
-    def copy(self):
-        QGuiApplication.clipboard().setText(shown_code(self.page.friends.code))
-        tell(self.line, "Copied. Send it to your friend.")
-
-    def ask(self):
-        text = self.code.text()
-        self.run(lambda: self.market.ask(text), lambda friends: "You are friends now." if friends else
-                 "Asked. You are friends once they accept.", clear=True)
-
-    def accept(self, friend):
-        self.run(lambda: self.market.accept(friend), f"You and {friend.name} are friends now.")
-
-    def run(self, work, said, clear=False):
-        """Sends something off the GUI thread, says how it went, and shows what changed.
-        said: words, or a function of the answer. clear: the code typed has been used."""
-        page = self.page
-        text = self.code.text() if self.code else ""
-        self.setEnabled(False)
-
-        def done(answer, error):
-            page.friend_note = (error, True) if error else (said(answer) if callable(said) else said, False)
-            page.friend_typed = "" if clear and not error else text
-            page.load_friends(redraw=True)
-        page.jobs.run(work, done)
-
-
-class MarketPage(QWidget):
-    """What people share: pets as cards, families as rows; search, look at one species or one creator, sort. And a tab
-    for your friends."""
-
-    STALE = 300_000  # ms: older than this, opening the page fetches it again
-    FIRST, EVERY = 8_000, 30 * 60_000  # ms: when to look for news from friends while the page is closed
     CARD_W = 180
 
     def __init__(self, hub):
         super().__init__()
         self.hub, self.market = hub, hub.market
-        self.pets, self.families = [], []
+        self.pets = []
         self.previews, self.pixmaps = {}, {}  # (pet id, version) -> the preview's bytes, then its pixmap
         self.drafts = {}  # (pet id, version) -> a pet looked at closely, as a new arrival; the next launch clears its files
         self.looking = set()  # the same keys, being fetched
         self.cards = {}  # listing id -> card or row shown
         self.details = None  # the PetDetails open, if any
-        self.creator = None  # (id, name) while looking at one creator's things
-        self.tab = "pets"
-        self.kind, self.popular = None, False  # the species picked (None: all; "": pets with none), and the order
         self.adding = set()  # listing ids being downloaded
-        self.loading = False
-        self.age = QElapsedTimer()
         self.jobs = Jobs(self)
         self.frame_i = 0
-        self.columns = 0
-        self.friends = None  # a market.Friends, once known
-        self.friends_error = ""
-        self.friend_note = ("", False)  # what goes under the code box when the tab is built again
-        self.friend_typed = None  # and in it; None: what is there now
-        self.asked_friends = 0  # the latest question to the server: an older one's answer is out of date
-        self.pane = None  # the FriendsPane shown, if any
-        self.announce = None  # announce(title, text): the tray's notification (pets.py)
-        self.on_waiting = None  # on_waiting(n): how many things from friends wait
-        self.news_pet = None  # what a click on the last notification opens; None: the Friends tab
-        self.watch = QTimer(self, interval=self.EVERY)
-        self.watch.timeout.connect(self.look_for_news)
-
-        body, lay = page_body()
-        self.hero = Hero("Marketplace", "Pets and families people share. Add one and it comes out on your screen.")
-        self.hero.add_action(button("Share yours", "primary", self.share_yours))
-        self.hero.add_action(button("Refresh", "ghost", self.load))
-        self.hero.finish_actions()
-        lay.addWidget(self.hero)
-
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
-        self.search = QLineEdit(placeholderText="Search a pet or a creator", clearButtonEnabled=True)
-        self.search.textChanged.connect(lambda _: self.rebuild())
-        keep = self.search.sizePolicy()
-        keep.setRetainSizeWhenHidden(True)  # or the tabs would jump
-        self.search.setSizePolicy(keep)
-        bar.addWidget(self.search, 1)
-        tabs = QHBoxLayout()
-        tabs.setSpacing(0)
-        self.tabs = QButtonGroup(self)
-        self.tab_btn = {}
-        for key, text in (("pets", "Pets"), ("families", "Families"), ("friends", "Friends")):
-            b = self.tab_btn[key] = button(text, "seg", lambda _=False, k=key: self.show_tab(k), QToolButton)
-            b.setCheckable(True)
-            b.setChecked(key == self.tab)
-            self.tabs.addButton(b)
-            tabs.addWidget(b)
-        bar.addLayout(tabs)
-        bar.addWidget(button("My profile", "ghost", self.open_profile))
-        lay.addLayout(bar)
-        self.creator_btn = button("", "chip", lambda: self.see_creator(None, None), QToolButton)
-        self.creator_btn.setToolTip("Show everyone's again")
-        self.creator_btn.hide()
-        self.kind_box = choice([(None, "All species")], None, self.see_kind)
-        self.kind_box.setAccessibleName("Species")
-        self.kind_box.setSizeAdjustPolicy(QComboBox.AdjustToContents)  # filled later, with names of any length
-        self.sort_box = choice([(False, "Newest first"), (True, "Most downloaded")], False, self.sort)
-        self.sort_box.setAccessibleName("Order")
-        filters = QHBoxLayout()
-        filters.setSpacing(8)
-        for w in (self.kind_box, self.sort_box, self.creator_btn):
-            filters.addWidget(w)
-        filters.addStretch()
-        lay.addLayout(filters)
+        self.columns = 0  # of the cards; 0: none are shown
         self.status = plain("", "rowSub", wordWrap=True)
         self.status.hide()
-        lay.addWidget(self.status)
-        self.holder = QVBoxLayout()
-        lay.addLayout(self.holder)
-        lay.addStretch()
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scrolling(body))
+        self.holder = QVBoxLayout()  # what rebuild() fills
 
-    # fetching
-    def showEvent(self, e):
-        if not self.loading and (not self.age.isValid() or self.age.elapsed() > self.STALE):
-            self.load()
-        self.load_friends()
-        super().showEvent(e)
-
-    def load(self):
-        if self.loading:
-            return
-        self.loading = True
-        tell(self.status, "Fetching the marketplace…")
-        self.jobs.run(self.market.shelf, self.loaded)
-
-    def loaded(self, shelf, error):
-        self.loading = False
-        if error:
-            tell(self.status, error, error=True)
-            return
-        self.pets, self.families = shelf
-        self.fill_kinds()
-        self.age.start()
-        tell(self.status, "")
-        self.rebuild()
-        self.want_previews(self.pets)
+    def clear(self):
+        while self.holder.count():
+            w = self.holder.takeAt(0).widget()
+            if w:
+                w.hide()
+                w.deleteLater()
+        self.cards, self.columns = {}, 0
 
     def want_previews(self, pets):
         missing = [p for p in pets if (p.id, p.version) not in self.previews]
         if missing:
             self.jobs.run(lambda: self.fetch_previews(missing), lambda *_: self.tick(self.frame_i))
-
-    # friends
-    def start_watching(self):
-        QTimer.singleShot(self.FIRST, self, self.look_for_news)
-        self.watch.start()
-
-    def look_for_news(self):
-        if self.market.has_friends:
-            self.load_friends()
-
-    def load_friends(self, redraw=False):
-        """Asks the server about your friends. redraw: show the tab again even when nothing changed."""
-        self.asked_friends += 1
-        n = self.asked_friends
-        self.jobs.run(self.market.friends, lambda found, error: self.friends_loaded(n, found, error, redraw))
-
-    def friends_loaded(self, n, found, error, redraw):
-        if n != self.asked_friends:
-            return
-        before = (self.friends, self.friends_error)
-        self.friends_error = error or ""
-        self.tab_btn["friends"].setVisible(bool(error or found))
-        if found is None and not error:  # a server from before friends
-            self.friends = None
-            if self.tab == "friends":
-                self.show_tab("pets")
-            return
-        if found:
-            self.friends = found
-            self.want_previews(self.from_friends())
-            requests, pets = self.market.news(found, self.installed()) if self.market.creator_id else ([], [])
-            words = headline(requests, pets)
-            if words and self.announce and not (self.isVisible() and self.isActiveWindow()):
-                self.news_pet = pets[0] if len(pets) == 1 and not requests else None
-                self.announce(*words)
-        if self.tab == "friends" and (redraw or before != (self.friends, self.friends_error)):
-            self.rebuild()
-        self.count_waiting()
-
-    def from_friends(self):
-        return [p for p in self.friends.pets if p.creator != self.market.creator_id] if self.friends else []
-
-    def count_waiting(self):
-        """Pets on the Friends tab are seen once it is; a request waits for its answer."""
-        found = self.friends or Friends()
-        if self.tab == "friends" and self.isVisible() and found.pets:
-            self.market.see(found)
-        n = self.market.unseen(found, self.installed())
-        self.tab_btn["friends"].setText(f"Friends ({n})" if n else "Friends")
-        if self.on_waiting:
-            self.on_waiting(n)
-
-    def open_news(self):
-        """What the notification was about: the pet's card, or the Friends tab."""
-        self.show_tab("friends")
-        if self.news_pet and not self.details:
-            self.open_pet(self.news_pet)
 
     def fetch_previews(self, pets):
         todo = list(pets)
@@ -683,146 +414,24 @@ class MarketPage(QWidget):
             self.pixmaps[key] = pm
         return self.pixmaps[key]
 
-    # what is shown
-    def show_tab(self, tab):
-        self.tab = tab
-        for key, b in self.tab_btn.items():
-            b.setChecked(key == tab)
-        self.search.setVisible(tab != "friends")
-        self.creator_btn.setVisible(bool(self.creator) and tab != "friends")
-        for box in (self.kind_box, self.sort_box):  # families have neither species nor downloads
-            box.setVisible(tab == "pets")
-        self.rebuild()
-        self.count_waiting()
-
-    def fill_kinds(self):
-        """The species there are to pick from, keeping the one picked while someone still shares it."""
-        found = kinds(self.pets)
-        if self.kind not in dict(found):
-            self.kind = None
-        box = self.kind_box
-        box.blockSignals(True)
-        box.clear()
-        box.addItem("All species", None)
-        for kind, n in found:
-            box.addItem(f"{title_of(kind) if kind else 'No species'} ({n})", kind)
-        box.setCurrentIndex(0 if self.kind is None else 1 + [k for k, _ in found].index(self.kind))
-        box.blockSignals(False)
-
-    def see_kind(self, kind):
-        self.kind = kind
-        self.rebuild()
-
-    def sort(self, popular):
-        self.popular = popular
-        self.rebuild()
-
-    def see_creator(self, creator, name):
-        self.creator = (creator, name) if creator else None
-        if creator:
-            self.creator_btn.setText(literal(f"By {name}   ✕"))
-            self.search.clear()
-            self.kind_box.setCurrentIndex(0)  # everything they share
-        self.creator_btn.setVisible(bool(creator))
-        self.rebuild()
-
-    def show_all(self):
-        self.search.clear()
-        self.kind_box.setCurrentIndex(0)
-        self.see_creator(None, None)
-
-    def share_yours(self):
-        """To the Pets page, where each pet's card has Share; to Add a pet while there is nothing of yours to share."""
-        market, folder = self.market, self.hub.catalogue.folder_of
-        mine = any(found["creator"] == market.creator_id if (found := self.hub.origin(p)) else
-                   not market.comes_with_app(folder(p)) for p in self.hub.shop.names())
-        self.hub.go("pets" if mine else "add")
-
-    def matches(self, *texts):
-        words = self.search.text().lower().split()
-        return all(any(w in t.lower() for t in texts) for w in words)
-
-    def shown(self):
-        by_creator = lambda x: not self.creator or x.creator == self.creator[0]  # noqa: E731
-        if self.tab == "pets":
-            return [p for p in explore(self.pets, self.kind, self.popular)
-                    if by_creator(p) and self.matches(title_of(p.name), p.by, title_of(p.species))]
-        return [f for f in self.families if by_creator(f) and self.matches(f.name, f.by)]
-
-    def rebuild(self):
-        while self.holder.count():
-            w = self.holder.takeAt(0).widget()
-            if w:
-                w.hide()
-                w.deleteLater()
-        self.cards = {}
-        if self.pane:
-            if self.friend_typed is None and self.pane.code:
-                self.friend_typed = self.pane.code.text()
-            self.pane = None
-        if self.tab == "friends":
-            self.show_friends()
-            return
-        if not (self.age.isValid() or self.pets):
-            return
-        things = self.shown()
-        if not things:
-            filtered = self.search.text() or self.creator or (self.tab == "pets" and self.kind is not None)
-            what = "pet" if self.tab == "pets" else "family"
-            self.holder.addWidget(empty_state(
-                self.hub, f"No {what} matches" if filtered else "Nothing here yet",
-                "Try something else, or show everyone's again." if filtered else
-                f"Be the first: share a {what} from your {'Pets' if what == 'pet' else 'Families'} page.",
-                button("Show everyone's", "ghost", self.show_all) if filtered else
-                button("Share yours", "ghost", self.share_yours if what == "pet" else
-                       lambda: self.hub.go("families"))))
-            return
-        box = QWidget()
-        if self.tab == "pets":
-            lay = self.card_grid(things, self.cards)
-            box.setLayout(lay)
-        else:
-            lay = QVBoxLayout(box)
-            for family in things:
-                self.cards[family.id] = SharedFamilyRow(self, family)
-                lay.addWidget(self.cards[family.id])
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
-        self.holder.addWidget(box)
-        self.refresh()
-        self.tick(self.frame_i)
-
-    def card_grid(self, pets, cards):
+    def card_grid(self, pets):
         lay = QGridLayout()
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
         self.columns = self.fitting_columns()
         for i, pet in enumerate(pets):
-            cards[pet.id] = SharedCard(self, pet)
-            lay.addWidget(cards[pet.id], i // self.columns, i % self.columns)
+            self.cards[pet.id] = SharedCard(self, pet)
+            lay.addWidget(self.cards[pet.id], i // self.columns, i % self.columns)
         for c in range(self.columns):
             lay.setColumnStretch(c, 1)
         return lay
-
-    def show_friends(self):
-        self.pane = FriendsPane(self)
-        if self.pane.code:
-            self.pane.code.setText(self.friend_typed or "")
-        self.friend_typed = None
-        if self.friend_note[0]:
-            tell(self.pane.line, *self.friend_note)
-        self.friend_note = ("", False)
-        self.cards = self.pane.cards
-        self.holder.addWidget(self.pane)
-        self.refresh()
-        self.tick(self.frame_i)
 
     def fitting_columns(self):
         return max(2, (self.width() - 48) // self.CARD_W)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        if self.tab != "families" and self.cards and self.fitting_columns() != self.columns:
+        if self.columns and self.cards and self.fitting_columns() != self.columns:
             self.rebuild()
 
     def installed(self):
@@ -855,30 +464,18 @@ class MarketPage(QWidget):
     def refresh(self):
         if self.details:
             self.details.refresh()
-        if self.friends:
-            self.count_waiting()
-        if not self.cards:
-            return
-        here = self.installed()
-        for listing, card in self.cards.items():
-            if isinstance(card, SharedCard):
-                card.show_state(listing in here)
-            else:
-                card.show_state(all(i in here for i in card.family.pets)
-                                and any(f.name.startswith(card.family.name) for f in self.hub.shop.families()))
+        cards = [c for c in self.cards.values() if isinstance(c, SharedCard)]
+        here = self.installed() if cards else {}
+        for card in cards:
+            card.show_state(card.pet.id in here)
 
     def tick(self, i):
         self.frame_i = i
-        self.hero.set_walkers([w for p in self.pets[:3] if not (w := self.walk_frame(p, i, 56)).isNull()])
         if self.details:
             self.details.tick(i)
-        by_id = {p.id: p for p in self.pets}
         for card in self.cards.values():
             if isinstance(card, SharedCard):
                 card.walker.show_frame(self.pixmap(card.pet), i)
-            else:
-                card.strip.set_pixmaps([w for k in card.family.pets
-                                        if k in by_id and not (w := self.walk_frame(by_id[k], i, 44)).isNull()])
 
     def walk_frame(self, pet, i, height):
         """One frame of a preview, at a height."""
@@ -895,22 +492,6 @@ class MarketPage(QWidget):
     # adding
     def add(self, pet):
         self.fetch(pet.id, [pet], lambda: None)
-
-    def add_family(self, family):
-        by_id = {p.id: p for p in self.pets}
-        here = self.installed()
-        wanted = [by_id[i] for i in family.pets if i in by_id and i not in here]
-
-        def lineup():
-            now = self.installed()
-            members = [now[i] for i in family.pets if i in now]
-            taken = {f.name.lower() for f in self.hub.shop.families()}
-            name = family.name if family.name.lower() not in taken else f"{family.name} ({family.by})"
-            try:
-                self.hub.shop.create_family(name, members)
-            except FamilyError as e:
-                tell(self.status, str(e), error=True)
-        self.fetch(family.id, wanted, lineup)
 
     def fetch(self, listing, pets, then):
         """Downloads and cuts pets off the GUI thread, adopts them on it, then runs then()."""
@@ -957,6 +538,215 @@ class MarketPage(QWidget):
         self.refresh()
         self.jobs.run(work, done)
 
+
+class MarketPage(SharedPage):
+    """What people share: pets as cards, families as rows; search, look at one species or one creator, sort."""
+
+    STALE = 300_000  # ms: older than this, opening the page fetches it again
+
+    def __init__(self, hub):
+        super().__init__(hub)
+        self.families = []
+        self.creator = None  # (id, name) while looking at one creator's things
+        self.tab = "pets"
+        self.kind, self.popular = None, False  # the species picked (None: all; "": pets with none), and the order
+        self.loading = False
+        self.age = QElapsedTimer()
+
+        body, lay = page_body()
+        self.hero = Hero("Marketplace", "Pets and families people share. Add one and it comes out on your screen.")
+        self.hero.add_action(button("Share yours", "primary", self.share_yours))
+        self.hero.add_action(button("Refresh", "ghost", self.load))
+        self.hero.finish_actions()
+        lay.addWidget(self.hero)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
+        self.search = QLineEdit(placeholderText="Search a pet or a creator", clearButtonEnabled=True)
+        self.search.textChanged.connect(lambda _: self.rebuild())
+        bar.addWidget(self.search, 1)
+        tabs = QHBoxLayout()
+        tabs.setSpacing(0)
+        self.tabs = QButtonGroup(self)
+        for key, text in (("pets", "Pets"), ("families", "Families")):
+            b = button(text, "seg", lambda _=False, k=key: self.show_tab(k), QToolButton)
+            b.setCheckable(True)
+            b.setChecked(key == self.tab)
+            self.tabs.addButton(b)
+            tabs.addWidget(b)
+        bar.addLayout(tabs)
+        bar.addWidget(button("My profile", "ghost", self.open_profile))
+        lay.addLayout(bar)
+        self.creator_btn = button("", "chip", lambda: self.see_creator(None, None), QToolButton)
+        self.creator_btn.setToolTip("Show everyone's again")
+        self.creator_btn.hide()
+        self.kind_box = choice([(None, "All species")], None, self.see_kind)
+        self.kind_box.setAccessibleName("Species")
+        self.kind_box.setSizeAdjustPolicy(QComboBox.AdjustToContents)  # filled later, with names of any length
+        self.sort_box = choice([(False, "Newest first"), (True, "Most downloaded")], False, self.sort)
+        self.sort_box.setAccessibleName("Order")
+        filters = QHBoxLayout()
+        filters.setSpacing(8)
+        for w in (self.kind_box, self.sort_box, self.creator_btn):
+            filters.addWidget(w)
+        filters.addStretch()
+        lay.addLayout(filters)
+        lay.addWidget(self.status)
+        lay.addLayout(self.holder)
+        lay.addStretch()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolling(body))
+
+    # fetching
+    def showEvent(self, e):
+        if not self.loading and (not self.age.isValid() or self.age.elapsed() > self.STALE):
+            self.load()
+        super().showEvent(e)
+
+    def load(self):
+        if self.loading:
+            return
+        self.loading = True
+        tell(self.status, "Fetching the marketplace…")
+        self.jobs.run(self.market.shelf, self.loaded)
+
+    def loaded(self, shelf, error):
+        self.loading = False
+        if error:
+            tell(self.status, error, error=True)
+            return
+        self.pets, self.families = shelf
+        self.fill_kinds()
+        self.age.start()
+        tell(self.status, "")
+        self.rebuild()
+        self.want_previews(self.pets)
+
+    # what is shown
+    def show_tab(self, tab):
+        self.tab = tab
+        for b in self.tabs.buttons():
+            b.setChecked(b.text().lower() == tab)
+        for box in (self.kind_box, self.sort_box):  # families have neither species nor downloads
+            box.setVisible(tab == "pets")
+        self.rebuild()
+
+    def fill_kinds(self):
+        """The species there are to pick from, keeping the one picked while someone still shares it."""
+        found = kinds(self.pets)
+        if self.kind not in dict(found):
+            self.kind = None
+        box = self.kind_box
+        box.blockSignals(True)
+        box.clear()
+        box.addItem("All species", None)
+        for kind, n in found:
+            box.addItem(f"{title_of(kind) if kind else 'No species'} ({n})", kind)
+        box.setCurrentIndex(0 if self.kind is None else 1 + [k for k, _ in found].index(self.kind))
+        box.blockSignals(False)
+
+    def see_kind(self, kind):
+        self.kind = kind
+        self.rebuild()
+
+    def sort(self, popular):
+        self.popular = popular
+        self.rebuild()
+
+    def see_creator(self, creator, name):
+        self.creator = (creator, name) if creator else None
+        if creator:
+            self.creator_btn.setText(literal(f"By {name}   ✕"))
+            self.search.clear()
+            self.kind_box.setCurrentIndex(0)  # everything they share
+        self.creator_btn.setVisible(bool(creator))
+        self.rebuild()
+
+    def show_all(self):
+        self.search.clear()
+        self.kind_box.setCurrentIndex(0)
+        self.see_creator(None, None)
+
+    def share_yours(self):
+        """To the Pets page, where each pet's card has Share; to Add a pet while there is nothing of yours to share."""
+        self.hub.go("pets" if own_pets(self.hub) else "add")
+
+    def matches(self, *texts):
+        words = self.search.text().lower().split()
+        return all(any(w in t.lower() for t in texts) for w in words)
+
+    def shown(self):
+        by_creator = lambda x: not self.creator or x.creator == self.creator[0]  # noqa: E731
+        if self.tab == "pets":
+            return [p for p in explore(self.pets, self.kind, self.popular)
+                    if by_creator(p) and self.matches(title_of(p.name), p.by, title_of(p.species))]
+        return [f for f in self.families if by_creator(f) and self.matches(f.name, f.by)]
+
+    def rebuild(self):
+        self.clear()
+        if not (self.age.isValid() or self.pets):
+            return
+        things = self.shown()
+        if not things:
+            filtered = self.search.text() or self.creator or (self.tab == "pets" and self.kind is not None)
+            what = "pet" if self.tab == "pets" else "family"
+            self.holder.addWidget(empty_state(
+                self.hub, f"No {what} matches" if filtered else "Nothing here yet",
+                "Try something else, or show everyone's again." if filtered else
+                f"Be the first: share a {what} from your {'Pets' if what == 'pet' else 'Families'} page.",
+                button("Show everyone's", "ghost", self.show_all) if filtered else
+                button("Share yours", "ghost", self.share_yours if what == "pet" else
+                       lambda: self.hub.go("families"))))
+            return
+        box = QWidget()
+        if self.tab == "pets":
+            lay = self.card_grid(things)
+            box.setLayout(lay)
+        else:
+            lay = QVBoxLayout(box)
+            for family in things:
+                self.cards[family.id] = SharedFamilyRow(self, family)
+                lay.addWidget(self.cards[family.id])
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        self.holder.addWidget(box)
+        self.refresh()
+        self.tick(self.frame_i)
+
+    def add_family(self, family):
+        by_id = {p.id: p for p in self.pets}
+        here = self.installed()
+        wanted = [by_id[i] for i in family.pets if i in by_id and i not in here]
+
+        def lineup():
+            now = self.installed()
+            members = [now[i] for i in family.pets if i in now]
+            taken = {f.name.lower() for f in self.hub.shop.families()}
+            name = family.name if family.name.lower() not in taken else f"{family.name} ({family.by})"
+            try:
+                self.hub.shop.create_family(name, members)
+            except FamilyError as e:
+                tell(self.status, str(e), error=True)
+        self.fetch(family.id, wanted, lineup)
+
+    def refresh(self):
+        super().refresh()
+        rows = [c for c in self.cards.values() if isinstance(c, SharedFamilyRow)]
+        here = self.installed() if rows else {}
+        for row in rows:
+            row.show_state(all(i in here for i in row.family.pets)
+                           and any(f.name.startswith(row.family.name) for f in self.hub.shop.families()))
+
+    def tick(self, i):
+        super().tick(i)
+        self.hero.set_walkers([w for p in self.pets[:3] if not (w := self.walk_frame(p, i, 56)).isNull()])
+        by_id = {p.id: p for p in self.pets}
+        for row in self.cards.values():
+            if isinstance(row, SharedFamilyRow):
+                row.strip.set_pixmaps([w for k in row.family.pets
+                                       if k in by_id and not (w := self.walk_frame(by_id[k], i, 44)).isNull()])
+
     # yours
     def remove(self, thing):
         family = hasattr(thing, "pets")
@@ -986,11 +776,13 @@ class ShareDialog(QDialog):
     share, and Share.
     A pet can be saved as a file instead, to give to someone."""
 
-    def __init__(self, hub, what, members, send, shared_id=None, save=None, parent=None):
+    def __init__(self, hub, what, members, send, shared_id=None, save=None, parent=None,
+                 with_friends=False):
         """members: the pets to show. send(visibility): does the sharing, off the GUI thread;
         visibility is None to leave it as it is.
         shared_id: the pet's listing, when it is already on the marketplace.
-        save(path): writes the pet to a file, off the GUI thread; None: there is no file to save (a family)."""
+        save(path): writes the pet to a file, off the GUI thread; None: there is no file to save (a family).
+        with_friends: a pet not shared yet starts with Friends chosen."""
         super().__init__(parent or hub, objectName="hub")
         self.hub, self.what, self.members, self.send, self.shared_id = hub, what, members, send, shared_id
         self.save = save
@@ -1020,6 +812,7 @@ class ShareDialog(QDialog):
         add_row(box, setting("I made this", "Anyone who gets it may use it.", self.agree))
         self.who = None  # "everyone", "friends", or None: not known, left as it is
         self.friends, self.asking = Friends(), False
+        self.with_friends = with_friends and not shared_id  # one already shared shows who sees it now
         if save:
             add_row(box, self.make_who())
         lay.addWidget(box)
@@ -1069,6 +862,7 @@ class ShareDialog(QDialog):
             lay.addWidget(b)
         self.who_row = setting("Who can see it", " ", both)
         self.who_sub = self.who_row.findChild(QLabel, "rowSub")
+        self.who_sub.setTextFormat(Qt.PlainText)
         self.who_row.setEnabled(False)
         self.picker = group()
         self.picker.hide()
@@ -1085,7 +879,10 @@ class ShareDialog(QDialog):
 
     def friends_known(self, found, error):
         self.asking = False
-        if error:
+        if self.with_friends and not found:  # asked for friends: never everyone instead
+            self.asking = True
+            self.who_sub.setText(error or "Friends aren't available yet. Try again later.")
+        elif error:
             self.who_sub.setText("Couldn't check who your friends are. "
                                  + ("It stays as it is now." if self.shared_id else "Everyone will see it."))
         elif not found:  # a server from before friends
@@ -1093,8 +890,9 @@ class ShareDialog(QDialog):
         else:
             self.friends = found
             now = next((p.visibility for p in found.pets if p.creator == self.market.creator_id
-                        and (p.id == self.shared_id or p.name == self.members[0])), "everyone")
-            self.was_private = now != "everyone"
+                        and (p.id == self.shared_id or p.name == self.members[0])), None)
+            self.was_private = now is not None
+            now = now or ("friends" if self.with_friends else "everyone")
             self.fill_picker(now)
             self.who_row.setEnabled(True)
             self.choose("everyone" if now == "everyone" else "friends")
@@ -1151,8 +949,7 @@ class ShareDialog(QDialog):
         self.reject()
         if self.hub.card:
             self.hub.card.done(0)
-        self.hub.go("market")
-        self.hub.page["market"].show_tab("friends")
+        self.hub.go("friends")
 
     def tick(self):
         self.i = (self.i + 1) % COLS
@@ -1240,12 +1037,13 @@ class ShareDialog(QDialog):
         self.jobs.run(lambda: self.market.unshare_pet(self.shared_id), done)
 
 
-def share_pet_dialog(hub, pet, parent=None):
+def share_pet_dialog(hub, pet, parent=None, with_friends=False):
     folder, species = hub.catalogue.folder_of(pet), hub.shop.species_of(pet)
     found = origin(folder)
     return ShareDialog(hub, title_of(pet), [pet], lambda who: hub.market.share_pet(folder, pet, species, who),
                        shared_id=found["id"] if found and found["creator"] == hub.market.creator_id else None,
-                       save=lambda path: save_pet_file(hub.market, folder, pet, species, path), parent=parent)
+                       save=lambda path: save_pet_file(hub.market, folder, pet, species, path), parent=parent,
+                       with_friends=with_friends)
 
 
 def share_family_dialog(hub, name):

@@ -275,7 +275,7 @@ GLYPHS = {"pets": ("\uEB51", "🐶"), "families": ("\uE716", "🏠"), "add": ("\
           "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
           "members": ("\uE716", "🐾"),
           "home": ("\uE80F", "⌂"), "general": ("\uE713", "⚙"), "appearance": ("\uE790", "🎨"), "about": ("\uE946", "ℹ"), "back": ("\uE72B", "←"),
-          "market": ("\uE719", "🛍"), "share": ("\uE72D", "↗"),
+          "market": ("\uE719", "🛍"), "friends": ("\uE8FA", "👋"), "share": ("\uE72D", "↗"),
           "website": ("\uE774", "🌐"), "code": ("\uE943", "</>"), "issue": ("\uEBE8", "🐞"), "changelog": ("\uE81C", "🕘"), "copy": ("\uE8C8", "⧉")}
 _icon_font = []
 
@@ -2421,7 +2421,8 @@ class Hub(QWidget):
                ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes, desktops)))
         if self.market:
             from market_page import MarketPage  # here: it builds on this module
-            top = (*top[:4], ("market", "Marketplace", MarketPage(self)), *top[4:])
+            from friends_page import FriendsPage
+            top = (*top[:4], ("market", "Marketplace", MarketPage(self)), ("friends", "Friends", FriendsPage(self)), *top[4:])
         bottom = (("settings", "Settings", SettingsPage(self, autostart, quit)),)
         for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
             for key, text, page in items:
@@ -2476,6 +2477,17 @@ class Hub(QWidget):
             b.setChecked(b.key == key)
         self.tick(advance=False)
 
+    def nav_button(self, key):
+        return next(b for b in self.nav.buttons() if b.key == key)
+
+    def offer(self, key, on):
+        """Puts one of the marketplace's pages in the sidebar, or takes it out: then nobody is left on it."""
+        self.nav_button(key).setVisible(on)
+        if not on and self.back_to == key:
+            self.back_to = "market"
+        if not on and self.pages.currentWidget() is self.page[key]:
+            self.go("market")
+
     def open_card(self, pet, add=None):
         """A pet's card, or a new arrival's; add(): what its Add to shop does."""
         from pet_card import PetCard  # here: it builds on this module
@@ -2501,9 +2513,9 @@ class Hub(QWidget):
         """Where a pet came from, if it was shared (market.origin); None without a marketplace."""
         return origin(self.catalogue.folder_of(pet)) if self.market else None
 
-    def share_pet(self, pet, parent=None):
+    def share_pet(self, pet, parent=None, with_friends=False):
         from market_page import share_pet_dialog
-        self.dialog = share_pet_dialog(self, pet, parent)
+        self.dialog = share_pet_dialog(self, pet, parent, with_friends)
         self.dialog.open()
 
     def share_family(self, name):
@@ -2546,9 +2558,7 @@ class Hub(QWidget):
         out = len(self.shop.out())
         self.status_text.setText(f"<b style='color:#ffffff'>{out}</b> pet{'s' * (out != 1)} out" if out
                                  else "Everyone's home")
-        for b in self.nav.buttons():
-            if b.key == "pets":
-                b.set_count(len(names))
+        self.nav_button("pets").set_count(len(names))
         self.tick_status()
 
     def tick_status(self):

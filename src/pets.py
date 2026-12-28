@@ -1392,7 +1392,7 @@ class Updates(QObject):
 
 
 def with_dot(icon, on):
-    """The tray's icon, with a dot when something from friends waits."""
+    """The tray's icon, with a dot when there is something new from friends."""
     if not on:
         return icon
     pm = icon.pixmap(64, 64)
@@ -1427,8 +1427,12 @@ def build_tray(app, root=None):
         hub.go(page)
         hub.present()
     panel.open_window = open_window
+    news = {"n": 0}  # how many things from friends the tray's dot stands for
 
     def open_panel(reason):
+        if news["n"] and reason == QSystemTrayIcon.Trigger:  # once: seeing the page takes the dot away
+            open_window("friends")
+            return
         if IS_WIN:  # Windows: the window, steadier than a pop-up; right-click gets the tray menu
             if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
                 hub.present()
@@ -1500,23 +1504,22 @@ def build_tray(app, root=None):
         if said["what"] == "update":
             to_updates()
         elif said["what"] == "friends":
-            open_window("market")
+            open_window("friends")
             friends.open_news()
     updates.announce = announce_update
     tray.messageClicked.connect(clicked)
     updates.start()
 
-    if friends := hub.page.get("market"):  # what friends share, and who asks to be one
+    if friends := hub.page.get("friends"):  # what friends share, and who asks to be one
         def announce_friends(title, text):
             said["what"] = "friends"
             tray.showMessage(title, text, icon, 10_000)
 
-        def waiting(n):
-            tray.setIcon(with_dot(icon, n))
-            tray.setToolTip(f"Desktop Pets: {n} new from friends" if n else "Desktop Pets")
-            for b in hub.nav.buttons():
-                if b.key == "market":
-                    b.set_count(n)
+        def waiting(n, new):
+            news["n"] = new
+            tray.setIcon(with_dot(icon, new))
+            tray.setToolTip(f"Desktop Pets: {new} new from friends" if new else "Desktop Pets")
+            hub.nav_button("friends").set_count(n)
         friends.announce, friends.on_waiting = announce_friends, waiting
         friends.start_watching()
 

@@ -315,11 +315,12 @@ def test_news_is_told_once_across_restarts():
     assert m.news(found) == ([eva], [gift]) and m.has_friends
     again = Market(m.prefs, url="https://market.test")
     assert again.news(found) == ([], [])
-    assert again.unseen(found) == 2 and again.unseen(found, have={"p7"}) == 1
+    assert again.waiting(found) == (2, 2) and again.waiting(found, have={"p7"}) == (1, 1)
     again.see(found)
-    assert again.unseen(found) == 1  # the request, until it is answered
+    assert again.waiting(found) == (1, 0)  # the request waits until it is answered, but isn't new
     again.news(market.Friends(friends=(tom,)))  # declined
-    assert again.news(found) == ([eva], [])  # and asked again; the pet isn't new
+    again.see(market.Friends(friends=(tom,)))
+    assert again.news(found) == ([eva], []) and again.waiting(found) == (1, 1)  # and asked again; the pet isn't new
     again.news(market.Friends())
     assert not again.has_friends
 

@@ -427,6 +427,12 @@ class Market:
         except (ValueError, TypeError):
             return set()
 
+    def _remember(self, pref, found):
+        """Adds what is there now. Someone who asks again after an answer counts as new."""
+        kept = {i for i in self._ids(pref) if i.startswith("p:")}
+        now = {"r:" + f.id for f in found.requests} | {"p:" + p.id for p in found.pets}
+        self.prefs.setValue(pref, json.dumps(sorted(kept | now)))
+
     def _from_friends(self, found, have):
         """Their private pets that you don't have. have: the listings you do."""
         return [p for p in found.pets if p.creator != self.creator_id and p.id not in have]
@@ -441,19 +447,18 @@ class Market:
         told = self._ids("market/told")
         requests = [f for f in found.requests if "r:" + f.id not in told]
         pets = [p for p in self._from_friends(found, have) if "p:" + p.id not in told]
-        asking = {"r:" + f.id for f in found.requests}  # one who asks again later is news again
-        told = {i for i in told if i.startswith("p:")} | asking | {"p:" + p.id for p in found.pets}
-        self.prefs.setValue("market/told", json.dumps(sorted(told)))
+        self._remember("market/told", found)
         self.prefs.setValue("market/friends", bool(found.friends or found.requests or found.asked))
         return requests, pets
 
-    def unseen(self, found, have=()):
-        """How many things wait for you: requests to answer, and pets you haven't looked at."""
+    def waiting(self, found, have=()):
+        """(how many things wait for you, how many of them you haven't seen): requests wait for an answer, pets to be seen."""
         seen = self._ids("market/seen")
-        return len(found.requests) + sum(p.id not in seen for p in self._from_friends(found, have))
+        pets = sum("p:" + p.id not in seen for p in self._from_friends(found, have))
+        return len(found.requests) + pets, sum("r:" + f.id not in seen for f in found.requests) + pets
 
     def see(self, found):
-        self.prefs.setValue("market/seen", json.dumps(sorted(self._ids("market/seen") | {p.id for p in found.pets})))
+        self._remember("market/seen", found)
 
     # sharing
     def comes_with_app(self, folder):
