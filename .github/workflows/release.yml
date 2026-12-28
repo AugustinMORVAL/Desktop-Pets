@@ -111,6 +111,14 @@ jobs:
           plutil -replace CFBundleShortVersionString -string "$VERSION" "$plist"
           plutil -replace CFBundleVersion -string "$VERSION" "$plist"
           plutil -replace CFBundleDisplayName -string "Desktop Pets" "$plist"
+          # double-clicking a .deskpet (pet file) opens it in the app
+          plutil -replace UTExportedTypeDeclarations -json '[{
+            "UTTypeIdentifier": "io.github.augustinmorval.desktoppets.petfile", "UTTypeDescription": "Desktop Pets pet file",
+            "UTTypeConformsTo": ["public.data"], "UTTypeTagSpecification": {"public.filename-extension": ["deskpet"]}}]' "$plist"
+          plutil -replace CFBundleDocumentTypes -json '[{
+            "CFBundleTypeName": "Desktop Pets pet file", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Owner",
+            "CFBundleTypeIconFile": "icon.icns", "LSItemContentTypes": ["io.github.augustinmorval.desktoppets.petfile"]}]' "$plist"
+          plutil -lint "$plist"
           # editing Info.plist breaks PyInstaller's ad-hoc signature; arm64 refuses to run unsigned code, so re-sign
           codesign --force --deep --sign - dist/DesktopPets.app
           codesign --verify --deep --strict dist/DesktopPets.app

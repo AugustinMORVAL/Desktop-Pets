@@ -9,6 +9,7 @@ pet.json like one from the marketplace, with no listing: {"id": "", ...}.
 """
 import io
 import json
+import os
 import re
 import zipfile
 from dataclasses import replace
@@ -21,11 +22,33 @@ from market import MAX_SHEET, MarketError, pack, unpack
 SUFFIX = ".deskpet"
 FORMAT = 1
 MAX_ABOUT = 20_000  # bytes of pet.json
+MAX_ASK = 100_000  # bytes a second copy of the app may say to the running one; the longest path is under that
 DAMAGED = "That pet file is damaged."
 
 
 def is_pet_file(path):
     return Path(path).suffix.lower() == SUFFIX
+
+
+def in_args(args):
+    """The pet file the app was started with (a double-click on Windows and Linux), as a full path, or ""."""
+    return next((os.path.abspath(a) for a in args if is_pet_file(a)), "")
+
+
+def ask(path=""):
+    """What a second copy of the app says to the running one: open this pet file, or only show your window."""
+    return b"open " + os.fsencode(path) if path else b"show"
+
+
+def asked(said):
+    """The pet file ask() named, or "" for anything else: then only the window is shown."""
+    if len(said) > MAX_ASK or not said.startswith(b"open "):
+        return ""
+    try:
+        path = os.fsdecode(said[5:])
+    except UnicodeDecodeError:
+        return ""
+    return path if os.path.isabs(path) and is_pet_file(path) else ""
 
 
 def save(market, folder, name, species, path):
