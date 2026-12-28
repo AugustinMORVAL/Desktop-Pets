@@ -92,13 +92,34 @@ The **Marketplace** page of the window shows the pets and families other people 
 - **Share** on a pet's card (Pets page) or on a family (Families page) puts it there: choose the name you're shown as and
   confirm you made it. It appears on the marketplace at once.
   The pets that come with the app can't be shared, alone or in a family: everyone has them already.
+  Under **Who can see it**, choose **Everyone** or [**Friends**](#friends).
   **Share** again to update it, also after changing its bio; **Stop sharing** (or **Remove** on its card) to take it down.
 - Something that shouldn't be there? Open the pet and click **Report**: it starts a GitHub issue with the pet's details,
   for you to add why and post. It is public, and you need a GitHub account.
 - There is no account. **Settings → Marketplace** has your name and your key: copy the key to keep your profile on a
   new computer, and don't post it.
 
-Sharing sends the pet's sprite sheet, its name, species, bio and frame edits, and your chosen name. Nothing else.
+Sharing sends the pet's sprite sheet, its name, species, bio and frame edits, your chosen name, and who can see it.
+Nothing else.
+
+## Friends
+
+Share a pet with your friends only, and see what they share with you, on the **Friends** page of the window.
+
+1. Open **Friends**, choose your name and click **Get my friend code**.
+2. **Copy** the code and send it to your friend. They type it on their own Friends page, and you **Accept** their request.
+   Or type theirs: one of you is enough.
+3. Click **Share a pet** and pick one of yours. **Friends** is already chosen: all of them, or turn **All my friends** off and pick.
+
+- What your friends share with you is under **From friends**. A new pet or a request also shows as a notification: click
+  it to see the pet's card, then **Add to shop**. Once you have a friend code, the app looks at startup and every
+  30 minutes.
+- A dot on the menu-bar (tray) icon means something new: click the icon to see it.
+- You can change who sees a pet at any time: **Share** on its card. From **Everyone** to **Friends**, it leaves the marketplace.
+- **Remove** a friend, or **Stop sharing**, and they no longer see the pet. If they had already added it, they keep it.
+- A code only lets someone ask. **Get a new code** stops the old one; your friends stay.
+- The person who runs the marketplace can see these pets too.
+- A family is for everyone, so it can't have a pet that is only for friends.
 
 ## Give a pet to someone
 

@@ -2,7 +2,8 @@
 
 No accounts: a creator is whoever holds the key kept in the app's preferences; the server knows them by a hash of
 it. A shared pet that is added here remembers where it came from in pet.json, under "from":
-{"id": the listing, "version": ..., "creator": hash, "by": the creator's name}.
+{"id": the listing, "version": ..., "creator": hash, "by": the creator's name}, and "private": true when it is only for
+its maker's friends.
 The network is reached only through `opener`, so tests pass their own.
 """
 import hashlib
@@ -39,6 +40,7 @@ RETIRED = {  # sheets (sha256) that used to come with the app: people still have
 
 class MarketError(Exception):
     """What to tell the user, as the message."""
+    status = None  # the server's answer, when there was one
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,8 @@ class SharedPet:
     downloads: int
     config: dict
     bio: dict = field(default_factory=dict)
+    private: bool = False  # only for its maker's friends: its pictures need your key
+    visibility: str | tuple = "everyone"  # known for your own only: "everyone", "friends", or the ids of those picked
 
     @property
     def kind(self):
@@ -66,6 +70,45 @@ class SharedFamily:
     creator: str
     by: str
     pets: tuple[str, ...]  # listing ids
+
+
+@dataclass(frozen=True)
+class Friend:
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class Friends:
+    """What the server knows of you and your friends."""
+    code: str = ""  # "" before you have one
+    friends: tuple[Friend, ...] = ()
+    requests: tuple[Friend, ...] = ()  # who asks you
+    asked: int = 0  # how many you asked, not answered yet
+    pets: tuple[SharedPet, ...] = ()  # the private ones: theirs for you, and yours
+
+
+def friend_code(text):
+    """A friend code as the server knows it, however it was typed; "" when it can't be one."""
+    code = re.sub(r"[\W_]", "", str(text)).upper()
+    return code if re.fullmatch(r"[0-9A-Z]{10}", code) else ""
+
+
+def shown_code(code):
+    return f"{code[:5]}-{code[5:]}"
+
+
+def headline(requests, pets):
+    """(title, text) of the notification for what is new; None for nothing."""
+    if not requests and not pets:
+        return None
+    if len(pets) == 1 and not requests:
+        return f"{pet_bio.one_line(pets[0].by, 30)} shared {title_of(pets[0].name)} with you", "Click here to see it."
+    if len(requests) == 1 and not pets:
+        return f"{requests[0].name} wants to be your friend", "Click here to answer."
+    counts = [f"{len(things)} {what}{'s' * (len(things) != 1)}"
+              for things, what in ((requests, "friend request"), (pets, "new pet")) if things]
+    return "News from your friends", f"{' and '.join(counts)}. Click here to see."
 
 
 def explore(pets, kind=None, popular=False):
@@ -271,7 +314,9 @@ class Market:
                 message = json.loads(e.read())["error"]
             except Exception:
                 message = "The marketplace had a problem. Try again later."
-            raise MarketError(message) from e
+            error = MarketError(message)
+            error.status = e.code
+            raise error from e
         except OSError as e:
             raise MarketError("Couldn't reach the marketplace. Check your connection, then try again.") from e
 
@@ -284,17 +329,25 @@ class Market:
         return data
 
     # reading
+    @staticmethod
+    def _pets(data, private=False):
+        """The shared pets in an answer. Entries that make no sense are left out."""
+        pets = []
+        for p in data.get("pets") or []:
+            try:
+                seen = p.get("visibility", "friends" if private else "everyone")
+                pets.append(SharedPet(str(p["id"]), clean_name(p["name"]), clean_name(p["species"]), str(p["version"]),
+                                      str(p["creator"]), str(p["by"]), int(p["downloads"]), dict(p["config"]),
+                                      pet_bio.clean(p.get("bio")), private,
+                                      seen if isinstance(seen, str) else tuple(str(i) for i in seen)))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+        return pets
+
     def shelf(self):
         """(shared pets, shared families), newest first. Entries that make no sense are left out."""
         data = self._json("GET", "/catalog")
-        pets, families = [], []
-        for p in data.get("pets") or []:
-            try:
-                pets.append(SharedPet(str(p["id"]), clean_name(p["name"]), clean_name(p["species"]), str(p["version"]),
-                                      str(p["creator"]), str(p["by"]), int(p["downloads"]), dict(p["config"]),
-                                      pet_bio.clean(p.get("bio"))))
-            except (KeyError, TypeError, ValueError):
-                continue
+        pets, families = self._pets(data), []
         for f in data.get("families") or []:
             try:
                 families.append(SharedFamily(str(f["id"]), " ".join(str(f["name"]).split()), str(f["creator"]),
@@ -304,26 +357,119 @@ class Market:
         return pets, families
 
     def preview(self, pet):
-        return self.request("GET", f"/thumb/{pet.id}/{pet.version}")
+        return self.request("GET", f"/thumb/{pet.id}/{pet.version}", auth=pet.private)
 
     def download(self, pet, catalogue, look=False):
         """A shared pet as a new arrival, cut and ready for catalogue.adopt(). Raises MarketError or BadSheet.
         look: only to see what it does; the server doesn't count it as a download."""
-        data = self.request("GET", f"/sheet/{pet.id}/{pet.version}" + "?look=1" * look)
-        draft = unpack(data, pet.name, pet.config,
-                       {"id": pet.id, "version": pet.version, "creator": pet.creator, "by": pet.by}, catalogue)
+        data = self.request("GET", f"/sheet/{pet.id}/{pet.version}" + "?look=1" * look, auth=pet.private)
+        came = {"id": pet.id, "version": pet.version, "creator": pet.creator, "by": pet.by}
+        if pet.private:
+            came["private"] = True
+        draft = unpack(data, pet.name, pet.config, came, catalogue)
         if pet.bio:
             pet_bio.write(draft.folder, pet.bio)
         return draft
+
+    # friends
+    def friends(self):
+        """What the server knows of you and your friends; None when it is one from before friends.
+        Nothing is sent for someone who never used the marketplace: they have no key."""
+        if not self.creator_id:
+            return Friends()
+        try:
+            data = self._json("GET", "/friends", auth=True)
+        except MarketError as e:
+            if e.status == 404:
+                return None
+            raise
+
+        def people(raw):
+            found = []
+            for f in raw if isinstance(raw, list) else []:
+                if isinstance(f, dict) and re.fullmatch(r"[0-9a-f]{32}", str(f.get("id"))):
+                    found.append(Friend(f["id"], pet_bio.one_line(str(f.get("name")), 30) or "Someone"))
+            return tuple(found)
+        asked = data.get("asked")
+        return Friends(friend_code(data.get("code") or ""), people(data.get("friends")), people(data.get("requests")),
+                       asked if isinstance(asked, int) else 0, tuple(self._pets(data, private=True)))
+
+    def _friends_post(self, path, **body):
+        return self._json("POST", path, body=json.dumps(body).encode(), content_type="application/json", auth=True)
+
+    def new_code(self):
+        """Your first friend code, or a new one in place of it."""
+        try:
+            self._friends_post("/friends/code", name=self.name)
+        except MarketError as e:
+            if e.status == 404:  # a server from before friends
+                raise MarketError("Friends aren't available yet. Try again later.") from e
+            raise
+
+    def ask(self, code):
+        """Asks whoever has this code to be friends. True when they had asked you: you are friends now."""
+        code = friend_code(code)
+        if not code:
+            raise MarketError("A friend code is 10 letters and digits, like K7MPQ-3XWRT.")
+        return self._friends_post("/friends", code=code, name=self.name).get("friends") is True
+
+    def accept(self, friend):
+        self._friends_post(f"/friends/{friend.id}")
+
+    def drop(self, friend):
+        """Declines a request, or removes a friend."""
+        self.request("DELETE", f"/friends/{friend.id}", auth=True)
+
+    # what is new from them. "p:" a pet's listing, "r:" who asks
+    def _ids(self, pref):
+        try:
+            return {i for i in json.loads(str(self.prefs.value(pref, "[]"))) if isinstance(i, str)}
+        except (ValueError, TypeError):
+            return set()
+
+    def _remember(self, pref, found):
+        """Adds what is there now. Someone who asks again after an answer counts as new."""
+        kept = {i for i in self._ids(pref) if i.startswith("p:")}
+        now = {"r:" + f.id for f in found.requests} | {"p:" + p.id for p in found.pets}
+        self.prefs.setValue(pref, json.dumps(sorted(kept | now)))
+
+    def _from_friends(self, found, have):
+        """Their private pets that you don't have. have: the listings you do."""
+        return [p for p in found.pets if p.creator != self.creator_id and p.id not in have]
+
+    @property
+    def has_friends(self):
+        """Someone to ask the server about, as far as it last said: a friend, a request either way, or a code
+        given out, which the first request comes from."""
+        return bool(self.creator_id) and self.prefs.value("market/friends", False) in (True, "true")
+
+    def news(self, found, have=()):
+        """(requests, pets) not announced before; from now on they are, across restarts too."""
+        told = self._ids("market/told")
+        requests = [f for f in found.requests if "r:" + f.id not in told]
+        pets = [p for p in self._from_friends(found, have) if "p:" + p.id not in told]
+        self._remember("market/told", found)
+        self.prefs.setValue("market/friends", bool(found.code or found.friends or found.requests or found.asked))
+        return requests, pets
+
+    def waiting(self, found, have=()):
+        """(how many things wait for you, how many of them you haven't seen): requests wait for an answer, pets to be seen."""
+        seen = self._ids("market/seen")
+        pets = sum("p:" + p.id not in seen for p in self._from_friends(found, have))
+        return len(found.requests) + pets, sum("r:" + f.id not in seen for f in found.requests) + pets
+
+    def see(self, found):
+        self._remember("market/seen", found)
 
     # sharing
     def comes_with_app(self, folder):
         """A pet that came with the app, now or in an older version, whatever it is called: known by its sprite sheet."""
         return bool(self.bundled) and sheet_hash(folder) in self.bundled
 
-    def share_pet(self, folder, name, species):
-        """Puts a pet on the marketplace, or updates it."""
-        self._share_pet(folder, name, species)
+    def share_pet(self, folder, name, species, visibility=None):
+        """Puts a pet on the marketplace, or updates it. visibility: "everyone", "friends" or a list of their ids;
+        None: as it is now."""
+        self._share_pet(folder, name, species, visibility)
 
     def check_yours(self, folder, name):
         """Raises MarketError unless this pet is yours to give, and you have a name to give it under.
@@ -337,18 +483,22 @@ class Market:
             raise MarketError("Give yourself a name first.")
         return found
 
-    def _share_pet(self, folder, name, species):
+    def _share_pet(self, folder, name, species, visibility=None):
         found = self.check_yours(folder, name)
         sheet, preview, config = pack(folder)
         meta = {"name": name, "species": species, "creator": self.name, "config": config,
                 "bio": pet_bio.read(Path(folder)), "agreed": True}  # even with nothing to say: that clears the old one
         if found:
             meta["id"] = found["id"]
+        if visibility is not None:
+            meta["visibility"] = visibility
         self.key()
         body, content_type = multipart(meta, {"sheet": sheet, "thumb": preview})
         reply = self._json("POST", "/pets", body=body, content_type=content_type, auth=True)
-        set_origin(folder, {"id": str(reply["id"]), "version": str(reply["version"]), "creator": self.creator_id,
-                            "by": self.name})
+        came = {"id": str(reply["id"]), "version": str(reply["version"]), "creator": self.creator_id, "by": self.name}
+        if reply.get("private") is True:
+            came["private"] = True
+        set_origin(folder, came)
         return reply
 
     def share_family(self, name, members):
@@ -357,6 +507,9 @@ class Market:
             found = origin(folder)
             if found and not found["id"]:
                 raise MarketError(f"{title_of(pet)} came as a file from {found['by']}, so it can't be shared. "
+                                  "Take it out of the family first.")
+            if found and found.get("private"):
+                raise MarketError(f"{title_of(pet)} is only for friends, and a family is for everyone. "
                                   "Take it out of the family first.")
             if not found and self.comes_with_app(folder):
                 raise MarketError(f"{title_of(pet)} came with the app, so it can't be shared. "

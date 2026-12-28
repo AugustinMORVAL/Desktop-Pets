@@ -13,6 +13,8 @@ the other accepts.
 - Anyone else gets the answer for a pet that is gone, never "not allowed": that would say it exists.
 - A friendship that ends keeps its row, as `gone`. Restoring a backup adds back missing rows, so a deleted one would
   come back.
+- In the app, friends have a page of their own. What they share never shows on the Marketplace page, so nobody has to
+  wonder whether a pet there is public.
 
 Consequences: the marketplace's owner can see private pets (`/admin`, backups), and the app says so. A friend who added
 a pet keeps their copy. A server from before this must not be deployed again: it would list private pets to everyone.

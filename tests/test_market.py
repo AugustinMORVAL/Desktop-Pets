@@ -230,3 +230,107 @@ def test_explore_by_species_and_downloads():
     assert market.explore(shelf, "dog") == [rex, ada] and market.explore(shelf, "") == [blob]
     assert market.explore(shelf, popular=True) == [tom, ada, rex, blob]  # a tie keeps the newest first
     assert market.explore(shelf, "dog", popular=True) == [ada, rex]
+
+
+# ---------------------------------------------------------------- friends
+TOM, EVA = "a" * 32, "b" * 32
+GIFT = {"id": "p7", "name": "gift", "species": "fox", "version": "v1", "creator": TOM, "by": "Tom", "downloads": 0,
+        "config": {}, "bio": {}}
+
+
+def test_someone_who_never_used_the_marketplace_sends_nothing_and_gets_no_key():
+    m, server = make_market({})
+    assert m.friends() == market.Friends() and not m.has_friends
+    assert server.sent == [] and m.prefs == {}
+
+
+def test_a_friend_code_is_read_however_it_is_typed():
+    for text in ("K7MPQ3XWRT", " k7mpq-3xwrt\n", "K7MPQ 3XWRT", "k7mpq—3xw_rt"):
+        assert market.friend_code(text) == "K7MPQ3XWRT"
+    for text in ("", "K7MPQ", "K7MPQ3XWRT9", "é" * 10, "ab" * 32):
+        assert market.friend_code(text) == ""
+    assert market.shown_code("K7MPQ3XWRT") == "K7MPQ-3XWRT"
+    m, server = make_market({("POST", "/friends"): {"friends": True}}, **{"market/name": "Zoé"})
+    with pytest.raises(MarketError, match="10 letters"):
+        m.ask("hello")
+    assert m.ask("k7mpq-3xwrt") and json.loads(server.sent[0].data) == {"code": "K7MPQ3XWRT", "name": "Zoé"}
+
+
+def test_what_the_server_says_of_friends_is_checked():
+    m, server = make_market({("GET", "/friends"): {
+        "code": "<b>", "asked": "many", "requests": "x",
+        "friends": [{"id": TOM, "name": "a\u202eb" + "c" * 90}, {"id": "../pets", "name": "x"}, {"name": "x"}, None, "y"],
+        "pets": [GIFT, {**GIFT, "id": "mine", "visibility": [TOM]}, {"id": "2"}, None, 3]}}, **{"market/key": "c" * 64})
+    found = m.friends()
+    assert found.code == "" and found.asked == 0 and found.requests == ()
+    assert [(f.id, len(f.name)) for f in found.friends] == [(TOM, 30)] and "\u202e" not in found.friends[0].name
+    assert [(p.id, p.private, p.visibility) for p in found.pets] == [("p7", True, "friends"), ("mine", True, (TOM,))]
+    assert server.sent[0].get_header("Authorization") == "Bearer " + "c" * 64
+
+
+def test_a_server_from_before_friends_only_has_no_friends():
+    def gone():
+        return urllib.error.HTTPError("u", 404, "no", {}, io.BytesIO(b'{"error": "Nothing here."}'))
+    m, _ = make_market({("GET", "/friends"): gone(), ("POST", "/friends/code"): gone()}, **{"market/key": "c" * 64})
+    assert m.friends() is None
+    with pytest.raises(MarketError, match="aren't available"):
+        m.new_code()
+
+
+def test_the_key_goes_with_a_private_pets_pictures_only(tmp_path, sheet):
+    data = webp(sheet, tmp_path / "src" / "sheet.webp")
+    stock = Catalogue(tmp_path / "pets", lambda p: False)
+    m, server = make_market({("GET", "/friends"): {"pets": [GIFT]}, ("GET", "/catalog"): {"pets": [{**GIFT, "id": "open"}]},
+                             ("GET", "/thumb/p7/v1"): b"", ("GET", "/thumb/open/v1"): b"", ("GET", "/sheet/p7/v1"): data},
+                            **{"market/key": "c" * 64})
+    gift, (listed,) = m.friends().pets[0], m.shelf()[0]
+    server.sent.clear()
+    m.preview(gift)
+    draft = m.download(gift, stock)
+    m.preview(listed)
+    assert [bool(r.get_header("Authorization")) for r in server.sent] == [True, True, False]
+    assert market.origin(draft.folder)["private"] is True
+
+
+def test_who_can_see_a_pet_is_sent_only_when_it_is_said(tmp_path, sheet):
+    folder = tmp_path / "cat" / "olive"
+    sheet(folder / "sheet.png")
+    m, server = make_market({("POST", "/pets"): {"id": "abc", "version": "v1", "private": True}}, **{"market/name": "Zoé"})
+    m.share_pet(folder, "olive", "cat", [TOM])
+    m.share_pet(folder, "olive", "cat")
+    assert f'"visibility": ["{TOM}"]'.encode() in server.sent[0].data and b"visibility" not in server.sent[1].data
+    assert market.origin(folder)["private"] is True
+    with pytest.raises(MarketError, match="only for friends"):
+        m.share_family("Pack", [(folder, "olive", "cat")])
+    assert len(server.sent) == 2
+
+
+def test_news_is_told_once_across_restarts():
+    prefs = {"market/key": "c" * 64}
+    m, _ = make_market({}, **prefs)
+    tom, eva = market.Friend(TOM, "Tom"), market.Friend(EVA, "Eva")
+    gift = SharedPet("p7", "gift", "fox", "v1", TOM, "Tom", 0, {}, private=True)
+    mine = SharedPet("p8", "own", "fox", "v1", m.creator_id, "Zoé", 0, {}, private=True)
+    found = market.Friends("K7MPQ3XWRT", (tom,), (eva,), 0, (gift, mine))
+    assert m.news(found) == ([eva], [gift]) and m.has_friends
+    again = Market(m.prefs, url="https://market.test")
+    assert again.news(found) == ([], [])
+    assert again.waiting(found) == (2, 2) and again.waiting(found, have={"p7"}) == (1, 1)
+    again.see(found)
+    assert again.waiting(found) == (1, 0)  # the request waits until it is answered, but isn't new
+    again.news(market.Friends(friends=(tom,)))  # declined
+    again.see(market.Friends(friends=(tom,)))
+    assert again.news(found) == ([eva], []) and again.waiting(found) == (1, 1)  # and asked again; the pet isn't new
+    again.news(market.Friends())
+    assert not again.has_friends
+    again.news(market.Friends("K7MPQ3XWRT"))  # their first request may come any time
+    assert again.has_friends
+
+
+def test_several_things_make_one_notification():
+    tom = market.Friend(TOM, "Tom")
+    gift = SharedPet("p7", "gift", "fox", "v1", TOM, "Tom\n\u202e", 0, {})
+    assert market.headline([], []) is None
+    assert market.headline([tom], [])[0] == "Tom wants to be your friend"
+    assert market.headline([], [gift])[0] == "Tom shared Gift with you"
+    assert market.headline([tom], [gift, gift])[1].startswith("1 friend request and 2 new pets.")

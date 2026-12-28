@@ -32,13 +32,14 @@ QCoreApplication.setOrganizationName("DesktopPetsSmoke")
 import autostart  # noqa: E402
 import market_page  # noqa: E402
 import pets  # noqa: E402
-from market import report_url  # noqa: E402
+from market import Friend, report_url  # noqa: E402
 
 app = pets.App(sys.argv)
 QSettings().clear()  # the throwaway scope: what an earlier run left (families too) is forgotten
 
 ROOT = Path(__file__).resolve().parents[1]
 work = Path(tempfile.mkdtemp(prefix="pets-smoke-"))
+app.setQuitOnLastWindowClosed(False)  # as in main()
 autostart.AGENT = work / "LaunchAgents" / "pets.plist"  # never your own login items
 shutil.copytree(ROOT / "assets" / "pets", work / "pets")
 pets.hide_dock_icon()
@@ -53,6 +54,12 @@ updates.announce = announced.append
 market = panel.hub.market
 posted, asked = [], []
 broken = set()  # paths answered with nonsense
+circle = {"code": None, "friends": [], "requests": [], "asked": 0, "pets": []}  # what the server knows of your friends
+notices = []
+tray.showMessage = lambda *words: notices.append(words[:2])
+
+
+TOM = {"id": "7" * 32, "name": "Tom <b>"}
 
 
 def pretend_market(request, timeout):
@@ -62,7 +69,18 @@ def pretend_market(request, timeout):
     sheet = ROOT / "assets" / "pets" / "raccoon" / "rascal" / "sheet.webp"
     if request.get_method() != "GET":
         posted.append((request.get_method(), path, request.data))
-        return io.BytesIO(json.dumps({"id": "mine", "version": "v1", "ok": True}).encode())
+        if path == "/friends/code":
+            circle["code"] = "ABCDEFGHJK"
+        if path == f"/friends/{TOM['id']}":
+            circle["requests"].remove(TOM)
+            if request.get_method() == "POST":
+                circle["friends"].append(TOM)
+        if path == "/friends":
+            circle["asked"] += 1
+        return io.BytesIO(json.dumps({"id": "mine", "version": "v1", "ok": True,
+                                      "private": b'"visibility": ["' in (request.data or b"")}).encode())
+    if path == "/friends":
+        return io.BytesIO(json.dumps(circle).encode())
     if path == "/catalog":
         pet = {"species": "raccoon", "version": "v1", "creator": "h", "by": "Zoé", "downloads": 2, "config": {},
                "bio": {"text": "Steals <b>socks</b>.", "likes": "bins"}}
@@ -592,7 +610,18 @@ def family_added():
     check(hub.card.share_btn.isHidden(), "share: not the pets that come with the app")
     hub.card.reject()
     hub.share_pet("smokey")
+    settled(hub.dialog.friend_jobs, share_dialog)
+
+
+def share_dialog():
+    hub = panel.hub
     dialog = hub.dialog
+    check(dialog.who == "everyone" and dialog.picker.isHidden(), "share: for everyone, unless you say otherwise")
+    dialog.who_btn["friends"].click()
+    check(dialog.add_friend_btn.isVisible(), "share: without friends, Friends says how to add one")
+    dialog.who_btn["everyone"].click()
+    check([b.text() for b in panel.hub.page["market"].tabs.buttons()]
+          == ["Pets", "Families"], "market: pets and families only")
     check(not dialog.share_btn.isEnabled(), "share: needs a name and a yes")
     check(not dialog.file_btn.isEnabled(), "share: a file needs them too")
     dialog.name.setText("Smoke")
@@ -655,7 +684,11 @@ def shared():
     hub.card.save_btn.click()
     QCoreApplication.processEvents()
     hub.card.share_btn.click()
-    dialog = hub.dialog
+    settled(hub.dialog.friend_jobs, share_again)
+
+
+def share_again():
+    dialog = panel.hub.dialog
     dialog.agree.setChecked(True)
     check(dialog.share_btn.text() == "Update" and dialog.share_btn.isEnabled(), "share: a new bio can be sent")
     dialog.share_btn.click()
@@ -672,8 +705,179 @@ def updated():
     global bare
     bare = pets.Hub(panel.shop, panel.catalogue, pets.SIZES, quit=app.quit)
     bare.open_card("smokey")
-    check("market" not in bare.page and bare.card.share_btn.isHidden(), "no server address: no marketplace anywhere")
+    check("market" not in bare.page and "friends" not in bare.page and bare.card.share_btn.isHidden(), "no server address: no marketplace anywhere")
     bare.card.done(0)
+    friends_opened()
+
+
+def friends_opened():
+    """Get a code, ask someone, accept someone, share with them, and get what they share."""
+    hub = panel.hub
+    hub.go("friends")
+    page = hub.page["friends"]
+    settled(page.jobs, friends_started)
+
+
+def friends_started():
+    page = panel.hub.page["friends"]
+    check(page.share_btn.isHidden(), "friends: nothing to share before there is a code")
+    check(page.name.text() == "Smoke" and page.code is None, "friends: starts with your name, and one thing to do")
+    page.start_btn.click()
+    settled(page.jobs, friends_coded)
+
+
+def friends_coded():
+    page = panel.hub.page["friends"]
+    page.copy_btn.click()
+    check(QApplication.clipboard().text() == "ABCDE-FGHJK", "friends: your code is copied")
+    page.code.setText("nope")
+    page.ask_btn.click()
+    settled(page.jobs, friends_mistyped)
+
+
+def friends_mistyped():
+    page = panel.hub.page["friends"]
+    check("10 letters" in page.line.text() and page.code.text() == "nope" and posted[-1][1] == "/friends/code",
+          "friends: a mistyped code says so, and stays to be changed")
+    page.code.setText(" k7mpq 3xwrt ")
+    circle["requests"].append(TOM)
+    page.ask_btn.click()
+    settled(page.jobs, friends_asked)
+
+
+def friends_asked():
+    hub = panel.hub
+    page = hub.page["friends"]
+    check(b'"K7MPQ3XWRT"' in posted[-1][2] and "once they accept" in page.line.text() and not page.code.text(),
+          "friends: asking with a code")
+    check(hub.nav_button("friends").count == "1" and tray.toolTip() == "Desktop Pets", "friends: a request on the page still waits, but isn't new")
+    page.accept(Friend(**TOM))
+    settled(page.jobs, friends_accepted)
+
+
+def friends_accepted():
+    hub = panel.hub
+    page = hub.page["friends"]
+    check(list(page.removers) == [TOM["id"]] and page.line.text() == "You and Tom <b> are friends now."
+          and not hub.nav_button("friends").count, "friends: accepted")
+    page.removers[TOM["id"]].click()
+    check(posted[-1][0] == "POST", "friends: Remove asks first")
+    page.share_btn.click()
+    check("smokey" in page.picker.chips and "honey" not in page.picker.chips and "bandito" not in page.picker.chips,
+          "friends: Share a pet offers your own pets only")
+    page.picker.chips["smokey"].click()
+    settled(hub.dialog.friend_jobs, share_public_from_friends)
+
+
+def share_public_from_friends():
+    """Smokey is on the marketplace already: it isn't changed without a word. Then as a pet not shared yet."""
+    hub = panel.hub
+    check(hub.dialog.who == "everyone", "friends: a pet everyone sees still says so")
+    hub.dialog.reject()
+    folder = panel.catalogue.folder_of("smokey")
+    market_page.set_origin(folder, None)
+    ask, market.friends = market.friends, lambda: None
+    hub.share_pet("smokey", with_friends=True)
+    market.friends = ask
+    settled(hub.dialog.friend_jobs, share_without_friends)
+
+
+def share_without_friends():
+    dialog = panel.hub.dialog
+    dialog.agree.setChecked(True)
+    check(not dialog.share_btn.isEnabled(), "friends: when they can't be reached, it isn't shared with everyone instead")
+    dialog.reject()
+    panel.hub.share_pet("smokey", with_friends=True)
+    settled(panel.hub.dialog.friend_jobs, share_with_tom)
+
+
+def share_with_tom():
+    dialog = panel.hub.dialog
+    check(dialog.visibility() == "friends" and "owner" in dialog.who_sub.text(), "friends: all of them, and who else can see it")
+    dialog.agree.setChecked(True)
+    dialog.all_friends.setChecked(False)
+    check(not dialog.share_btn.isEnabled(), "friends: pick someone")
+    dialog.picks[TOM["id"]].click()
+    dialog.share_btn.click()
+    settled(dialog.jobs, shared_with_tom)
+
+
+def shared_with_tom():
+    hub = panel.hub
+    check(b'"visibility": ["' + TOM["id"].encode() + b'"]' in posted[-1][2], "friends: shared with the one picked")
+    check("shared with friends" in hub.page["pets"].rows["smokey"].sub.text(), "friends: the row says who it is for")
+    hub.dialog.share_btn.click()  # Done
+    hub.open_card("smokey")
+    check(hub.card.share_btn.text() == "Shared", "friends: a private pet is still shared")
+    hub.card.done(0)
+    circle["pets"] = [{"id": "mine", "name": "smokey", "species": "dog", "version": "v1", "creator": market.creator_id,
+                       "by": "Smoke", "downloads": 0, "config": {}, "bio": {}, "visibility": [TOM["id"]]}]
+    hub.share_pet("smokey")
+    settled(hub.dialog.friend_jobs, share_choice_kept)
+
+
+def share_choice_kept():
+    hub = panel.hub
+    check(hub.dialog.visibility() == [TOM["id"]] and not hub.dialog.stop_btn.isHidden(),
+          "friends: sharing again shows who can see it now")
+    hub.dialog.reject()
+    hub.close()  # what comes next is for someone who isn't looking
+    circle["pets"].append({"id": "p7", "name": "gift", "species": "fox", "version": "v1", "creator": TOM["id"], "by": "Tom <b>",
+                           "downloads": 0, "config": {}, "bio": {"text": "For you."}})
+    notices.clear()
+    hub.page["friends"].look_for_news()
+    settled(hub.page["friends"].jobs, friend_news)
+
+
+def friend_news():
+    page = panel.hub.page["friends"]
+    check(notices == [("Tom <b> shared Gift with you", "Click here to see it.")], "friends: a new pet is announced")
+    check(tray.toolTip() == "Desktop Pets: 1 new from friends", "friends: and the tray keeps it in sight")
+    page.look_for_news()
+    settled(page.jobs, friend_news_once)
+
+
+def friend_news_once():
+    hub = panel.hub
+    page = hub.page["friends"]
+    check(len(notices) == 1, "friends: announced once")
+    shown = []
+    panel.popup_at, popup_at = shown.append, panel.popup_at
+    tray.activated.emit(pets.QSystemTrayIcon.Trigger)
+    check(hub.pages.currentWidget() is page and not shown, "friends: with its dot, the tray opens the Friends page")
+    tray.activated.emit(pets.QSystemTrayIcon.Trigger)
+    check(len(shown) == (not pets.IS_WIN), "friends: and once seen, what it always opens")
+    panel.popup_at = popup_at
+    tray.messageClicked.emit()
+    details = page.details
+    check(hub.isVisible() and details is not None and details.pet.id == "p7" and "gift" not in panel.shop.names(),
+          "friends: the notification opens the pet's card first")
+    check(hub.pages.currentWidget() is page and "p7" not in hub.page["market"].cards and not details.neighbours,
+          "friends: on their own page, apart from the marketplace")
+    check(details.report_btn.isHidden() and details.action.text() == "Add to shop", "friends: no Report, but Add to shop")
+    check("p7" in page.cards and tray.toolTip() == "Desktop Pets", "friends: it is on the shelf, and seen")
+    details.action.click()
+    settled(page.jobs, friend_pet_added)
+
+
+def friend_pet_added():
+    hub = panel.hub
+    page = hub.page["friends"]
+    check(panel.shop.is_out("gift") and page.details.action.text() == "✓ Added", "friends: Add to shop, and it walks in")
+    page.details.done(0)
+    hub.open_card("gift")
+    check(hub.card.share_btn.isHidden(), "friends: their pet can't be shared again")
+    hub.card.done(0)
+    market.friends = lambda: None  # a server from before friends
+    page.load()
+    settled(page.jobs, no_friends_there)
+
+
+def no_friends_there():
+    hub = panel.hub
+    market_shown = hub.page["market"]
+    check(hub.nav_button("friends").isHidden() and hub.pages.currentWidget() is market_shown and "p1" in market_shown.cards,
+          "friends: a server that doesn't know them still has its marketplace")
     second_launch()
 
 
