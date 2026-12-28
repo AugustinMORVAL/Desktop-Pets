@@ -49,6 +49,11 @@ export default `<!DOCTYPE html>
     return b;
   }
 
+  async function picture(pet) {  // with the password: a private pet's own address refuses everyone but its friends
+    const r = await fetch("/admin/files/thumb/" + pet.id + "/" + pet.version, { headers: { authorization: "Bearer " + key } });
+    return URL.createObjectURL(await r.blob());
+  }
+
   function walker(pet) {  // the preview is six walk frames side by side
     const box = el("div", "walk");
     const img = new Image();
@@ -57,7 +62,7 @@ export default `<!DOCTYPE html>
       box.style.cssText = "width:" + w + "px;height:" + h + "px;background:url(" + img.src + ") 0 0 / " + w * 6 + "px "
         + h + "px;--end:" + -w * 6 + "px";
     };
-    img.src = "/thumb/" + pet.id + "/" + pet.version;
+    picture(pet).then((src) => { img.src = src; }, () => {});
     return box;
   }
 
@@ -74,6 +79,7 @@ export default `<!DOCTYPE html>
     for (const p of c.pets) {
       const tile = el("div", "pet");
       tile.append(walker(p), el("div", "", p.name), el("div", "sub", p.downloads + " downloads"),
+                  ...(p.private ? [el("div", "warn", "Private: friends only")] : []),
                   ...["text", "character", "likes"].filter((k) => p.bio[k]).map((k) => el("div", "sub", k + ": " + p.bio[k])),
                   act("Remove", "danger", "DELETE", "/admin/pets/" + p.id, "Remove " + p.name + "?"));
       pets.append(tile);

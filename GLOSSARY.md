@@ -84,6 +84,18 @@ _Avoid_: publish, upload
 Tell the marketplace's owner, in public on GitHub, that a shared pet shouldn't be there.
 _Avoid_: flag, complaint
 
+**Friend**:
+Another creator who shares private pets with you, and you with them: one asked with a friend code, the other accepted.
+_Avoid_: contact, follower
+
+**Friend code**:
+What you give someone so they can ask to be your friend. It opens nothing by itself, and can be replaced; the key stays secret.
+_Avoid_: key, invite, link, ID
+
+**Who can see it**:
+Who a shared pet is for: *Everyone* (the marketplace) or *Friends* (all of them, or the ones picked). A pet for friends is *private*.
+_Avoid_: visibility (in user-facing talk), permissions, unlisted
+
 **Card**:
 The window about one pet: what it does, its species, who made it and its bio.
 _Avoid_: profile (that is a creator's), details page
