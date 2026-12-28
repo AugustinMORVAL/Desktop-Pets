@@ -154,11 +154,11 @@ def ticker():
 
 class Pet(QWidget):
     """A pet's window on screen: draws what its PetLife decides. Interface used by the shop: Pet(name, size,
-    chase, frame) where frame(anim, i) gives a frame's path, set_size, set_chase, perform(action) with an
-    INTERACTIONS action, redraw(frame), place, dispose.
+    chase, pace, frame) where frame(anim, i) gives a frame's path, set_size, set_chase, set_pace, perform(action)
+    with an INTERACTIONS action, redraw(frame), place, dispose.
     Preferences are saved by the shop, never here."""
 
-    def __init__(self, name, size, chase, frame):
+    def __init__(self, name, size, chase, pace, frame):
         super().__init__(None)
         flags = (Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
                  | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
@@ -174,7 +174,8 @@ class Pet(QWidget):
         self.pfont = QFont("Segoe UI Symbol" if IS_WIN else "Helvetica", -1, QFont.Bold)  # particle glyphs
         idle = self.raw[("idle", 0)]
         w = ticker().world()
-        self.life = PetLife((idle.width(), idle.height()), w, size=size, chase=chase, rng=random.Random())
+        self.life = PetLife((idle.width(), idle.height()), w, size=size, chase=chase, pace=pace,
+                            rng=random.Random())
         self.frame = None
         self.apply(self.life.advance(0.0, w))
         self.topmost_t = 0.0
@@ -200,6 +201,9 @@ class Pet(QWidget):
 
     def set_chase(self, on):
         self.life.handle(Configure(chase=on), ticker().world())
+
+    def set_pace(self, pace):
+        self.life.handle(Configure(pace=pace), ticker().world())
 
     def perform(self, action):
         """One of the shop's interactions: "call", "treat", "play" or "nap"."""
@@ -505,6 +509,7 @@ class PegItem(ShopButton):
 
     def paintEvent(self, _):
         qp = self.painter()
+        qp.setOpacity(1.0 if self.isEnabled() else 0.4)
         w = self.width()
         draw_glow(qp, QRectF(4, 2, w - 8, 46), self.lit())
         f = QFont()
@@ -934,15 +939,15 @@ class PetsPanel(QWidget):
         lay.addLayout(row)
 
         lay.addSpacing(4)
-        lay.addWidget(QLabel("INTERACTIONS", objectName="section"))
+        self.pegs_title = QLabel(objectName="section")
+        lay.addWidget(self.pegs_title)
         self.pegs = QGridLayout()
         self.pegs.setContentsMargins(0, 4, 0, 4)
         self.pegs.setHorizontalSpacing(4)
         for i, (emoji, label, action) in enumerate(INTERACTIONS):
             if action == "chase":
-                b = PegItem(emoji, label, checkable=True, tip="Pets run after your mouse when you wave it")
-                b.setChecked(shop.chase)
-                b.toggled.connect(shop.set_chase)
+                b = self.chase = PegItem(emoji, label, checkable=True)
+                b.clicked.connect(shop.set_chase)
             else:
                 b = PegItem(emoji, label, tip=f"{label} everyone")
                 b.clicked.connect(lambda _=False, a=action: shop.interact(a))
@@ -1023,6 +1028,12 @@ class PetsPanel(QWidget):
         if shape != self.shape:
             self.shape = shape
             self.rebuild(shape[0], sections)
+        calm = self.shop.pace == "calm"
+        self.pegs_title.setText("INTERACTIONS · CALM PETS DON'T CHASE" if calm else "INTERACTIONS")
+        self.chase.setChecked(self.shop.chase)
+        self.chase.setEnabled(not calm)
+        self.chase.setToolTip("Calm pets don't chase. Change their pace on the window's Play page." if calm
+                              else "Pets run after your mouse when you wave it")
         self.animate(advance=False)
 
     def rebuild(self, families, sections):
@@ -1216,7 +1227,7 @@ class QtStage:
 
     def __init__(self, stock):
         self.stock = stock
-        self.windows = {}  # pet -> (window, size, chase)
+        self.windows = {}  # pet -> (window, size, chase, pace)
         self.prefs = QSettings()
 
     def every_desktop(self):
@@ -1227,23 +1238,25 @@ class QtStage:
         for w, *_ in self.windows.values():
             on_every_desktop(w, on)
 
-    def let_out(self, pet, size, chase):
-        w = Pet(pet, size, chase, lambda a, i: self.stock.frame(pet, a, i))
+    def let_out(self, pet, size, chase, pace):
+        w = Pet(pet, size, chase, pace, lambda a, i: self.stock.frame(pet, a, i))
         w.place()
         on_every_desktop(w, self.every_desktop())
         w.show()
-        self.windows[pet] = (w, size, chase)
+        self.windows[pet] = (w, size, chase, pace)
 
     def bring_home(self, pet):
         self.windows.pop(pet)[0].dispose()
 
-    def configure(self, pet, size, chase):
-        w, was_size, was_chase = self.windows[pet]
+    def configure(self, pet, size, chase, pace):
+        w, was_size, was_chase, was_pace = self.windows[pet]
         if size != was_size:
             w.set_size(size)
         if chase != was_chase:
             w.set_chase(chase)
-        self.windows[pet] = (w, size, chase)
+        if pace != was_pace:
+            w.set_pace(pace)
+        self.windows[pet] = (w, size, chase, pace)
 
     def perform(self, pet, action):
         self.windows[pet][0].perform(action)

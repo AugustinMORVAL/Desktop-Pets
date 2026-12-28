@@ -21,16 +21,16 @@ class FakeStage:
     def __init__(self):
         self.out, self.calls = set(), []
 
-    def let_out(self, pet, size, chase):
+    def let_out(self, pet, size, chase, pace):
         self.out.add(pet)
-        self.calls.append(("let_out", pet, size, chase))
+        self.calls.append(("let_out", pet, size, chase, pace))
 
     def bring_home(self, pet):
         self.out.remove(pet)
         self.calls.append(("bring_home", pet))
 
-    def configure(self, pet, size, chase):
-        self.calls.append(("configure", pet, size, chase))
+    def configure(self, pet, size, chase, pace):
+        self.calls.append(("configure", pet, size, chase, pace))
 
     def perform(self, pet, action):
         self.calls.append(("perform", pet, action))
@@ -96,18 +96,33 @@ def test_first_launch_lets_the_first_pet_out():
 def test_size_round_trips_string_store_and_reaches_pets_out():
     s, store, stage = shop(active="cat")
     s.set_size(0.6)
-    assert store["scale"] == "0.6" and ("configure", "cat", 0.6, True) in stage.calls
+    assert store["scale"] == "0.6" and ("configure", "cat", 0.6, True, "balanced") in stage.calls
     again, _, stage = shop(store)
     assert again.size == 0.6
     again.toggle("pony")
-    assert ("let_out", "pony", 0.6, True) in stage.calls
+    assert ("let_out", "pony", 0.6, True, "balanced") in stage.calls
 
 
 def test_chase_false_string_is_false():
     s, store, stage = shop(DictStore(active="cat", chase="false"))
-    assert s.chase is False and stage.calls[0] == ("let_out", "cat", 0.45, False)
+    assert s.chase is False and stage.calls[0] == ("let_out", "cat", 0.45, False, "balanced")
     s.set_chase(True)
-    assert store["chase"] == "true" and ("configure", "cat", 0.45, True) in stage.calls
+    assert store["chase"] == "true" and ("configure", "cat", 0.45, True, "balanced") in stage.calls
+
+
+def test_pace_is_saved_and_leaves_chase_as_it_was():
+    s, store, stage = shop(active="cat")
+    assert s.pace == "balanced" and "pace" not in store
+    s.set_pace("calm")
+    assert store["pace"] == "calm" and stage.calls[-1] == ("configure", "cat", 0.45, True, "calm")
+    assert s.chase is True and "chase" not in store
+    again, _, stage = shop(store)
+    assert again.pace == "calm" and stage.calls[0] == ("let_out", "cat", 0.45, True, "calm")
+
+
+@pytest.mark.parametrize("stored", ["hyper", "", ["calm", "playful"]])
+def test_unknown_pace_is_balanced(stored):
+    assert shop(DictStore(pace=stored))[0].pace == "balanced"
 
 
 def test_interact_reaches_every_pet_out():

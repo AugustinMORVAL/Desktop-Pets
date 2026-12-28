@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
 from market import MarketError, origin
 from pet_file import is_pet_file, load as load_pet_file
-from pet_life import SCREEN_FPS
+from pet_life import PACES, SCREEN_FPS
 from sheet_prompt import AI_TOOLS, BASE, prefills, sheet_prompt, tool_url
 from shop import FamilyError
 from version import __version__
@@ -427,7 +427,8 @@ class Switch(QAbstractButton):
     def paintEvent(self, _):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
-        hover = self.underMouse()
+        qp.setOpacity(1.0 if self.isEnabled() else 0.4)
+        hover = self.underMouse() and self.isEnabled()
         k = 14 if hover else 12  # the knob grows a little under the mouse, as on Windows
         if self.isChecked():
             qp.setPen(Qt.NoPen)
@@ -1710,6 +1711,23 @@ def cast_tiles(hub, tiles):
             t.set_pet(pet)
 
 
+def segments(page, options, slot):
+    """Buttons side by side, one of them on: options is {name: value}; slot(value) runs on a click.
+    Returns (the widget, its QButtonGroup); each button has its .value."""
+    seg = QWidget()
+    lay = QHBoxLayout(seg)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(0)
+    buttons = QButtonGroup(page)
+    for name, value in options.items():
+        b = button(name, "seg", lambda _=False, v=value: slot(v), QToolButton)
+        b.setCheckable(True)
+        b.value = value
+        buttons.addButton(b)
+        lay.addWidget(b)
+    return seg, buttons
+
+
 class PlayPage(QWidget):
     # what each tile says, what it asks every pet out to do, and the animation its pet shows
     INTERACTIONS = (("Call", "call", "run"), ("Treat", "treat", "sit"), ("Play", "play", "play"), ("Nap", "nap", "sleep"))
@@ -1730,9 +1748,13 @@ class PlayPage(QWidget):
 
         lay.addWidget(label("Behaviour", "section"))
         box = group()
+        seg, self.paces = segments(self, {p.capitalize(): p for p in PACES}, hub.shop.set_pace)
+        add_row(box, setting("Pace", "Calm pets stroll, sit and nap. Playful ones dash about.", seg))
         self.chase = Switch(hub.shop.chase)
         self.chase.toggled.connect(hub.shop.set_chase)
-        add_row(box, setting("Chase the mouse", "Wave the mouse quickly near a pet and it runs after it.", self.chase))
+        row = setting("Chase the mouse", "Wave the mouse quickly near a pet and it runs after it.", self.chase)
+        self.chase_line = row.findChild(QLabel, "rowSub")
+        add_row(box, row)
         self.desktops = None
         if desktops:
             enabled, set_enabled = desktops
@@ -1740,17 +1762,7 @@ class PlayPage(QWidget):
             self.desktops.toggled.connect(set_enabled)
             add_row(box, setting("Follow me to every desktop", "Pets show on all your desktops and over full-screen "
                                  "apps. Off: they stay on the desktop they are on.", self.desktops))
-        seg = QWidget()
-        seg_lay = QHBoxLayout(seg)
-        seg_lay.setContentsMargins(0, 0, 0, 0)
-        seg_lay.setSpacing(0)
-        self.sizes = QButtonGroup(self)
-        for name, scale in sizes.items():
-            b = button(name, "seg", lambda _=False, s=scale: hub.shop.set_size(s), QToolButton)
-            b.setCheckable(True)
-            b.scale = scale
-            self.sizes.addButton(b)
-            seg_lay.addWidget(b)
+        seg, self.sizes = segments(self, sizes, hub.shop.set_size)
         add_row(box, setting("Size", "How big pets are drawn on screen.", seg))
         lay.addWidget(box)
         lay.addStretch()
@@ -1763,8 +1775,14 @@ class PlayPage(QWidget):
         self.chase.blockSignals(True)
         self.chase.setChecked(shop.chase)
         self.chase.blockSignals(False)
+        calm = shop.pace == "calm"
+        self.chase.setEnabled(not calm)
+        self.chase_line.setText("Calm pets don't chase. Pick another pace to use this." if calm
+                                else "Wave the mouse quickly near a pet and it runs after it.")
         for b in self.sizes.buttons():
-            b.setChecked(abs(b.scale - shop.size) < 1e-3)
+            b.setChecked(abs(b.value - shop.size) < 1e-3)
+        for b in self.paces.buttons():
+            b.setChecked(b.value == shop.pace)
         cast_tiles(self.hub, self.tiles)
 
     def tick(self, i):

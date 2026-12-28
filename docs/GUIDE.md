@@ -64,7 +64,10 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   prompt or click **ChatGPT ↗** (opens with the prompt typed in, the photo ready to paste),
   **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
   the image the AI makes.
-- **Play:** Call, Treat, Play, Nap for every pet that is out; Chase on/off; Size.
+- **Play:** Call, Treat, Play, Nap for every pet that is out; Pace; Chase on/off; Size.
+  **Pace** is for all your pets: *Calm* ones stroll, sit and nap, and never run, hop or chase on their own; *Playful*
+  ones dash about; *Balanced* (the default) is in between. Chase is greyed out while they are calm, and comes back as
+  you left it. They still answer Call, Treat, Play and Nap.
   On a Mac, **Follow me to every desktop** (on by default) shows the pets on all your desktops (Spaces) and over
   full-screen apps; off, they stay on the desktop they are on. Windows always shows them on every virtual desktop.
 - **Settings:** the sidebar turns into its sections (**Back** returns to where you were):
@@ -123,7 +126,7 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
   optionally, a species: one you have (Dog, Cat…), or a new one (e.g. Pokémon).
   **Edit frames ↗** carries on in the window's Add a pet page, with its frames open to edit.
 - **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
-  **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse).
+  **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse; not while their pace is Calm).
 - **Size:** from one paw (Tiny) to four paws (Large).
 
 ## Playing with a pet on screen

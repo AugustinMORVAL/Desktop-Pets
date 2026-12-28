@@ -54,6 +54,14 @@ class Sleep:
     length: float
 
 
+# How lively pets are: what each thing they may choose weighs, against "balanced"
+PACES = {
+    "calm": {"wander": 0.6, "dash": 0, "zoomies": 0, "hop": 0, "play": 0.4, "sit": 2, "nap": 4},
+    "balanced": {},
+    "playful": {"idle": 0.6, "dash": 2.5, "zoomies": 3, "hop": 2.5, "play": 2, "nap": 0.4},
+}
+CALM_STEP = 0.75  # a calm pet's walk, against its usual one
+
 MAX_STEP = 20.0  # safety net: no step lasts longer
 
 # ms between ticks a pet asks for: moving or held, animating in place or watching the cursor, resting
@@ -89,6 +97,18 @@ def distractible(kind) -> bool:
             return True
         case Airborne() | Chase() | Sleep():
             return False
+
+
+def lively(kind) -> bool:
+    """Whether a planned step is one a calm pet wouldn't choose (only a chase defers what comes next)."""
+    match kind:
+        case Move():
+            return kind.gait == "run"
+        case Airborne():
+            return kind.launch is not None
+        case Chase() | Deferred():
+            return True
+    return False
 
 
 # How fast each animation runs through its frames on screen (frames a second), as the behaviours below play them:
@@ -219,6 +239,7 @@ class Command:
 class Configure:
     size: float | None = None
     chase: bool | None = None
+    pace: str | None = None  # a PACES key
 
 
 @dataclass(frozen=True)
@@ -247,13 +268,14 @@ RED, ORANGE, PINK, PURPLE, BLUE = (230, 80, 60), (240, 170, 40), (240, 90, 130),
 class PetLife:
     """Everything a pet does on screen. Time only moves through advance(dt); every draw goes through rng."""
 
-    def __init__(self, frame_size, world, *, size, chase, rng):
+    def __init__(self, frame_size, world, *, size, chase, rng, pace="balanced"):
         if not frame_size[0] or not frame_size[1]:
             raise ValueError(f"empty frame size {frame_size}")
         self.src_w, self.src_h = frame_size
         self.rng = rng
         self.world = world
         self.chase_enabled = chase
+        self.pace = pace
         self.set_size(size)
         self.t = 0.0
 
@@ -335,11 +357,13 @@ class PetLife:
                 self.press_pos = None
             case Command(kind):
                 {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap}[kind]()
-            case Configure(size, chase):
+            case Configure(size, chase, pace):
                 if size is not None:
                     self.set_size(size)
                 if chase is not None:
                     self.chase_enabled = chase
+                if pace is not None and pace != self.pace:
+                    self.set_pace(pace)
         return self.frame()
 
     def frame(self):
@@ -355,10 +379,18 @@ class PetLife:
         s = self.step
         if self.held or self.airborne or isinstance(s, (Move, Chase)):
             return QUICK
-        watching = self.chase_enabled and self.cursor_speed > 100 and self.cursor_distance() < self.k(900)
+        watching = self.chases() and self.cursor_speed > 100 and self.cursor_distance() < self.k(900)
         if watching or s is None or (isinstance(s, Pose) and s.fps >= 8):
             return SMOOTH
         return SLOW
+
+    def chases(self):
+        return self.chase_enabled and self.pace != "calm"
+
+    def set_pace(self, pace):
+        self.pace = pace
+        if pace == "calm" and any(lively(s) for s in (self.step, *self.queue)):
+            self.interrupt(self.land_steps if self.airborne else self.idle_steps)
 
     def set_frame_size(self, frame_size):
         """The frames were cut anew: same height on screen, new shape."""
@@ -506,16 +538,18 @@ class PetLife:
         if self.energy < 25 and self.rng.random() < 0.75:
             return self.nap_steps
         options = [
-            (self.idle_steps, 22),
-            (self.wander_steps, 30),
-            (lambda r: self.wander_steps(r, fast=True), 7 if self.energy > 40 else 2),
-            (self.zoomies_steps, 4 if self.energy > 60 else 0),
-            (self.sit_steps, 16),
-            (lambda r: self.sit_steps(self.play_steps(r)), 7),
-            (self.stretch_steps, 6),
-            (self.hop_steps, 5 if self.energy > 30 else 1),
-            (self.nap_steps, 3 if self.energy < 70 else 0),
+            ("idle", self.idle_steps, 22),
+            ("wander", self.wander_steps, 30),
+            ("dash", lambda r: self.wander_steps(r, fast=True), 7 if self.energy > 40 else 2),
+            ("zoomies", self.zoomies_steps, 4 if self.energy > 60 else 0),
+            ("sit", self.sit_steps, 16),
+            ("play", lambda r: self.sit_steps(self.play_steps(r)), 7),
+            ("stretch", self.stretch_steps, 6),
+            ("hop", self.hop_steps, 5 if self.energy > 30 else 1),
+            ("nap", self.nap_steps, 3 if self.energy < 70 else 0),
         ]
+        likes = PACES[self.pace]
+        options = [(fn, w * likes.get(name, 1)) for name, fn, w in options]
         x = self.rng.uniform(0, sum(w for _, w in options))
         for fn, w in options:
             x -= w
@@ -572,7 +606,8 @@ class PetLife:
             case Pose():
                 return s.anim, s.frames, s.fps, 0.0
             case Move():
-                return s.gait, RANGE6, s.fps, s.speed
+                k = CALM_STEP if self.pace == "calm" and s.gait == "walk" else 1
+                return s.gait, RANGE6, s.fps * k, s.speed * k
             case Chase():
                 if abs(self.world.cursor[0] - self.x) > self.k(320):
                     return "run", RANGE6, 15, RUN
@@ -688,7 +723,7 @@ class PetLife:
 
     def curiosity(self, c, dt):
         self.chase_cooldown = max(0.0, self.chase_cooldown - dt)
-        if not self.chase_enabled or self.chase_cooldown > 0:
+        if not self.chases() or self.chase_cooldown > 0:
             self.interest = 0
             return
         dist = self.cursor_distance()

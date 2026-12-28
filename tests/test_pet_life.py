@@ -1,7 +1,9 @@
 import random
 
-from pet_life import (QUICK, SLOW, SMOOTH, Command, Move, PetLife, PointerDown, PointerMove, PointerUp, Rect,
-                      Routine, World)
+import pytest
+
+from pet_life import (QUICK, SLOW, SMOOTH, WALK, Airborne, Chase, Command, Configure, Move, PetLife, PointerDown,
+                      PointerMove, PointerUp, Rect, Routine, Sleep, World)
 
 LEFT = Rect(0, 0, 1919, 1040)       # floor at y = 1040
 RIGHT = Rect(1920, 0, 3839, 1400)   # a lower monitor to its right
@@ -393,3 +395,104 @@ def test_cursor_speed_does_not_depend_on_the_tick_rate():
             life.advance(dt, world((i * dt * 1000, 0)))  # 1000 px/s
         speeds.append(life.cursor_speed)
     assert all(abs(s - 1000) < 20 for s in speeds), speeds
+
+
+# ---------------------------------------------------------------- pace
+def at_pace(pace, seed=1):
+    life = make(seed)
+    settle(life)
+    life.handle(Configure(pace=pace), world())
+    return life
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_calm_pet_never_runs_hops_or_chases_on_its_own(seed):
+    life = at_pace("calm", seed)
+    run(life, 2)  # a hop it was in the middle of
+    frames = run(life, 300) + run(life, 10, wave_near(life))
+    assert not any(f.sprite[0] in ("run", "jump") for f in frames) and not has(frames, "!", ORANGE)
+    assert any(f.sprite[0] == "walk" for f in frames)  # but it does get about
+
+
+def test_chase_works_again_after_calm():
+    life = at_pace("calm")
+    assert not has(run(life, 3, wave_near(life)), "!", ORANGE)
+    life.handle(Configure(pace="balanced"), world())
+    assert has(run(life, 5, wave_near(life)), "!", ORANGE)
+
+
+def choices(pace, energy=65):
+    """How often each behaviour is chosen, by the first things it plans."""
+    life = at_pace(pace)
+    life.energy = energy
+    count = {"run": 0, "hop": 0, "nap": 0, "sit": 0}
+    for _ in range(3000):
+        steps = life.choose()(Routine("stand")).steps
+        count["run"] += any(isinstance(s, Move) and s.gait == "run" for s in steps)
+        count["hop"] += any(isinstance(s, Airborne) for s in steps)
+        count["nap"] += any(isinstance(s, Sleep) for s in steps)
+        count["sit"] += any(getattr(s, "anim", None) == "sit" for s in steps)
+    return count
+
+
+def test_paces_change_how_often_pets_run_hop_sit_and_nap():
+    calm, balanced, playful = choices("calm"), choices("balanced"), choices("playful")
+    assert calm["run"] == calm["hop"] == 0
+    assert playful["run"] > 1.5 * balanced["run"] and playful["hop"] > 1.5 * balanced["hop"]
+    assert calm["nap"] > 2 * balanced["nap"] > 0 and calm["sit"] > balanced["sit"]
+
+
+def test_balanced_is_the_default_and_weighs_what_it_always_did():
+    life = make()
+    assert life.pace == "balanced"
+    life.energy = 65
+    seen = []
+    life.rng.uniform = lambda lo, hi: seen.append(hi) or hi
+    life.choose()
+    assert seen == [22 + 30 + 7 + 4 + 16 + 7 + 6 + 5 + 3]
+
+
+def test_turning_calm_stops_a_chase_and_a_run_at_once():
+    life = make(seed=3)
+    settle(life)
+    run(life, 3, wave_near(life), every=lambda life: isinstance(life.step, Chase) and setattr(life, "seen", True))
+    assert life.seen
+    for start in (life.chase_steps, life.zoomies_steps, lambda r: life.wander_steps(r, fast=True), life.hop_steps):
+        life.handle(Configure(pace="balanced"), world())
+        life.interrupt(start)
+        life.handle(Configure(pace="calm"), world())
+        assert not any(f.sprite[0] in ("run", "jump") for f in run(life, 5))
+
+
+def test_turning_calm_in_mid_air_lands_first_then_stays_calm():
+    screens = (Rect(0, 0, 1919, 1040), Rect(1920, 0, 3839, 900))
+    life = walking(screens, 1800, 3000, gait="run", speed=430)
+    while not life.airborne:
+        life.advance(DT, world(screens=screens))
+    life.handle(Configure(pace="calm"), world(screens=screens))
+    run(life, 2, world(screens=screens))
+    assert not life.airborne and not isinstance(life.step, Move)
+
+
+def test_calm_walk_is_slower_from_the_moment_it_is_chosen():
+    life = walking((LEFT,), 300, 1800, speed=WALK)
+    life.advance(DT, world())
+    speeds = []
+    for pace in ("balanced", "calm"):
+        life.handle(Configure(pace=pace), world())
+        x = life.x
+        run(life, 1)
+        speeds.append(life.x - x)
+    assert 0.6 < speeds[1] / speeds[0] < 0.9
+
+
+def test_calm_pet_still_does_what_it_is_asked():
+    for ask, anim in (("call", "run"), ("treat", "jump"), ("play", "play"), ("nap", "sleep")):
+        life = at_pace("calm")
+        run(life, 2)
+        life.x = 300
+        life.interrupt(life.idle_steps)
+        there = world((800, LEFT.bottom - 5))
+        life.handle(Command(ask), there)
+        assert any(f.sprite[0] == anim for f in run(life, 6, there)), ask
+        assert ask != "call" or abs(life.x - 800) < life.k(60)
