@@ -19,10 +19,11 @@ from pathlib import Path
 from PySide6.QtCore import (QDateTime, QElapsedTimer, QEvent, QFile, QObject, QPoint, QPointF, QRectF, QSettings, QSize,
                             QStandardPaths, Qt, QTimer, QUrl)
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter,
+from PySide6.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
+                           QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMenu, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMenu, QScrollArea, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
 
 import autostart
 import catalogue
@@ -324,6 +325,12 @@ QToolButton#small {
     color: #6b4226; background: #fffaf0; border: 2px solid #ecd6b3;
     padding: 2px 9px; font-size: 11px; border-radius: 10px;
 }
+QScrollArea, QWidget#shelves { background: transparent; border: none; }
+QScrollBar:vertical { background: transparent; width: 8px; margin: 2px 2px 2px 0; }
+QScrollBar::handle:vertical { background: #d9b48a; border-radius: 3px; min-height: 28px; }
+QScrollBar::handle:vertical:hover { background: #b9794a; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 """
 # (emoji, label, Pet.perform action or "chase" toggle)
 INTERACTIONS = (("🔔", "Call", "call"), ("🍪", "Treat", "treat"), ("🧶", "Play", "play"),
@@ -335,6 +342,9 @@ CARD_W, PET_H, CARD_H = 74, 56, 88  # PET_H: where the shelf runs; the price tag
 TAG_W, TAG_H = 62, 18
 SHELF = 7
 AWNING = 24
+PANEL_W = 414
+SHELVES_H = 350  # the most the shelves take, whatever the number of pets: a cut-off row says there is more
+PAPER = QColor(255, 244, 222)  # the pop-up's background
 WOOD, WOOD_DARK = QColor(196, 138, 88), QColor(140, 92, 52)
 INK, INK_SOFT = QColor(90, 52, 25), QColor(160, 120, 85)
 TAG_ON, TAG_OFF, TAG_EDGE = QColor(255, 214, 110), QColor(255, 250, 238), QColor(200, 150, 90)
@@ -902,6 +912,69 @@ def toggle_focus(focus):
     focus.stop() if focus.state == "focus" else focus.start(time.time())
 
 
+class Shelves(QWidget):
+    """The shelves of the pop-up: a grid of cards, a wooden board drawn under each row."""
+
+    def __init__(self):
+        super().__init__(objectName="shelves")
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(14, 0, 6, 4)  # the scroll bar goes in the right margin
+        self.grid.setHorizontalSpacing(4)
+        self.grid.setVerticalSpacing(2)
+        self.grid.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.setPen(Qt.NoPen)
+        left, right = 10, PANEL_W - 10
+        cards = [self.grid.itemAt(i).widget() for i in range(self.grid.count())]
+        for y in sorted({c.geometry().top() + PET_H for c in cards if isinstance(c, PetCard)}):
+            qp.setBrush(WOOD_DARK)
+            qp.drawRoundedRect(QRectF(left, y, right - left, SHELF), 2, 2)
+            qp.setBrush(WOOD)
+            qp.drawRoundedRect(QRectF(left, y, right - left, SHELF - 2), 2, 2)
+            for bx in (left + 10, right - 16):  # brackets
+                qp.setBrush(WOOD_DARK)
+                qp.drawPolygon([QPointF(bx, y + SHELF), QPointF(bx + 6, y + SHELF), QPointF(bx, y + SHELF + 7)])
+
+
+class ShelfScroll(QScrollArea):
+    """Shows some of the shelves; those above and below fade out at its edges."""
+    FADE = 16
+
+    def __init__(self, shelves):
+        super().__init__(widgetResizable=True)
+        self.setWidget(shelves)
+        self.setFixedWidth(PANEL_W)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.viewport().setAutoFillBackground(False)
+        self.edges = QWidget(self)
+        self.edges.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.edges.paintEvent = self.paint_edges
+        bar = self.verticalScrollBar()
+        bar.valueChanged.connect(self.edges.update)
+        bar.rangeChanged.connect(self.edges.update)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.edges.setGeometry(4, 0, PANEL_W - 14, self.height())
+        self.edges.raise_()
+
+    def paint_edges(self, _):
+        qp, bar = QPainter(self.edges), self.verticalScrollBar()
+        clear = QColor(PAPER)
+        clear.setAlpha(0)
+        w, h = self.edges.width(), self.edges.height()
+        for more, edge, inside in ((bar.value() > 0, 0, self.FADE), (bar.value() < bar.maximum(), h, h - self.FADE)):
+            if more:
+                g = QLinearGradient(0, edge, 0, inside)
+                g.setColorAt(0, PAPER)
+                g.setColorAt(1, clear)
+                qp.fillRect(0, min(edge, inside), w, self.FADE, g)
+        qp.end()
+
+
 class PetsPanel(QWidget):
     """Pet-shop panel under the menu-bar icon. Stays open until Esc or a click outside.
     Shows the Shop; every click is a Shop command, and the shelf re-reads the Shop when it changes."""
@@ -915,13 +988,13 @@ class PetsPanel(QWidget):
         self.clock = QElapsedTimer()
         self.clock.start()
 
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, AWNING + 16, 14, 14)
-        lay.setSpacing(6)
+        top = QVBoxLayout(self)
+        top.setContentsMargins(0, AWNING + 16, 0, 14)
+        top.setSpacing(6)
 
         self.sign = QLabel("🐾 Pet Shop", objectName="sign")
-        lay.addWidget(self.sign, alignment=Qt.AlignHCenter)
-        lay.addSpacing(6)
+        top.addWidget(self.sign, alignment=Qt.AlignHCenter)
+        top.addSpacing(6)
 
         # shelves: the user's families first, then the pets by species;
         # a pet walks while out on screen and sits faded while home
@@ -931,14 +1004,18 @@ class PetsPanel(QWidget):
         self.small_looks = {}   # the same, smaller, for family spots
         self.frame_i = 0
         self.shape = None
-        self.grid = QGridLayout()
-        self.grid.setHorizontalSpacing(4)
-        self.grid.setVerticalSpacing(2)
+        self.shelves = Shelves()
+        self.grid = self.shelves.grid
         self.new_slot = PetCard()
         self.new_slot.clicked.connect(self.new_pet)
         self.new_family = FamilyCard()
         self.new_family.clicked.connect(lambda: self.to_window("families"))
-        lay.addLayout(self.grid)
+        self.scroll = ShelfScroll(self.shelves)
+        top.addWidget(self.scroll)
+        lay = QVBoxLayout()  # always in sight, however many pets there are
+        lay.setContentsMargins(14, 0, 14, 0)
+        lay.setSpacing(6)
+        top.addLayout(lay)
         row = QHBoxLayout()
         row.setSpacing(4)
         row.addStretch()
@@ -1064,9 +1141,10 @@ class PetsPanel(QWidget):
         while self.grid.count():
             w = self.grid.takeAt(0).widget()
             if w not in (self.new_slot, self.new_family):
+                w.hide()  # deleted a little later: not drawn over the new ones meanwhile
                 w.deleteLater()
         self.family_cards = {f: self.make_family_card(f) for f in families}
-        self.cards = {}
+        before, self.cards = self.cards, {}
         row = 0
 
         def shelf(title, cards):
@@ -1082,8 +1160,26 @@ class PetsPanel(QWidget):
             for p in pets:
                 self.cards[p] = self.make_card(p)
             shelf(title, [self.cards[p] for p in pets] + [self.new_slot] * (i == len(sections) - 1))
-        self.adjustSize()
+        for i in range(self.grid.count()):
+            self.grid.itemAt(i).widget().show()  # now, or the grid would leave them out of its height
+        self.fit()
+        self.shelves.update()
         self.update()
+        added = [p for p in self.cards if p not in before]
+        if before and added:  # bring a new pet into sight, once it has its place
+            QTimer.singleShot(0, self, lambda: added[-1] in self.cards and self.scroll.ensureWidgetVisible(self.cards[added[-1]]))
+
+    def fit(self, screen=None):
+        """As tall as its shelves need, up to SHELVES_H, or less on a small screen: then they scroll."""
+        self.grid.activate()
+        need = self.grid.sizeHint().height()
+        self.scroll.setFixedHeight(min(need, SHELVES_H))
+        self.adjustSize()
+        if screen:
+            over = self.height() - (screen.height() - 16)
+            if over > 0:
+                self.scroll.setFixedHeight(max(CARD_H, self.scroll.height() - over))
+                self.adjustSize()
 
     def make_card(self, pet):
         card = PetCard(pet)
@@ -1152,7 +1248,7 @@ class PetsPanel(QWidget):
         qp.setRenderHint(QPainter.Antialiasing)
         body = QPainterPath()
         body.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 16, 16)
-        qp.fillPath(body, QColor(255, 244, 222, 250))
+        qp.fillPath(body, PAPER)
         qp.setClipPath(body)
         qp.setPen(Qt.NoPen)
         # shop awning: red and cream stripes with a scalloped edge
@@ -1167,18 +1263,8 @@ class PetsPanel(QWidget):
         qp.setPen(QPen(QColor(120, 80, 45), 1.5))
         for x in (sg.left() + 14, sg.right() - 14):
             qp.drawLine(QPointF(x, AWNING - 4), QPointF(x, sg.top() + 3))
-        left = self.layout().contentsMargins().left() - 4
-        right = self.width() - left
+        left, right = 10, self.width() - 10
         qp.setPen(Qt.NoPen)
-        # wooden shelves under the pets
-        for y in sorted({c.geometry().top() + PET_H for c in self.findChildren(PetCard)}):
-            qp.setBrush(WOOD_DARK)
-            qp.drawRoundedRect(QRectF(left, y, right - left, SHELF), 2, 2)
-            qp.setBrush(WOOD)
-            qp.drawRoundedRect(QRectF(left, y, right - left, SHELF - 2), 2, 2)
-            for bx in (left + 10, right - 16):  # brackets
-                qp.setBrush(WOOD_DARK)
-                qp.drawPolygon([QPointF(bx, y + SHELF), QPointF(bx + 6, y + SHELF), QPointF(bx, y + SHELF + 7)])
         # pegboard behind the toys
         pegs = self.findChildren(PegItem)
         if pegs:
@@ -1208,9 +1294,9 @@ class PetsPanel(QWidget):
     def popup_at(self, anchor):
         if self.clock.elapsed() - self.closed_at < 300:
             return  # this click is the one that just closed the panel
-        self.adjustSize()
         scr = QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()
         g = scr.availableGeometry()
+        self.fit(g)
         x = min(max(g.left() + 8, anchor.center().x() - self.width() // 2), g.right() - self.width() - 8)
         y = anchor.bottom() + 6 if anchor.center().y() < g.center().y() else anchor.top() - self.height() - 6
         self.move(x, max(g.top() + 4, y))
