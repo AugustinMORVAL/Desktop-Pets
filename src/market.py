@@ -439,7 +439,8 @@ class Market:
 
     @property
     def has_friends(self):
-        """Someone to ask the server about, as far as it last said: a friend, or a request either way."""
+        """Someone to ask the server about, as far as it last said: a friend, a request either way, or a code
+        given out, which the first request comes from."""
         return bool(self.creator_id) and self.prefs.value("market/friends", False) in (True, "true")
 
     def news(self, found, have=()):
@@ -448,7 +449,7 @@ class Market:
         requests = [f for f in found.requests if "r:" + f.id not in told]
         pets = [p for p in self._from_friends(found, have) if "p:" + p.id not in told]
         self._remember("market/told", found)
-        self.prefs.setValue("market/friends", bool(found.friends or found.requests or found.asked))
+        self.prefs.setValue("market/friends", bool(found.code or found.friends or found.requests or found.asked))
         return requests, pets
 
     def waiting(self, found, have=()):

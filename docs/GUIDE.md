@@ -112,8 +112,8 @@ Share a pet with your friends only, and see what they share with you, on the **F
 3. Click **Share a pet** and pick one of yours. **Friends** is already chosen: all of them, or turn **All my friends** off and pick.
 
 - What your friends share with you is under **From friends**. A new pet or a request also shows as a notification: click
-  it to see the pet's card, then **Add to shop**. Once you have a friend or a request waiting, the app looks at startup
-  and every 30 minutes. Before that, it looks when you open the Friends page.
+  it to see the pet's card, then **Add to shop**. Once you have a friend code, the app looks at startup and every
+  30 minutes.
 - A dot on the menu-bar (tray) icon means something new: click the icon to see it.
 - You can change who sees a pet at any time: **Share** on its card. From **Everyone** to **Friends**, it leaves the marketplace.
 - **Remove** a friend, or **Stop sharing**, and they no longer see the pet. If they had already added it, they keep it.

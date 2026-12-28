@@ -323,6 +323,8 @@ def test_news_is_told_once_across_restarts():
     assert again.news(found) == ([eva], []) and again.waiting(found) == (1, 1)  # and asked again; the pet isn't new
     again.news(market.Friends())
     assert not again.has_friends
+    again.news(market.Friends("K7MPQ3XWRT"))  # their first request may come any time
+    assert again.has_friends
 
 
 def test_several_things_make_one_notification():
