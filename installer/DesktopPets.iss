@@ -38,6 +38,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; Close a running copy before replacing its files; the [Run] entry starts the new one, so no restart here.
 CloseApplications=yes
 RestartApplications=no
+ChangesAssociations=yes
 SetupIconFile={#Root}\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -63,6 +64,14 @@ Source: "{#Root}\dist\DesktopPets\*"; DestDir: "{app}"; Flags: ignoreversion rec
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Registry]
+; double-clicking a .deskpet (pet file) opens it in the app; per-user like the rest, and written by updates too
+Root: HKA; Subkey: "Software\Classes\.deskpet"; ValueType: string; ValueName: ""; ValueData: "DesktopPets.PetFile"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\.deskpet\OpenWithProgids"; ValueType: string; ValueName: "DesktopPets.PetFile"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\DesktopPets.PetFile"; ValueType: string; ValueName: ""; ValueData: "Desktop Pets pet file"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\DesktopPets.PetFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"
+Root: HKA; Subkey: "Software\Classes\DesktopPets.PetFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
 
 [Run]
 ; postinstall without skipifsilent: a checkbox on the last page, and run anyway under /SILENT and /VERYSILENT.

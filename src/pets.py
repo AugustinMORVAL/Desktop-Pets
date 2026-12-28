@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCom
 
 import autostart
 import catalogue
+import pet_file
 import updater
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
 from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, unpack_any, why_not
@@ -1497,6 +1498,30 @@ def build_tray(app, root=None):
     return tray, panel
 
 
+class App(QApplication):
+    """Holds what the user asked for from outside (a pet file, or just the window) until the window exists."""
+
+    def __init__(self, args):
+        super().__init__(args)
+        self.hub = None
+        self.path = pet_file.in_args(args[1:])
+
+    def event(self, e):
+        if e.type() == QEvent.FileOpen:  # macOS: a file double-clicked in the Finder, whether the app was running or not
+            if pet_file.is_pet_file(e.file()):
+                self.show_window(e.file())
+            return True
+        return super().event(e)
+
+    def show_window(self, path=""):
+        if not self.hub:
+            self.path = path or self.path
+            return
+        self.hub.present()
+        if path:
+            self.hub.open_file(path)
+
+
 def main():
     if IS_WIN:
         try:  # crisp on high-DPI screens, own taskbar identity
@@ -1507,45 +1532,61 @@ def main():
     autostart.keep_up()
     QApplication.setOrganizationName("DesktopPets")
     QApplication.setApplicationName("DesktopPets")
-    app = QApplication(sys.argv)
+    app = App(sys.argv)
     app.setWindowIcon(QIcon(str(APP_ICON)))  # every window and the taskbar
     hide_dock_icon()
     app.setQuitOnLastWindowClosed(False)
-    if tell_running_copy():  # already running: that copy shows its window, this one leaves
+    if tell_running_copy(path=app.path):  # already running: that copy shows its window, this one leaves
         sys.exit(0)
+    # before the slow part: several files opened at once start several copies
+    server = listen_for_copies(app.show_window)  # noqa: F841 (kept alive until exit)
     tray, panel = build_tray(app)
-    server = listen_for_copies(panel.hub.present)  # noqa: F841 (kept alive until exit)
-    if autostart.BACKGROUND not in sys.argv:  # opened by hand (Start menu, search, double-click): show the window
-        panel.hub.present()
+    app.hub = panel.hub
+    if app.path or autostart.BACKGROUND not in sys.argv:  # opened by hand (Start menu, search, double-click)
+        app.show_window(app.path)
     sys.exit(app.exec())
 
 
 INSTANCE = "DesktopPets-" + (os.environ.get("USERNAME") or os.environ.get("USER") or "user")
 
 
-def tell_running_copy(name=INSTANCE):
-    """True if a copy is already running: it has been asked to show its window."""
+def tell_running_copy(name=INSTANCE, path=""):
+    """True if a copy is already running: it has been asked to show its window, and to open the pet file at `path`."""
     sock = QLocalSocket()
     sock.connectToServer(name)
     if not sock.waitForConnected(500):
         return False
-    sock.write(b"show")
+    sock.write(pet_file.ask(path))
     sock.flush()
-    sock.waitForBytesWritten(500)
+    sock.waitForBytesWritten(5000)  # Windows: until the other copy, maybe still starting, reads it
     sock.disconnectFromServer()
     return True
 
 
 def listen_for_copies(show, name=INSTANCE):
-    """Opening the app again while it runs calls show() here, like any normal app."""
+    """Opening the app again while it runs calls show(pet file or "") here, like any normal app."""
     QLocalServer.removeServer(name)  # a crashed copy's leftover socket file (macOS)
     server = QLocalServer()
 
+    def hear(conn):
+        said = bytearray()
+
+        def read():
+            said.extend(conn.readAll().data())
+            if len(said) > pet_file.MAX_ASK:
+                conn.abort()
+
+        def done():  # a copy says one thing, then leaves
+            if conn.bytesAvailable():
+                said.extend(conn.readAll().data())
+            conn.deleteLater()
+            show(pet_file.asked(bytes(said)))
+        conn.readyRead.connect(read)
+        conn.disconnected.connect(done)
+
     def accept():
         while server.hasPendingConnections():
-            conn = server.nextPendingConnection()
-            conn.disconnected.connect(conn.deleteLater)
-        show()
+            hear(server.nextPendingConnection())
     server.newConnection.connect(accept)
     server.listen(name)
     return server

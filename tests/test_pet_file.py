@@ -1,4 +1,5 @@
 import json
+import os
 import zipfile
 
 import pytest
@@ -135,3 +136,22 @@ def test_other_files_and_newer_ones_say_why(saved, stock, tmp_path):
     with pytest.raises(MarketError, match="newer"):
         pet_file.load(saved[1], stock)
     assert pet_file.is_pet_file("Ziggy.DESKPET") and not pet_file.is_pet_file("ziggy.webp")
+
+
+def test_the_pet_file_a_copy_is_started_with(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert pet_file.in_args(["--background", "Zoé's 宠物.DESKPET"]) == os.path.join(os.getcwd(), "Zoé's 宠物.DESKPET")
+    assert pet_file.in_args(["--background", "sheet.webp"]) == pet_file.in_args([]) == ""
+
+
+def test_what_a_second_copy_says(tmp_path):
+    path = str(tmp_path / "Zoé's 宠物.deskpet")
+    assert pet_file.asked(pet_file.ask(path)) == path
+    assert pet_file.ask() == b"show"  # what older versions say, and understand
+
+
+@pytest.mark.parametrize("said", [b"", b"show", b"open ", b"open pet.deskpet", b"open \xff\xfe", b"quit",
+                                  pet_file.ask(os.path.abspath("notes.txt")), pet_file.ask(os.path.abspath("cut.desk")),
+                                  pet_file.ask(os.path.abspath("x" * pet_file.MAX_ASK + ".deskpet"))])
+def test_anything_else_only_shows_the_window(said):
+    assert pet_file.asked(said) == ""

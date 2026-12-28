@@ -8,6 +8,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import traceback
@@ -16,7 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PIL import Image  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, QSettings, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QImage, QMouseEvent  # noqa: E402
+from PySide6.QtGui import QFileOpenEvent, QImage, QMouseEvent  # noqa: E402
+from PySide6.QtNetwork import QLocalSocket  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
 
@@ -25,10 +27,11 @@ errors = []
 sys.excepthook = lambda *e: errors.append("".join(traceback.format_exception(*e)))
 
 QCoreApplication.setOrganizationName("DesktopPetsSmoke")
-app = QApplication(sys.argv)
-QSettings().clear()  # the throwaway scope: what an earlier run left (families too) is forgotten
 import autostart  # noqa: E402
 import pets  # noqa: E402
+
+app = pets.App(sys.argv)
+QSettings().clear()  # the throwaway scope: what an earlier run left (families too) is forgotten
 
 ROOT = Path(__file__).resolve().parents[1]
 work = Path(tempfile.mkdtemp(prefix="pets-smoke-"))
@@ -645,13 +648,76 @@ def second_launch():
     check(not hub.isVisible(), "close: the window hides, the app goes on")
     name = f"DesktopPetsSmoke-{os.getpid()}"
     global server
-    server = pets.listen_for_copies(hub.present, name)
-    check(pets.tell_running_copy(name), "second launch: finds the running copy")
-    QTimer.singleShot(700, opened_again)
+    server = pets.listen_for_copies(app.show_window, name)
+    early = work / "smokey.deskpet"
+    app.sendEvent(app, QFileOpenEvent(str(early)))
+    check(app.path == str(early) and not hub.isVisible(), "double-click: a file that comes before the window is kept")
+    app.hub = hub
+    second_copy(name, [], lambda: hub.isVisible(), "shows the window", lambda: file_again(name))
+
+
+def second_copy(name, args, ready, what, then):
+    """A real second copy, up to where it leaves; then() once ready()."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import pets; "
+            "sys.exit(not pets.tell_running_copy(sys.argv[2], pets.pet_file.in_args(sys.argv[3:])))")
+    copy = subprocess.Popen([sys.executable, "-c", code, str(ROOT / "src"), name, *args], cwd=work)
+    left = [400]
+
+    def poll():
+        left[0] -= 1
+        if (copy.poll() is None or not ready()) and left[0] > 0:
+            QTimer.singleShot(50, poll)
+            return
+        check(copy.poll() == 0 and ready(), f"second launch: {what}")
+        then()
+    poll()
+
+
+def file_again(name):
+    hub, add = panel.hub, panel.hub.page["add"]
+    file = "Zoé's pet 宠物.deskpet"
+    shutil.copy(work / "smokey.deskpet", work / file)
+    before = panel.shop.names()
+    hub.open_card("honey")
+    hub.card.edit()
+    editing = hub.card
+    app.show_window(str(work / file))
+    check(hub.card is editing, "double-click: what is being edited is not lost")
+    editing.view()
+
+    def opened():
+        check(panel.shop.names() == before and not hub.card.add_btn.isHidden(), "double-click: never added by itself")
+        hub.card.reject()
+        add.reset()
+        second_copy(name, [file], lambda: hub.card and hub.card.draft, "opens the pet file's card", damaged)
+
+    def damaged():
+        hub.card.reject()
+        app.sendEvent(app, QFileOpenEvent(str(work / "gone.deskpet")))  # the way macOS does it
+        when(lambda: add.error.text(), lambda: (check("damaged" in add.error.text() and hub.card is None,
+                                                      "double-click: a missing file says so"), rude(name)))
+    when(lambda: hub.card and hub.card.draft, opened)
+
+
+def when(ready, then):
+    QTimer.singleShot(50, lambda: then() if ready() else when(ready, then))
+
+
+def rude(name):
+    """Clients that say nothing, or far too much: no crash, nothing opened."""
+    heard = []
+    global server, callers
+    server.close()
+    server = pets.listen_for_copies(heard.append, name)
+    callers = [QLocalSocket(), QLocalSocket()]
+    for sock, words in zip(callers, (b"", b"open /" + b"x" * 200_000 + b".deskpet")):
+        sock.connectToServer(name)
+        sock.write(words)
+    callers[0].disconnectFromServer()
+    when(lambda: len(heard) == 2, lambda: (check(heard == ["", ""], "second launch: nonsense opens nothing"), opened_again()))
 
 
 def opened_again():
-    check(panel.hub.isVisible(), "second launch: the running copy shows its window")
     check(autostart.command()[-1] == autostart.BACKGROUND, "login start: straight to the tray")
     app.quit()
 

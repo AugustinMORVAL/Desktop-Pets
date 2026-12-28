@@ -104,8 +104,9 @@ To send a pet without putting it on the marketplace, click it on the Pets page, 
 get a `.deskpet` file with its sprite sheet, name, species, frame edits, bio and the name you're shown as. Your key is
 never in it. Send it like any file; in a chat app, send it as a document.
 
-To open one, go to **Add a pet → Open a pet file**, or pick it from the pet shop's cardboard box on a Mac.
-From Add a pet, the pet's card opens first, to see everything it does and what its maker says about it.
+To open one, double-click it, go to **Add a pet → Open a pet file**, or pick it from the pet shop's cardboard box on a
+Mac. With a double-click or from Add a pet, the pet's card opens first, to see everything it does and what its maker says
+about it; **Add to shop** keeps it. Double-clicking needs the installed app, not a copy run from source.
 
 Only pets you made can be saved. A pet someone sent you stays theirs: it says who made it, and you can't share it or
 pass it on from the app.

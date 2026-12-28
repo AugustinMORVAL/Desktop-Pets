@@ -1397,7 +1397,8 @@ class AddPage(QWidget):
         lay.addStretch()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scrolling(body))
+        self.scroll = scrolling(body)
+        outer.addWidget(self.scroll)
         self.poll = QTimer(self, interval=100)
         self.poll.timeout.connect(self.check)
         self.reset()
@@ -1557,6 +1558,7 @@ class AddPage(QWidget):
         if self.failure is not None:
             self.pic.setText("That didn't work.")
             self.say(why_not(self.failure))
+            QTimer.singleShot(0, self, lambda: self.scroll.ensureWidgetVisible(self.error))  # once it has its place
             return
         if self.draft:
             self.show_draft(title_of(self.draft.suggested_name))
@@ -2482,6 +2484,16 @@ class Hub(QWidget):
 
     def card_closed(self):
         self.card = None
+
+    def open_file(self, path):
+        """A pet file opened from outside the app: its card, as from Add a pet. What is being edited is finished first."""
+        if self.page["add"].manager or (self.card and self.card.editing):
+            QTimer.singleShot(500, self, lambda: self.open_file(path))
+            return
+        if self.card:
+            self.card.done(0)
+        self.go("add")
+        self.page["add"].load(path)
 
     # the marketplace
     def origin(self, pet):
