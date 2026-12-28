@@ -7,6 +7,7 @@ from PIL import Image
 
 import extract_frames
 import market
+import pet_bio
 from catalogue import Catalogue
 from market import Market, MarketError, SharedPet
 
@@ -81,8 +82,10 @@ def test_share_sends_the_sheet_and_a_preview_and_remembers_the_listing(tmp_path,
     assert b'"note"' not in request.data and request.data.count(b"WEBP") == 2
     assert market.origin(folder) == {"id": "abc", "version": "v1", "creator": m.creator_id, "by": "Zoé"}
     assert extract_frames.config(folder)["note"] == "mine"
+    assert b'"bio": {}' in request.data
+    pet_bio.write(folder, {"text": "Steals socks"})
     m.share_pet(folder, "olive", "cat")  # again: the server is told which listing to update
-    assert b'"id": "abc"' in server.sent[1].data
+    assert b'"id": "abc"' in server.sent[1].data and b'"bio": {"text": "Steals socks"}' in server.sent[1].data
 
 
 def test_someone_elses_pet_is_not_shared_again(tmp_path, sheet):
@@ -102,6 +105,7 @@ def test_the_shelf_leaves_out_entries_that_make_no_sense():
                                               "families": [{"id": "f", "name": "Owls", "creator": "c", "by": "H",
                                                             "pets": ["1"]}, {}]}})
     pets, families = m.shelf()
+    assert pets[0].bio == {}  # a server from before bios
     assert [p.name for p in pets] == ["olive"] and families[0].pets == ("1",)
 
 
@@ -131,6 +135,17 @@ def test_a_downloaded_pet_is_cut_with_its_settings_and_says_who_made_it(tmp_path
     assert market.origin(folder) == {"id": "abc", "version": "v1", "creator": "them", "by": "Zoé"}
     assert extract_frames.config(folder).keys() == {"flip", "from"}
     assert extract_frames.up_to_date(folder)
+
+
+def test_a_shared_pets_bio_is_cleaned_and_kept(tmp_path, sheet):
+    listed = {"id": "abc", "name": "olive", "species": "cat", "version": "v1", "creator": "them", "by": "Zoé",
+              "downloads": 0, "config": {}, "bio": {"text": "a\u202eb" + "c" * 500, "likes": 3, "evil": "x"}}
+    m, _ = make_market({("GET", "/catalog"): {"pets": [listed, {**listed, "bio": "junk"}]},
+                        ("GET", "/sheet/abc/v1"): webp(sheet, tmp_path / "src" / "sheet.webp")})
+    (pet, junk), _ = m.shelf()
+    assert pet.bio == {"text": "a b" + "c" * 137} and junk.bio == {}
+    draft = m.download(pet, Catalogue(tmp_path / "pets", lambda p: False))
+    assert pet_bio.read(draft.folder) == pet.bio and market.origin(draft.folder)["by"] == "Zoé"
 
 
 def test_looking_at_a_pet_says_so_and_checks_its_sheet_like_a_download(tmp_path, sheet):

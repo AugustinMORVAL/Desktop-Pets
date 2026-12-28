@@ -8,6 +8,7 @@ const MAX_NEW_A_DAY = 100;  // new pets (and families), everyone together: a flo
 const MAX_FAMILY = 50;
 const LISTED = 500;       // ponytail: one request lists everything; add paging when there are more pets than this
 const NAME = /^[a-z0-9_]{1,40}$/;
+const BIO = { text: 140, character: 60, likes: 60 };  // the most characters of each; src/pet_bio.py has the same
 
 class Fail extends Error {
   constructor(status, message) {
@@ -61,6 +62,24 @@ function petConfig(raw) {
   return text;
 }
 
+/** What a pet's card says, as JSON; null when it says nothing. */
+function petBio(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Fail(400, "That pet's bio is damaged.");
+  const out = {};
+  for (const [key, most] of Object.entries(BIO)) {
+    if (raw[key] === undefined) continue;
+    if (typeof raw[key] !== "string") throw new Fail(400, "That pet's bio is damaged.");
+    const text = raw[key].replace(/\s+/g, " ").trim();
+    if ([...text].length > most) throw new Fail(400, "That pet's bio is too long.");
+    // what doesn't show can disguise the rest; U+200D joins emoji
+    if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}]/u.test(text.replaceAll("\u200d", ""))) {
+      throw new Fail(400, "That pet's bio has characters that can't be shared.");
+    }
+    if (text) out[key] = text;
+  }
+  return Object.keys(out).length ? JSON.stringify(out) : null;
+}
+
 async function webp(file, max, what) {
   if (!(file instanceof Blob) || file.size < 12 || file.size > max) throw new Fail(400, `${what} is missing or too big.`);
   const bytes = await file.arrayBuffer();
@@ -99,17 +118,19 @@ async function sharePet(request, env) {
   const name = folderName(meta.name), species = folderName(meta.species || meta.name);
   const maker = shown(meta.creator, "yourself");
   const config = petConfig(meta.config);
+  let bio = meta.bio === undefined ? undefined : petBio(meta.bio);
   const sheet = await webp(form.get("sheet"), MAX_SHEET, "The sprite sheet");
   const thumb = await webp(form.get("thumb"), MAX_THUMB, "The preview");
 
   // the listing this updates: the one the app remembers (it survives a rename), else the one with this name
   const find = (column, value) =>
-    env.DB.prepare(`SELECT id, name, version FROM pets WHERE creator_id = ? AND ${column} = ?`).bind(creator, value).first();
+    env.DB.prepare(`SELECT id, name, version, bio FROM pets WHERE creator_id = ? AND ${column} = ?`).bind(creator, value).first();
   const old = (typeof meta.id === "string" && (await find("id", meta.id))) || (await find("name", name));
   if (old && old.name !== name && (await find("name", name))) {
     throw new Fail(409, "You already share another pet with that name.");
   }
   if (!old) await roomForMore(env, "pets");
+  if (bio === undefined) bio = old?.bio ?? null;  // an app from before bios: it can't mean to erase this one
   await saveCreator(env, creator, maker);
 
   const id = old?.id ?? crypto.randomUUID();
@@ -117,12 +138,13 @@ async function sharePet(request, env) {
   await env.FILES.put(`sheet/${id}/${version}`, sheet);
   await env.FILES.put(`thumb/${id}/${version}`, thumb);
   if (old) {
-    await env.DB.prepare("UPDATE pets SET name = ?, species = ?, config = ?, version = ? WHERE id = ?")
-      .bind(name, species, config, version, id).run();
+    await env.DB.prepare("UPDATE pets SET name = ?, species = ?, config = ?, version = ?, bio = ? WHERE id = ?")
+      .bind(name, species, config, version, bio, id).run();
     await dropFiles(env, id, old.version);
   } else {
-    await env.DB.prepare("INSERT INTO pets (id, creator_id, name, species, config, version, created) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, creator, name, species, config, version, Date.now()).run();
+    await env.DB.prepare("INSERT INTO pets (id, creator_id, name, species, config, version, created, bio) "
+      + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, creator, name, species, config, version, Date.now(), bio).run();
   }
   return json({ id, version });
 }
@@ -164,7 +186,7 @@ async function removeFamily(env, id, creator) {
 // ---------------------------------------------------------------- reading
 async function catalog(env) {
   const pets = (await env.DB.prepare(
-    "SELECT p.id, p.name, p.species, p.config, p.version, p.downloads, c.id AS creator, c.name AS maker "
+    "SELECT p.id, p.name, p.species, p.config, p.version, p.downloads, p.bio, c.id AS creator, c.name AS maker "
     + "FROM pets p JOIN creators c ON c.id = p.creator_id ORDER BY p.created DESC LIMIT ?")
     .bind(LISTED).all()).results;
   const families = (await env.DB.prepare(
@@ -172,7 +194,7 @@ async function catalog(env) {
     + "ORDER BY f.created DESC LIMIT ?").bind(LISTED).all()).results;
   const listed = new Set(pets.map((p) => p.id));
   return json({
-    pets: pets.map(({ maker, config, ...p }) => ({ ...p, by: maker, config: JSON.parse(config) })),
+    pets: pets.map(({ maker, config, bio, ...p }) => ({ ...p, by: maker, config: JSON.parse(config), bio: JSON.parse(bio ?? "{}") })),
     families: families.map(({ maker, pets, ...f }) => ({ ...f, by: maker, pets: JSON.parse(pets).filter((id) => listed.has(id)) }))
       .filter((f) => f.pets.length),
   }, { "cache-control": "max-age=60" });
@@ -193,13 +215,13 @@ async function everything(env) {
   // whoever shared last comes first: that is what is left to look at
   const creators = (await env.DB.prepare("SELECT c.id, c.name FROM creators c LEFT JOIN pets p ON p.creator_id = c.id "
     + "GROUP BY c.id ORDER BY MAX(p.created) DESC").all()).results;
-  const pets = (await env.DB.prepare("SELECT id, creator_id, name, version, downloads FROM pets ORDER BY created DESC")
+  const pets = (await env.DB.prepare("SELECT id, creator_id, name, version, downloads, bio FROM pets ORDER BY created DESC")
     .all()).results;
   const families = (await env.DB.prepare("SELECT creator_id, name FROM families ORDER BY name").all()).results;
   return json({
     creators: creators.map((c) => ({
       ...c,
-      pets: pets.filter((p) => p.creator_id === c.id),
+      pets: pets.filter((p) => p.creator_id === c.id).map((p) => ({ ...p, bio: JSON.parse(p.bio ?? "{}") })),
       families: families.filter((f) => f.creator_id === c.id).map((f) => f.name),
     })),
   });
@@ -216,7 +238,7 @@ async function removeCreator(env, id) {
 // ---------------------------------------------------------------- backup and restore (backup.js)
 const TABLES = {  // a column added by a migration goes here too, or backups leave it out (test.js checks)
   creators: ["id", "name", "approved"],  // approved: no longer read; kept so no data is dropped
-  pets: ["id", "creator_id", "name", "species", "config", "version", "downloads", "created"],
+  pets: ["id", "creator_id", "name", "species", "config", "version", "downloads", "created", "bio"],
   families: ["id", "creator_id", "name", "pets", "created"],
 };
 

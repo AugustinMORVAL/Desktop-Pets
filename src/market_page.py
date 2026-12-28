@@ -17,7 +17,7 @@ from extract_frames import COLS
 from hub import (Hero, Opens, Strip, Switch, add_row, armed, button, choice, empty_state, group, label, page_body, pets_line,
                  plain, repolish, scrolling, setting, settings_group, tell)
 from market import MarketError, explore, kinds, local_name, origin, set_origin
-from pet_card import ActionShow, draw_standing, fit_height
+from pet_card import ActionShow, bio_lines, draw_standing, fit_height
 from pet_file import SUFFIX, save as save_pet_file
 from shop import FamilyError
 
@@ -203,7 +203,7 @@ class Neighbour(Opens, QFrame):
 
 
 class PetDetails(QDialog):
-    """A shared pet's card: doing what you pick in the shop window, its species, who made it and what else they share.
+    """A shared pet's card: doing what you pick in the shop window, its species, who made it, its bio and what else they share.
     The marketplace's preview only has it walking: the rest is fetched when it is first asked for."""
 
     WIDTH, NEIGHBOURS = 440, 4
@@ -251,6 +251,9 @@ class PetDetails(QDialog):
         facts.addWidget(label(f"·  {times}" + ("  ·  yours" if self.mine else ""), "rowSub"))
         facts.addStretch()
         lay.addLayout(facts)
+        self.lines = bio_lines(pet.bio)
+        for line in self.lines:
+            lay.addWidget(line)
 
         others = [p for p in page.pets if p.creator == pet.creator and p.id != pet.id]
         self.neighbours = [Neighbour(self, p) for p in others[:self.NEIGHBOURS]]
@@ -731,9 +734,9 @@ class ShareDialog(QDialog):
         lay.setContentsMargins(20, 20, 20, 20)
         lay.setSpacing(12)
         lay.addWidget(plain(f"Share {what}", "heroTitle", wordWrap=True))
-        lay.addWidget(label("Put it on the marketplace, where anyone with Desktop Pets can add it, or save it as a file "
+        lay.addWidget(label("Put it and its bio on the marketplace, where anyone with Desktop Pets can add it, or save it as a file "
                             "to send to someone yourself." if save else
-                            "It goes on the marketplace: anyone with Desktop Pets can add it to their screen.",
+                            "It goes on the marketplace, with its pets' bios: anyone with Desktop Pets can add it to their screen.",
                             "rowSub", wordWrap=True))
         self.strip = Strip(480, 80)
         lay.addWidget(self.strip, 0, Qt.AlignHCenter)

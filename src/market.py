@@ -14,10 +14,11 @@ import secrets
 import tempfile
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import extract_frames
+import pet_bio
 from catalogue import clean_name, title_of
 from updater import urlopen
 
@@ -48,6 +49,7 @@ class SharedPet:
     by: str
     downloads: int
     config: dict
+    bio: dict = field(default_factory=dict)
 
     @property
     def kind(self):
@@ -277,7 +279,8 @@ class Market:
         for p in data.get("pets") or []:
             try:
                 pets.append(SharedPet(str(p["id"]), clean_name(p["name"]), clean_name(p["species"]), str(p["version"]),
-                                      str(p["creator"]), str(p["by"]), int(p["downloads"]), dict(p["config"])))
+                                      str(p["creator"]), str(p["by"]), int(p["downloads"]), dict(p["config"]),
+                                      pet_bio.clean(p.get("bio"))))
             except (KeyError, TypeError, ValueError):
                 continue
         for f in data.get("families") or []:
@@ -295,8 +298,11 @@ class Market:
         """A shared pet as a new arrival, cut and ready for catalogue.adopt(). Raises MarketError or BadSheet.
         look: only to see what it does; the server doesn't count it as a download."""
         data = self.request("GET", f"/sheet/{pet.id}/{pet.version}" + "?look=1" * look)
-        return unpack(data, pet.name, pet.config,
-                      {"id": pet.id, "version": pet.version, "creator": pet.creator, "by": pet.by}, catalogue)
+        draft = unpack(data, pet.name, pet.config,
+                       {"id": pet.id, "version": pet.version, "creator": pet.creator, "by": pet.by}, catalogue)
+        if pet.bio:
+            pet_bio.write(draft.folder, pet.bio)
+        return draft
 
     # sharing
     def comes_with_app(self, folder):
@@ -322,7 +328,8 @@ class Market:
     def _share_pet(self, folder, name, species):
         found = self.check_yours(folder, name)
         sheet, preview, config = pack(folder)
-        meta = {"name": name, "species": species, "creator": self.name, "config": config, "agreed": True}
+        meta = {"name": name, "species": species, "creator": self.name, "config": config,
+                "bio": pet_bio.read(Path(folder)), "agreed": True}  # even with nothing to say: that clears the old one
         if found:
             meta["id"] = found["id"]
         self.key()

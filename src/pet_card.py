@@ -143,6 +143,13 @@ class ActionShow(QWidget):
         self.showcase.show_frame(self.hub.look(self.pet, self.anim, i, self.PET_H))
 
 
+def bio_lines(bio):
+    """What a pet's maker says about it, as labels."""
+    lines = [plain(bio["text"], "rowTitle", wordWrap=True)] if "text" in bio else []
+    return lines + [plain(f"{PetCard.ASKS[key][0]}: {bio[key]}", "rowSub", wordWrap=True)
+                    for key in ("character", "likes") if key in bio]
+
+
 class PetCard(QDialog):
     """The card of a pet you have: what it does, who made it, its bio. Edit turns it into the one place to change it:
     name, bio, frames, and Remove. Also a new arrival's (Draft), only to look at: then add() puts it in the shop."""
@@ -241,13 +248,7 @@ class PetCard(QDialog):
         self.by = plain(f"by {self.came['by']}" if self.theirs else "Came with the app" if self.bundled else
                         "Made by you", "rowSub")
         lay.addWidget(self.by)
-        bio = pet_bio.read(self.folder)
-        self.lines = []
-        if "text" in bio:
-            self.lines.append(plain(bio["text"], "rowTitle", wordWrap=True))
-        for key in ("character", "likes"):
-            if key in bio:
-                self.lines.append(plain(f"{self.ASKS[key][0]}: {bio[key]}", "rowSub", wordWrap=True))
+        self.lines = bio_lines(pet_bio.read(self.folder))
         for line in self.lines:
             lay.addWidget(line)
         self.edit_btn = button("Edit", "ghost", self.edit)

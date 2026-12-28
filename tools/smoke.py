@@ -60,7 +60,8 @@ def pretend_market(request, timeout):
         posted.append((request.get_method(), path, request.data))
         return io.BytesIO(json.dumps({"id": "mine", "version": "v1", "ok": True}).encode())
     if path == "/catalog":
-        pet = {"species": "raccoon", "version": "v1", "creator": "h", "by": "Zoé", "downloads": 2, "config": {}}
+        pet = {"species": "raccoon", "version": "v1", "creator": "h", "by": "Zoé", "downloads": 2, "config": {},
+               "bio": {"text": "Steals <b>socks</b>.", "likes": "bins"}}
         return io.BytesIO(json.dumps({
             "pets": [{**pet, "id": "p1", "name": "bandito"},
                      {**pet, "id": "p2", "name": "biscuit", "species": "dog", "downloads": 9}],
@@ -434,6 +435,8 @@ def market_listed():
     check(details.pet.id == "p1" and [n.pet.id for n in details.neighbours] == ["p2"],
           "market: a click on another pet shows its details")
     page.tick(1)
+    check([x.text() for x in details.lines] == ["Steals <b>socks</b>.", "Favourite thing: bins"],
+          "market: the details show its bio, as typed")
     global short
     short = details.height()
     check(not details.show_.showcase.strip.isNull() and not [p for p in asked if p.startswith("/sheet/")],
@@ -494,6 +497,8 @@ def market_added():
     check("by Zoé" in hub.page["pets"].rows["bandito"].sub.text(), "market: the pet says who made it")
     hub.open_card("bandito")
     hub.card.edit_btn.click()
+    check([x.text() for x in hub.card.lines] == ["Steals <b>socks</b>.", "Favourite thing: bins"],
+          "market: an added pet keeps its bio")
     check(not hub.card.edits, "card: someone else's words can't be changed")
     hub.card.view()
     check(hub.card.share_btn.isHidden(), "market: someone else's pet can't be shared")
@@ -629,6 +634,22 @@ def shared():
     check("on the marketplace" in hub.page["pets"].rows["smokey"].sub.text(), "share: the row says so")
     hub.open_card("smokey")
     check(hub.card.share_btn.text() == "Shared", "share: the card says so too")
+    hub.card.edit_btn.click()
+    hub.card.edits["text"].setText("Gave the socks back.")
+    hub.card.save_btn.click()
+    QCoreApplication.processEvents()
+    hub.card.share_btn.click()
+    dialog = hub.dialog
+    dialog.agree.setChecked(True)
+    check(dialog.share_btn.text() == "Update" and dialog.share_btn.isEnabled(), "share: a new bio can be sent")
+    dialog.share_btn.click()
+    settled(dialog.jobs, updated)
+
+
+def updated():
+    hub = panel.hub
+    check(b'"text": "Gave the socks back."' in posted[-1][2], "share: Update sends the new bio")
+    hub.dialog.share_btn.click()  # Done
     hub.card.done(0)
     hub.go("settings")
     hub.page["settings"].show_section("market")

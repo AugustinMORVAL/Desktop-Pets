@@ -1,4 +1,4 @@
-// The moderation page, served at /admin. Every name on it was typed by a stranger: textContent only, never innerHTML.
+// The moderation page, served at /admin. Every name and bio on it was typed by a stranger: textContent only, never innerHTML.
 export default `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,7 +14,8 @@ export default `<!DOCTYPE html>
   .card { background: #30271f; border: 1px solid #1a1511; border-radius: 8px; padding: 14px 16px; margin: 10px 0; }
   .head { display: flex; gap: 8px; align-items: center; } .head b { flex: 1; font-size: 16px; }
   .pets { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-  .pet { background: #221c17; border-radius: 8px; padding: 8px; text-align: center; min-width: 110px; }
+  .pet { background: #221c17; border-radius: 8px; padding: 8px; text-align: center; min-width: 110px; max-width: 220px;
+         overflow-wrap: anywhere; }
   .walk { margin: 0 auto 6px; animation: walk 0.7s steps(6) infinite; }
   .sub { color: #d6c6b4; font-size: 12px; } .warn { color: #ffcf70; font-size: 12px; }
   @keyframes walk { to { background-position-x: var(--end); } }
@@ -73,6 +74,7 @@ export default `<!DOCTYPE html>
     for (const p of c.pets) {
       const tile = el("div", "pet");
       tile.append(walker(p), el("div", "", p.name), el("div", "sub", p.downloads + " downloads"),
+                  ...["text", "character", "likes"].filter((k) => p.bio[k]).map((k) => el("div", "sub", k + ": " + p.bio[k])),
                   act("Remove", "danger", "DELETE", "/admin/pets/" + p.id, "Remove " + p.name + "?"));
       pets.append(tile);
     }
