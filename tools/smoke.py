@@ -129,6 +129,12 @@ def poke():
     # a family: let out from its spot on the shelf, it sends everyone else home
     shop.create_family("Pack", ["honey", "kuma", "mistigri"])
     check("Pack" in panel.family_cards, "a new family gets a spot on the shelf")
+    bar = panel.scroll.verticalScrollBar()
+    check(panel.scroll.height() <= pets.SHELVES_H and bar.maximum() > 0, "many pets: the shelves scroll")
+    room = QRect(0, 0, 1280, 560)
+    panel.fit(room)
+    check(panel.height() <= room.height(), "a small screen: the pop-up fits")
+    panel.fit()
     panel.family_cards["Pack"].click()
     check(set(shop.out()) == {"mistigri", "honey", "kuma"}, "letting a family out brings exactly its pets out")
     # rename, remove and a new arrival, through the shop's own cards
