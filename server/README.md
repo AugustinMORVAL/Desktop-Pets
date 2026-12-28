@@ -1,7 +1,8 @@
 # The marketplace server
 
 A Cloudflare Worker that stores what people share: D1 for who shared what, KV for the pictures
-([why](../docs/adr/0003-marketplace-on-cloudflare.md)). It fits the free plan.
+([why](../docs/adr/0003-marketplace-on-cloudflare.md)). A pet can be for everyone, or only for its maker's friends
+([how](../docs/adr/0004-friends-without-accounts.md)). It fits the free plan.
 
 ## Put it online (once, about 10 minutes)
 
@@ -31,6 +32,7 @@ From your own computer instead: `npx wrangler login`, then `ADMIN_KEY='your pass
 
 What people share is listed at once: nobody approves it first. Open `<address>/admin` and type the password to
 see it, newest first. **Remove** and **Remove creator** delete for good; a removed creator can still share again.
+Pets shared with friends only are there too, marked **Private**.
 
 ## Back up and restore
 
@@ -39,13 +41,18 @@ node backup.js save                 # every record and picture, into ~/DesktopPe
 node backup.js restore <folder>     # adds back what is missing; never overwrites
 ```
 
-Both use the password in `~/.desktop-pets-market-password` (or `ADMIN_KEY`). Keep backups out of this repository.
+Both use the password in `~/.desktop-pets-market-password` (or `ADMIN_KEY`). Keep backups out of this repository:
+they hold private pets, who is friends with whom, and friend codes. A pet that is gone comes back as it was that day, for
+everyone if it was for everyone then: restore the newest backup.
 **Reject** and **Remove** delete pictures for good, so back up first when in doubt.
 
 ## Change the database
 
 `npx wrangler d1 migrations create DB <what_changes>`, write the SQL, and deploy: what isn't applied yet is applied
-first. Add only, since released apps keep talking to the server, and list a new column in `TABLES` in `worker.js`.
+first. Add only, since released apps keep talking to the server, and list a new column in `TABLES` in `worker.js`
+(a new table in `backup.js` too).
+
+Never deploy a version from before `0003_friends.sql` again: it would list private pets to everyone.
 
 ## Work on it
 
@@ -61,4 +68,6 @@ PETS_MARKET_URL=http://localhost:8787 python ../src/pets.py          # the app a
 - Free plan: 1 GB of pictures (roughly 2,000 pets), 100,000 requests and 1,000 new files a day. Past a limit,
   requests fail until the next day.
 - A shared sheet is at most 2 MB (the app converts larger PNGs), and at most 100 new pets a day are taken, everyone together.
+- A person has at most 100 friends and 50 requests waiting, and sends 20 a day. At most 100 requests and 100 first friend
+  codes a day are taken, everyone together.
 - One request lists the 500 newest pets; add paging past that.

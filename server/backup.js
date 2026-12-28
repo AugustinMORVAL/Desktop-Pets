@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const TABLES = ["creators", "pets", "families"];
+const TABLES = ["creators", "pets", "families", "friends"];
 const KINDS = ["sheet", "thumb"];
 const CHUNK = 40;  // rows per request: the free plan allows 50 database queries in one
 
@@ -37,7 +37,8 @@ export async function save(call, folder) {
     }
   }
   writeFileSync(join(folder, "records.json"), JSON.stringify(data, null, 2));  // last: it marks a complete backup
-  return { creators: data.creators.length, pets: data.pets.length, families: data.families.length, files, missing };
+  return { creators: data.creators.length, pets: data.pets.length, families: data.families.length,
+           friends: data.friends?.length ?? 0, files, missing };
 }
 
 export async function restore(call, folder) {
@@ -45,8 +46,9 @@ export async function restore(call, folder) {
   const added = {};
   for (const table of TABLES) {
     added[table] = 0;
-    for (let i = 0; i < data[table].length; i += CHUNK) {
-      const body = JSON.stringify({ table, rows: data[table].slice(i, i + CHUNK) });
+    const rows = data[table] ?? [];  // a backup from before that table
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const body = JSON.stringify({ table, rows: rows.slice(i, i + CHUNK) });
       added[table] += (await (await ok(await call("POST", "/admin/import", body))).json()).added;
     }
   }

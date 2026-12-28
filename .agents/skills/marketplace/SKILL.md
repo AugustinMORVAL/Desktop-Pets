@@ -38,7 +38,8 @@ node backup.js restore <folder>
 1. `npx wrangler d1 migrations create DB <what_changes>` adds a numbered file in `migrations/`.
 2. Write the SQL in it. Only add: released apps talk to this server, so never rename or drop what `/catalog`
    returns. Never edit a migration that has been applied; add another.
-3. Put a new column in `TABLES` in `worker.js` too, or backups leave it out (`test.js` checks).
+3. Put a new column in `TABLES` in `worker.js` too, or backups leave it out (`test.js` checks). A new table goes in
+   `backup.js` too.
 4. `node --test test.js`, then `npx wrangler d1 migrations apply DB --local` to try it.
 5. Back up, then deploy. Deploying applies what isn't applied yet, before the new code goes live.
 
@@ -51,7 +52,8 @@ logged-in computer (`npx wrangler login`), on an up-to-date `main`:
 ADMIN_KEY="$(cat ~/.desktop-pets-market-password)" node deploy.js
 ```
 
-Then check `<URL>/catalog` answers.
+Then check `<URL>/catalog` answers. Never deploy a version from before `0003_friends.sql` again: it would list
+private pets to everyone.
 
 ## Try things safely
 
