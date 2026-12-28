@@ -86,17 +86,17 @@ The **Marketplace** page of the window shows the pets and families other people 
 - **Add** brings a pet into your shop and out onto your screen; **Add family** brings the whole lineup. A pet whose
   name you already use gets its creator's too (Olive Zoe).
 - Click a pet to open its card: pick what it does or **See them all at once**, before you add it. The card also has
-  its species, who made it, how often it was downloaded and the creator's other pets.
+  its bio, its species, who made it, how often it was downloaded and the creator's other pets.
 - Pick a species to see only its pets, and choose **Newest first** or **Most downloaded**.
 - Click **by …** to see everything one creator shares, or search by pet or creator.
 - **Share** on a pet's card (Pets page) or on a family (Families page) puts it there: choose the name you're shown as and
   confirm you made it. It appears on the marketplace at once.
   The pets that come with the app can't be shared, alone or in a family: everyone has them already.
-  **Share** again to update it, **Stop sharing** (or **Remove** on its card) to take it down.
+  **Share** again to update it, also after changing its bio; **Stop sharing** (or **Remove** on its card) to take it down.
 - There is no account. **Settings → Marketplace** has your name and your key: copy the key to keep your profile on a
   new computer, and don't post it.
 
-Sharing sends the pet's sprite sheet, its name, species and frame edits, and your chosen name. Nothing else.
+Sharing sends the pet's sprite sheet, its name, species, bio and frame edits, and your chosen name. Nothing else.
 
 ## Give a pet to someone
 

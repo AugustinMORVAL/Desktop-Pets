@@ -1,6 +1,6 @@
 // node --test test.js (from server/). The Worker against real SQL (node:sqlite) and a Map for KV.
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -82,6 +82,22 @@ test("sharing again updates the listing, renamed or not, and drops the old files
   assert.equal((await share(call, ZOE, { id: first.id, name: "rascal" })).status, 409);
 });
 
+test("a bio is listed; an app that knows nothing of it keeps it, an empty one clears it", async () => {
+  const { call } = setup();
+  const bio = async () => (await catalog(call)).pets[0].bio;
+  await share(call, ZOE, {});
+  assert.deepEqual(await bio(), {});
+  const likes = "\u{1F469}\u200d\u{1F680}".repeat(20);  // 60 characters, more in UTF-16
+  await share(call, ZOE, { bio: { text: " Steals\nsocks ", character: " ", likes, evil: "x" } });
+  assert.deepEqual(await bio(), { text: "Steals socks", likes });
+  await share(call, ZOE, {});
+  assert.deepEqual(await bio(), { text: "Steals socks", likes });
+  const { creators } = await (await call("GET", "/admin/list", { key: "letmein" })).json();
+  assert.deepEqual(creators[0].pets[0].bio, { text: "Steals socks", likes });
+  await share(call, ZOE, { bio: {} });
+  assert.deepEqual(await bio(), {});
+});
+
 test("nobody touches another creator's pet", async () => {
   const { call } = setup();
   const mine = await (await share(call, ZOE, {})).json();
@@ -97,6 +113,8 @@ test("bad uploads are refused", async () => {
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
   for (const [meta, parts] of [
     [{ agreed: false }], [{ name: "../evil" }], [{ species: "A B" }], [{ creator: " " }], [{ creator: "a‮b" }],
+    [{ bio: "hi" }], [{ bio: null }], [{ bio: ["hi"] }], [{ bio: { text: 3 } }], [{ bio: { text: "a".repeat(141) } }],
+    [{ bio: { likes: "a".repeat(61) } }], [{ bio: { character: "a\u0007b" } }], [{ bio: { text: "a\u202eb" } }],
     [{ config: { flip: 3 } }], [{}, { sheet: png }], [{}, { thumb: new Uint8Array(300_000) }],
   ]) {
     assert.equal((await share(call, ZOE, meta, parts)).status, 400, JSON.stringify(meta));
@@ -174,7 +192,7 @@ const as = (server) => (method, path, body) => server.call(method, path, { key: 
 
 test("a backup brings back what was lost, and never overwrites what is there", async () => {
   const old = setup();
-  const a = await (await share(old.call, ZOE, { config: { flip: "all" } })).json();
+  const a = await (await share(old.call, ZOE, { config: { flip: "all" }, bio: { text: "hi" } })).json();
   await (await share(old.call, ZOE, { name: "rascal" })).json();
   await old.call("POST", "/families",
     { key: ZOE, body: JSON.stringify({ name: "Owls", creator: "Zoé", agreed: true, pets: [a.id] }) });
@@ -193,6 +211,18 @@ test("a backup brings back what was lost, and never overwrites what is there", a
   const after = await catalog(old.call);
   assert.equal(after.pets.length, 2);
   assert.ok(after.pets.every((p) => p.by === "Renamed"), "the newer name stays");
+});
+
+test("a backup from before bios still comes back", async () => {
+  const old = setup(), fresh = setup();
+  await share(old.call, ZOE, { bio: { text: "hi" } });
+  const folder = mkdtempSync(join(tmpdir(), "backup-"));
+  await save(as(old), folder);
+  const file = join(folder, "records.json"), records = JSON.parse(readFileSync(file, "utf8"));
+  delete records.pets[0].bio;
+  writeFileSync(file, JSON.stringify(records));
+  assert.deepEqual(await restore(as(fresh), folder), { creators: 1, pets: 1, families: 0, files: 2 });
+  assert.deepEqual((await catalog(fresh.call)).pets[0].bio, {});
 });
 
 test("backups need the password and only take known tables", async () => {
