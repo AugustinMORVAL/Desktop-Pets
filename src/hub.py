@@ -1399,7 +1399,7 @@ class AddPage(QWidget):
         self.photo_drop = button("Remove", "ghost", lambda: self.set_photo(None))
         for b in (self.photo_btn, self.photo_copy, self.photo_drop):
             ref.addWidget(b)
-        self.photo_note = label("Optional: a photo of your pet or the character. Without one, the AI draws "
+        self.photo_note = plain("Optional: a photo of your pet or the character. Without one, the AI draws "
                                 "from your words.", "rowSub", wordWrap=True)
         ref.addWidget(self.photo_note, 1)
         rl.addLayout(ref)
@@ -1545,6 +1545,8 @@ class AddPage(QWidget):
                                               "Images (*.png *.jpg *.jpeg *.webp *.heic *.bmp)")
         if path:
             self.set_photo(path)
+            if not self.photo:
+                self.photo_note.setText(f"Couldn't open {Path(path).name}. Try a PNG or a JPG.")
 
     def set_photo(self, path):
         pm = QPixmap(path) if path else QPixmap()
