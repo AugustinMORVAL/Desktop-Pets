@@ -2,7 +2,7 @@
 import time
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QDate, QLocale, QRect, QSize, Qt, QTime
+from PySide6.QtCore import QDate, QLocale, QRect, QSize, Qt, QTime, QTimer
 from PySide6.QtGui import QColor, QCursor, QTextCharFormat
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDateEdit, QGridLayout, QHBoxLayout, QLabel, QPushButton, QTimeEdit,
                                QVBoxLayout, QWidget)
@@ -154,7 +154,8 @@ class RemindBox(ThoughtBox):
     def keep(self):
         """Enter, in the line: on to the moments."""
         if self.edit.text().strip():
-            self.moments.itemAt(0).widget().setFocus(Qt.TabFocusReason)
+            first = self.moments.itemAt(0).widget()  # in a moment: this Enter would click it as well
+            QTimer.singleShot(0, first, lambda: first.setFocus(Qt.TabFocusReason))
         self.hint.setText(WHEN if self.edit.text().strip() else WORDS_FIRST)
 
     def pick_own(self):
