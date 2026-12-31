@@ -666,8 +666,15 @@ class Hero(QFrame):
             top, bottom = self.AWNING + self.SCALLOP, self.height() - self.SHELF
             self.side.move(self.width() - 26 - self.side.width(), top + (bottom - top - self.side.height()) // 2)
 
+    def sizeHint(self):
+        """Its most, too: with room for the words as they wrap at this width."""
+        s = super().sizeHint()
+        return QSize(s.width(), max(s.height(), self.lay.heightForWidth(self.width())))
+
     def resizeEvent(self, e):
         self.place_side()
+        if e.size().width() != e.oldSize().width():
+            self.updateGeometry()
         super().resizeEvent(e)
 
     def set_walkers(self, pixmaps):
@@ -1954,7 +1961,8 @@ class SettingsPage(QWidget):
         box = settings_group(lay, "Pets folder", "Your own pets and their sprite sheets. The ones that came with "
                                                  "the app are copied here once; the app never changes the originals.")
         root = hub.catalogue.root
-        add_row(box, setting("Location", str(root), button("Open folder", "ghost",
+        shown = str(root).replace("\\", "\\\u200b")  # a line may end there: Windows' whole path was wider than a small window
+        add_row(box, setting("Location", shown, button("Open folder", "ghost",
                 lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(root))))))
 
         if hub.updates:
