@@ -57,9 +57,9 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   ![After a focus: what to do in the break, and the thoughts that were kept](img/home-break.png)
 - **My list:** three things for today, the rest for later; your reminders and your notes below. See [My list](#my-list),
   [Reminders](#reminders) and [Pinned notes](#pinned-notes).
-- **Pets** has four tabs: **Pets**, **Families**, **Add a pet** and **Treasures**.
+- **Pets** opens your pets, and shows **Families**, **Add a pet** and **Treasures** under it in the sidebar.
 
-  ![The Pets page and its tabs](img/pets-tabs.png)
+  ![The Pets page and the entries under it](img/pets-menu.png)
 
   - **Pets:** every pet, grouped by species. A switch lets it out or brings it home. Click a pet to open its **card**:
     pick what it does (sleep, play, run…) or **See them all at once**, read its bio, or **Share** it.

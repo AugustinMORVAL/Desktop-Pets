@@ -877,13 +877,16 @@ def home_and_pages():
           "home: with nobody out, one comes out to play")
     shop.set_all(False)
     shop.set_pets(was, True)
-    check([b.key for b in hub.nav.buttons()] == ["home", "list", "pets", "market", "friends", "settings"], "window: six pages")
-    for tab in hub.tabs.buttons():
-        tab.click()
-        check(hub.pages.currentWidget() is hub.page[tab.value] and hub.nav_button("pets").isChecked()
-              and not hub.tab_bar.isHidden(), f"window: {tab.text()} is under Pets")
+    under = ["families", "add", "treasures"]
+    check([b.key for b in hub.nav.buttons()] == ["home", "list", "pets", *under, "market", "friends", "settings"],
+          "window: six pages, and three under Pets")
+    for key in ("pets", *under):
+        hub.nav_button(key).click()
+        check(hub.pages.currentWidget() is hub.page[key] and [b.key for b in hub.nav.buttons() if b.isChecked()] == [key]
+              and not any(hub.nav_button(k).isHidden() for k in under), f"window: {key} is in the sidebar, under Pets")
     hub.go("play")
-    check(hub.pages.currentWidget() is home and hub.tab_bar.isHidden(), "window: the old Play page is Home")
+    check(hub.pages.currentWidget() is home and all(hub.nav_button(k).isHidden() for k in under),
+          "window: the old Play page is Home, and what is under Pets is folded away")
     size = hub.size()
     hub.resize(hub.minimumSize())
     thing = hub.todo.add("write to everyone about the summer")

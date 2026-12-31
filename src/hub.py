@@ -98,6 +98,7 @@ QPushButton#nav {
 QPushButton#nav:hover { background: rgba(255, 255, 255, 15); }
 QPushButton#nav:pressed { background: rgba(255, 255, 255, 10); color: #c5c5c5; }
 QPushButton#nav:checked { background: rgba(255, 255, 255, 15); }
+QPushButton#nav[sub="true"] { padding: 6px 12px 6px 56px; }
 QFrame#content { background: $content; border: 1px solid $edge; border-radius: 8px; }
 QFrame#group { background: $card; border: 1px solid $edge; border-radius: 8px; }
 QFrame#group[link="true"]:hover { background: rgba(255, 255, 255, 21); }
@@ -2106,11 +2107,13 @@ class SettingsPage(QWidget):
 
 # ---------------------------------------------------------------- the window
 class NavButton(QPushButton):
-    """A sidebar entry as in Windows' own apps: an icon and its page's name; the page shown is highlighted."""
+    """A sidebar entry as in Windows' own apps: an icon and its page's name; the page shown is highlighted.
+    sub: an entry under another one, indented and without an icon."""
 
-    def __init__(self, key, text, slot):
+    def __init__(self, key, text, slot, sub=False):
         super().__init__(text, objectName="nav", checkable=True)
         self.key = key
+        self.setProperty("sub", sub)
         self.count = ""  # drawn at the right, like a folder's count in Windows' own apps
         self.setCursor(Qt.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -2120,12 +2123,13 @@ class NavButton(QPushButton):
         super().paintEvent(e)
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
-        code, emoji = GLYPHS[self.key]
-        font = QFont(icon_font()) if icon_font() else QFont(self.font())
-        font.setPixelSize(16)
-        qp.setFont(font)
-        qp.setPen(QColor("#ffffff"))
-        qp.drawText(QRectF(12, 0, 20, self.height()), Qt.AlignCenter, code if icon_font() else emoji)
+        if not self.property("sub"):
+            code, emoji = GLYPHS[self.key]
+            font = QFont(icon_font()) if icon_font() else QFont(self.font())
+            font.setPixelSize(16)
+            qp.setFont(font)
+            qp.setPen(QColor("#ffffff"))
+            qp.drawText(QRectF(12, 0, 20, self.height()), Qt.AlignCenter, code if icon_font() else emoji)
         if self.isChecked():  # the page shown: a short accent bar on the left, as in Windows
             qp.setPen(Qt.NoPen)
             qp.setBrush(QColor(ACCENT))
@@ -2244,23 +2248,22 @@ class Hub(QWidget):
             from list_page import ListPage
             top = (top[0], ("list", "My list", ListPage(self)), *top[1:])
         bottom = (("settings", "Settings", SettingsPage(self, autostart, quit, sizes, desktops)),)
+        under_pets = [("families", "Families", FamiliesPage(self)), ("add", "Add a pet", AddPage(self))]
+        if treasures:
+            from focus_help import TreasuresPage
+            under_pets.append(("treasures", "Treasures", TreasuresPage(self)))
+        self.under_pets = [key for key, _, _ in under_pets]  # their entries show while one is on Pets or on one of them
+        at = next(i for i, (key, _, _) in enumerate(top) if key == "pets") + 1
+        top = (*top[:at], *under_pets, *top[at:])
         for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
             for key, text, page in items:
-                b = NavButton(key, text, lambda _=False, k=key: self.go(k))
+                b = NavButton(key, text, lambda _=False, k=key: self.go(k), key in self.under_pets)
                 self.nav.addButton(b)
                 side.addWidget(b)
                 self.page[key] = page
                 self.pages.addWidget(page)
             if items is top:
                 side.addStretch()
-        self.under_pets = {"Pets": "pets", "Families": "families", "Add a pet": "add"}  # pages, by the tabs above them
-        self.page |= {"families": FamiliesPage(self), "add": AddPage(self)}
-        if treasures:
-            from focus_help import TreasuresPage
-            self.under_pets["Treasures"] = "treasures"
-            self.page["treasures"] = TreasuresPage(self)
-        for key in list(self.under_pets.values())[1:]:
-            self.pages.addWidget(self.page[key])
         side.addSpacing(6)
         self.status = QFrame(objectName="status")  # how many pets are out, one of them walking beside it
         st = QHBoxLayout(self.status)
@@ -2283,13 +2286,6 @@ class Hub(QWidget):
         c = QVBoxLayout(content)
         c.setContentsMargins(0, 0, 0, 0)
         c.setSpacing(0)
-        self.tab_bar = QWidget()
-        tb = QHBoxLayout(self.tab_bar)
-        tb.setContentsMargins(24, 16, 24, 0)
-        seg, self.tabs = segments(self, self.under_pets, self.go)
-        tb.addWidget(seg)
-        tb.addStretch()
-        c.addWidget(self.tab_bar)
         c.addWidget(self.pages)
         root.addWidget(content, 1)
 
@@ -2306,16 +2302,14 @@ class Hub(QWidget):
     # pages
     def go(self, key):
         key = "home" if key == "play" else key  # Play was a page once
-        tabbed = key in self.under_pets.values()
         if key != "settings":
             self.back_to = key
         self.sidebar.setCurrentWidget(self.page["settings"].nav if key == "settings" else self.main_side)
         self.pages.setCurrentWidget(self.page[key])
         for b in self.nav.buttons():
-            b.setChecked(b.key == ("pets" if tabbed else key))
-        self.tab_bar.setVisible(tabbed)
-        for b in self.tabs.buttons():
-            b.setChecked(b.value == key)
+            b.setChecked(b.key == key)
+            if b.key in self.under_pets and key != "settings":  # Settings covers the sidebar: leave it as it was
+                b.setVisible(key == "pets" or key in self.under_pets)
         self.tick(advance=False)
 
     def show_thoughts(self):
