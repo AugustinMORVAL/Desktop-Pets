@@ -2,8 +2,8 @@ import random
 
 import pytest
 
-from pet_life import (QUICK, SLOW, SMOOTH, WALK, Airborne, Chase, Command, Configure, Move, PetLife, PointerDown,
-                      PointerMove, PointerUp, Rect, Routine, Sleep, World)
+from pet_life import (BREATH, EMPTY, FIRST_OUT, QUICK, SLOW, SMOOTH, WALK, Airborne, Breathe, Chase, Command, Configure,
+                      Move, PetLife, PointerDown, PointerMove, PointerUp, Rect, Routine, Sleep, World)
 
 LEFT = Rect(0, 0, 1919, 1040)       # floor at y = 1040
 RIGHT = Rect(1920, 0, 3839, 1400)   # a lower monitor to its right
@@ -536,3 +536,97 @@ def test_falling_asleep_in_mid_air_or_held():
     life.handle(PointerUp(life.x, life.y), world())
     run(life, 12)
     assert life.cur[0] == "sleep"
+
+
+# ---------------------------------------------------------------- still, for less motion
+@pytest.mark.parametrize("seed", range(5))
+def test_still_it_keeps_its_place(seed):
+    life = PetLife((200, 200), world(), size=0.45, chase=True, rng=random.Random(seed), pace="still")
+    assert not life.airborne and life.y == LEFT.bottom  # no dropping in
+    x = life.x
+    frames = run(life, 300) + run(life, 10, wave_near(life))
+    assert {f.sprite[0] for f in frames} <= {"idle", "sit", "sleep", "stretch"} and life.x == x
+    assert len({f.sprite[0] for f in frames}) > 1 and not has(frames, "!", ORANGE)
+
+
+def test_turning_still_stops_a_walk_at_once():
+    life = walking((LEFT,), 300, 1800, speed=WALK)
+    life.advance(DT, world())
+    life.handle(Configure(pace="still"), world())
+    x = life.x
+    run(life, 5)
+    assert life.x == x
+
+
+def test_still_it_answers_without_running_or_hopping():
+    for ask, anim in (("call", "walk"), ("treat", "sit"), ("play", "play"), ("nap", "sleep")):
+        life = at_pace("still")
+        run(life, 2)
+        life.x = 300
+        life.interrupt(life.idle_steps)
+        there = world((500, LEFT.bottom - 5))
+        life.handle(Command(ask), there)
+        shown = {f.sprite[0] for f in run(life, 6, there)}
+        assert anim in shown and not shown & {"run", "jump"}, ask
+        assert ask != "call" or abs(life.x - 500) < life.k(60)
+    for _ in range(5):
+        click(life, world())
+        assert not {f.sprite[0] for f in run(life, 0.2)} & {"run", "jump"}
+
+
+# ---------------------------------------------------------------- breathing with the user
+def test_the_words_match_the_swelling():
+    life = at_pace("balanced")
+    life.handle(Command("breathe"), world())
+    frames = []
+    while life.breathing():
+        frames += run(life, DT)
+    said = [(a, b) for a, b in zip(frames, frames[1:]) if a.says and a.says == b.says]
+    assert all(b.swell <= a.swell for a, b in said if "out" in a.says)
+    assert all(b.swell >= a.swell for a, b in said if "out" not in a.says)
+    words = [f.says for f, before in zip(frames[1:], frames) if f.says and f.says != before.says]
+    assert words == ["Breathe out…"] + ["Breathe in…", "…a little more", "…and slowly out"] * 6
+    assert abs(len([f for f in frames if f.says]) * DT - FIRST_OUT - 6 * BREATH) < 0.1
+    assert min(f.swell for f in frames) == pytest.approx(EMPTY, abs=0.001)
+    assert life.breathed and run(life, 1)[-1].swell == 1
+
+
+def breathing_at(pace, seconds=8):
+    life = at_pace(pace)
+    run(life, 5)
+    life.handle(Command("breathe"), world())
+    run(life, seconds)
+    assert isinstance(life.step, Breathe)
+    return life
+
+
+def test_a_click_ends_it_early_without_a_fuss():
+    life = breathing_at("playful")
+    click(life, world())
+    assert not life.breathing() and not life.breathed
+    assert {f.sprite for f in run(life, 3)} == {("sit", 5)} and life.frame().swell == 1
+
+
+def test_during_a_focus_it_goes_back_to_sleep_afterwards():
+    life = breathing_at("asleep")
+    run(life, 80)
+    assert life.breathed and life.cur[0] == "sleep"
+
+
+def test_a_change_of_pace_or_a_waving_mouse_does_not_cut_it_short():
+    life = breathing_at("asleep")
+    life.handle(Configure(pace="balanced"), world())
+    run(life, 5, wave_near(life))
+    assert isinstance(life.step, Breathe) and life.pace == "balanced"
+
+
+def test_asked_in_mid_air_or_in_hand_it_lands_then_breathes():
+    life = make()
+    life.handle(Command("breathe"), world())
+    run(life, 6)
+    assert not life.airborne and isinstance(life.step, Breathe)
+    pick_up(life, world())
+    assert not life.breathing() and life.frame().says == ""
+    life.handle(Command("breathe"), world())
+    run(life, 6)
+    assert not life.held and isinstance(life.step, Breathe)

@@ -35,6 +35,7 @@ they never steal keyboard focus.
 - **A little family to start with:** a cat, three dogs, a giraffe, a raccoon, a rabbit and a pony.
 - **They react to you:** wave the mouse and they chase it, click them for a heart, rest the cursor
   on them and they purr, pick one up and throw it.
+- **They help you slow down:** right-click a pet to focus while they nap, or to breathe with it for a minute.
 - **Families:** group pets however you like and let a whole family out in one click.
 - **Share them:** put your pets and families on the marketplace, and add other people's. No account.
 - **Make your own pet:** describe an animal or character (or add a photo), and the app hands a
@@ -75,6 +76,7 @@ them (Call, Treat, Play, Nap) and change their size.
 | Wave the mouse quickly near it | Gets curious and chases the cursor |
 | Click it | A heart, then a hop or a happy pause |
 | Click it 4 times fast | Gets annoyed and runs off |
+| Right-click it | Opens its menu: focus, breathe with me, play, go home |
 | Rest the mouse on it | Purrs, with hearts floating up |
 | Drag it | Picks it up by the scruff; let go and it falls (or flies, if you throw it) |
 

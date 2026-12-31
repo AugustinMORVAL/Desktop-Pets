@@ -21,7 +21,7 @@ from PySide6.QtCore import (QDateTime, QElapsedTimer, QEvent, QFile, QObject, QP
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
                            QLinearGradient, QPainter,
-                           QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
+                           QPainterPath, QPen, QPixmap, QRadialGradient, QRegion, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMenu, QScrollArea, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
 
@@ -29,11 +29,13 @@ import autostart
 import catalogue
 import pet_file
 import updater
+from breathing import Breathing
+from bubble import Bubble
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
 from focus import Focus
 from focus_timer import Cushion
 from game_window import GameWindow
-from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, unpack_any, why_not
+from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, ring_focus, unpack_any, why_not
 from market import Market, MarketError, origin
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from shop import Shop
@@ -161,8 +163,11 @@ def ticker():
 class Pet(QWidget):
     """A pet's window on screen: draws what its PetLife decides. Interface used by the shop: Pet(name, size,
     chase, pace, frame) where frame(anim, i) gives a frame's path, set_size, set_chase, set_pace, perform(action)
-    with an INTERACTIONS action, redraw(frame), place, dispose.
+    with a pet_life.Command, breathe(ended), redraw(frame), place, dispose. The stage's `bubble` says when to breathe
+    in and out; on_menu(global point) is called for a right-click.
     Preferences are saved by the shop, never here."""
+    bubble = ended = None
+    on_menu = staticmethod(lambda point: None)
 
     def __init__(self, name, size, chase, pace, frame):
         super().__init__(None)
@@ -191,6 +196,8 @@ class Pet(QWidget):
         self.raw = {(a, i): QPixmap(str(frame(a, i)))  # frame(anim, i) -> path, from the catalogue
                     for a in catalogue.ANIMS for i in range(catalogue.FRAMES)}
         self.cache = {}
+        stand = self.raw[("idle", 0)]  # how far down a frame its head is, for the bubble: 0 top, 1 feet
+        self.head_at = QRegion(stand.mask()).boundingRect().top() / max(1, stand.height())
 
     # ------------------------------------------------------------ the shop's interface
     def redraw(self, frame):
@@ -212,8 +219,19 @@ class Pet(QWidget):
         self.life.handle(Configure(pace=pace), ticker().world())
 
     def perform(self, action):
-        """One of the shop's interactions: "call", "treat", "play" or "nap"."""
+        """A pet_life.Command: one of the shop's interactions, or "breathe", "sit"."""
         self.apply(self.life.handle(Command(action), ticker().world()))
+
+    def breathe(self, ended):
+        """ended(whole) is called once it is over, whatever ended it."""
+        self.perform("breathe")
+        self.ended = ended
+
+    def head(self):
+        """(x, y) of the top of its head on the screen, and the y of its feet: where a bubble goes."""
+        x, y, w, h = self.frame.window
+        top = y + self.life.margin
+        return x + w // 2, round(top + self.head_at * self.life.sh), y + h
 
     def place(self):
         self.move(*self.frame.window[:2])
@@ -234,6 +252,9 @@ class Pet(QWidget):
 
     def apply(self, frame):
         old, self.frame = self.frame, frame
+        if self.ended and not self.life.breathing():
+            ended, self.ended = self.ended, None
+            ended(self.life.breathed)
         if frame == old:
             return
         x, y, w, h = frame.window
@@ -241,9 +262,18 @@ class Pet(QWidget):
             self.setFixedSize(w, h)
         if old is None or old.window[:2] != (x, y):
             self.move(x, y)
-        if old is None or (old.sprite, old.facing, old.particles, old.window[2:]) != \
-                (frame.sprite, frame.facing, frame.particles, (w, h)):
+        if old is None or (old.sprite, old.facing, old.particles, old.swell, old.window[2:]) != \
+                (frame.sprite, frame.facing, frame.particles, frame.swell, (w, h)):
             self.update()
+        if frame.says and frame.says != old.says:
+            self.bubble.say(self, frame.says)
+        elif self.bubble and self.bubble.over is self and old.window != frame.window:
+            self.bubble.follow()
+
+    def hideEvent(self, e):  # home, or on the cushion
+        if self.bubble:
+            self.bubble.leave(self)
+        super().hideEvent(e)
 
     def keep_on_top(self, dt):
         # Windows sometimes drops a topmost tool window behind the taskbar; re-assert it.
@@ -278,7 +308,13 @@ class Pet(QWidget):
         f = self.frame
         qp = QPainter(self)
         qp.setRenderHint(QPainter.SmoothPixmapTransform)
-        qp.drawPixmap(0, self.life.margin, self.pixmap(f.sprite, f.facing))
+        pm = self.pixmap(f.sprite, f.facing)
+        if f.swell == 1.0:
+            qp.drawPixmap(0, self.life.margin, pm)
+        else:  # breathing: its size changes around its feet
+            w, h = pm.width() / pm.devicePixelRatio(), pm.height() / pm.devicePixelRatio()
+            k = f.swell
+            qp.drawPixmap(QRectF(w * (1 - k) / 2, self.life.margin + h * (1 - k), w * k, h * k), pm, QRectF(pm.rect()))
         if f.particles:
             qp.setRenderHint(QPainter.Antialiasing)
             for p in f.particles:
@@ -307,6 +343,9 @@ class Pet(QWidget):
         if e.button() == Qt.LeftButton:
             g = e.globalPosition().toPoint()
             self.mouse(PointerUp(g.x(), g.y()))
+
+    def contextMenuEvent(self, e):
+        self.on_menu(e.globalPos())
 
 
 # ---------------------------------------------------------------- tray
@@ -634,7 +673,37 @@ def activate_app():
     if sys.platform != "darwin":
         return
     import ctypes
+    BORROWED.clear()  # something opened to stay: the keyboard is ours now
     nsapp_send(b"activateIgnoringOtherApps:", True, ctypes.c_bool)
+
+
+BORROWED = []  # the process id of the app that was in front when a pet's menu opened (macOS)
+
+
+def borrow_keyboard(menu):
+    """For the arrow keys and Esc, and so that a click elsewhere closes the menu, the app must be in front. Once the menu
+    is closed, the keyboard goes back to the app the user was in, unless what they picked called activate_app()."""
+    if QGuiApplication.platformName() == "windows":  # it gives the keyboard back by itself
+        import ctypes
+        front = lambda: ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(int(menu.winId())))  # noqa: E731
+        QTimer.singleShot(0, menu, lambda: menu.isVisible() and front())
+    if QGuiApplication.platformName() != "cocoa":
+        return
+    import ctypes
+    ptr = ctypes.c_void_p
+    front = objc_send(objc_send(b"NSWorkspace", b"sharedWorkspace", restype=ptr), b"frontmostApplication", restype=ptr)
+    pid = front and objc_send(front, b"processIdentifier", restype=ctypes.c_int)
+    activate_app()
+    if pid and pid != os.getpid():
+        BORROWED.append(pid)
+
+    def give_back():
+        if BORROWED and QGuiApplication.applicationState() == Qt.ApplicationActive:  # else they went to another app
+            app = objc_send(b"NSRunningApplication", b"runningApplicationWithProcessIdentifier:", BORROWED.pop(),
+                            argtypes=[ctypes.c_int], restype=ptr)
+            if app:  # not quit meanwhile
+                objc_send(app, b"activateWithOptions:", 0, argtypes=[ctypes.c_ulong], restype=ctypes.c_bool)
+    menu.aboutToHide.connect(lambda: QTimer.singleShot(150, give_back))  # after the picked action has run
 
 
 def hide_dock_icon():
@@ -912,6 +981,44 @@ def toggle_focus(focus):
     focus.stop() if focus.state == "focus" else focus.start(time.time())
 
 
+def breathe_words(breathing):
+    return "Stop the exercise" if breathing.pet else "Breathe with me"
+
+
+MENU_CSS = """
+QMenu { background: #fff8e8; border: 2px solid #cda06e; border-radius: 11px; padding: 6px; }
+QMenu::item { color: #5a3519; font-family: "Arial Rounded MT Bold", "Chalkboard SE"; font-size: 13px;
+              padding: 6px 22px 6px 14px; border-radius: 7px; }
+QMenu::item:selected { background: #ffdca6; }
+QMenu::item:disabled { color: #b89a7c; }
+QMenu::separator { height: 1px; background: #ecd6b3; margin: 5px 10px; }
+"""
+
+
+def fill_menu(menu, panel, pet=None):
+    """What can be asked at any moment, for a right-click on a pet and for the tray's menu (then pet is None: whoever is
+    out). What needs the keyboard, such as a window, calls activate_app() first."""
+    shop, focus, breathing = panel.shop, panel.focus, panel.breathing
+    menu.addAction(focus_words(focus), lambda: toggle_focus(focus))
+    menu.addAction(breathe_words(breathing), lambda: breathing.toggle(pet)).setEnabled(breathing.available())
+    menu.addAction("Play", lambda: shop.stage.perform(pet, "play") if pet else shop.interact("play")) \
+        .setEnabled(bool(shop.on_screen()))
+
+
+def show_pet_menu(panel, pet, point):
+    """The menu of a pet on the screen."""
+    menu = panel.on_pet = QMenu()  # kept alive while it is shown
+    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+    menu.setAttribute(Qt.WA_TranslucentBackground)
+    menu.setStyleSheet(MENU_CSS)
+    fill_menu(menu, panel, pet)
+    menu.addSeparator()
+    menu.addAction("Open Desktop Pets", lambda: (activate_app(), panel.hub.present()))
+    menu.addAction(f"{title_of(pet)} goes home", lambda: panel.shop.set_pets([pet], False))
+    borrow_keyboard(menu)
+    menu.popup(point)
+
+
 class Shelves(QWidget):
     """The shelves of the pop-up: a grid of cards, a wooden board drawn under each row."""
 
@@ -979,11 +1086,11 @@ class PetsPanel(QWidget):
     """Pet-shop panel under the menu-bar icon. Stays open until Esc or a click outside.
     Shows the Shop; every click is a Shop command, and the shelf re-reads the Shop when it changes."""
 
-    def __init__(self, shop, catalogue, focus):
+    def __init__(self, shop, catalogue, focus, breathing):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(PANEL_CSS)
-        self.shop, self.catalogue = shop, catalogue
+        self.shop, self.catalogue, self.focus, self.breathing = shop, catalogue, focus, breathing
         self.closed_at = -1e9
         self.clock = QElapsedTimer()
         self.clock.start()
@@ -1065,10 +1172,20 @@ class PetsPanel(QWidget):
         self.focus_btn = QToolButton(objectName="small", toolTip="Your pets sleep while you focus")
         self.focus_btn.setCursor(Qt.PointingHandCursor)
         self.focus_btn.clicked.connect(lambda: toggle_focus(focus))
-        lay.addWidget(self.focus_btn, alignment=Qt.AlignHCenter)
+        self.breathe_btn = QToolButton(objectName="small", toolTip="A pet breathes slowly with you for about a minute")
+        self.breathe_btn.setCursor(Qt.PointingHandCursor)
+        self.breathe_btn.clicked.connect(lambda: (self.hide(), breathing.toggle()))  # out of the way: see the pet
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(self.focus_btn)
+        row.addWidget(self.breathe_btn)
+        row.addStretch()
+        lay.addLayout(row)
         say_focus = lambda: self.focus_btn.setText(f"🌙 {focus_words(focus)}")  # noqa: E731
         focus.subscribe(say_focus)
         say_focus()
+        breathing.subscribe(self.say_breathe)
+        self.say_breathe()
 
         if IS_WIN:
             auto = QToolButton(objectName="small", text="Start with Windows", checkable=True)
@@ -1080,6 +1197,10 @@ class PetsPanel(QWidget):
         shop.subscribe(self.restock)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.animate)
+
+    def say_breathe(self):
+        self.breathe_btn.setText(f"🍃 {breathe_words(self.breathing)}")
+        self.breathe_btn.setEnabled(self.breathing.available())
 
     # shelf
     def sprite(self, pet, anim, i, faded=False, height=PET_PX):
@@ -1129,12 +1250,15 @@ class PetsPanel(QWidget):
         if shape != self.shape:
             self.shape = shape
             self.rebuild(shape[0], sections)
-        calm = self.shop.pace == "calm"
-        self.pegs_title.setText("INTERACTIONS · CALM PETS DON'T CHASE" if calm else "INTERACTIONS")
+        still, calm = self.shop.less_motion, self.shop.pace == "calm"
+        self.pegs_title.setText("INTERACTIONS · LESS MOTION: NO CHASE" if still
+                                else "INTERACTIONS · CALM PETS DON'T CHASE" if calm else "INTERACTIONS")
         self.chase.setChecked(self.shop.chase)
-        self.chase.setEnabled(not calm)
-        self.chase.setToolTip("Calm pets don't chase. Change their pace on the window's Play page." if calm
+        self.chase.setEnabled(not (calm or still))
+        self.chase.setToolTip("Your computer asks for less motion. See the window's Settings." if still
+                              else "Calm pets don't chase. Change their pace on the window's Play page." if calm
                               else "Pets run after your mouse when you wave it")
+        self.say_breathe()
         self.animate(advance=False)
 
     def rebuild(self, families, sections):
@@ -1339,21 +1463,28 @@ class QtStage:
         self.stock = stock
         self.windows = {}  # pet -> (window, size, chase, pace)
         self.prefs = QSettings()
+        self.bubble = Bubble(lambda w: on_every_desktop(w, self.every_desktop()))
+        self.on_menu = lambda pet, point: None  # a right-click on a pet; set by build_tray
 
     def every_desktop(self):
         return self.prefs.value("every_desktop", True, type=bool)
 
     def set_every_desktop(self, on):
         self.prefs.setValue("every_desktop", bool(on))
-        for w, *_ in self.windows.values():
+        for w in (self.bubble, *(w for w, *_ in self.windows.values())):
             on_every_desktop(w, on)
 
     def let_out(self, pet, size, chase, pace):
         w = Pet(pet, size, chase, pace, lambda a, i: self.stock.frame(pet, a, i))
+        w.bubble = self.bubble
+        self.listen(pet, w)
         w.place()
         on_every_desktop(w, self.every_desktop())
         w.show()
         self.windows[pet] = (w, size, chase, pace)
+
+    def listen(self, pet, w):
+        w.on_menu = lambda point: self.on_menu(pet, point)
 
     def bring_home(self, pet):
         self.windows.pop(pet)[0].dispose()
@@ -1379,8 +1510,20 @@ class QtStage:
     def perform(self, pet, action):
         self.windows[pet][0].perform(action)
 
+    def breathe(self, pet, ended):
+        self.windows[pet][0].breathe(ended)
+
+    def say(self, pet, text, choices=(), lasts=None):
+        w = self.windows[pet][0] if pet in self.windows else None
+        if w and w.isVisible():
+            self.bubble.say(w, text, choices, lasts)
+
     def rename(self, old, new):
-        self.windows[new] = self.windows.pop(old)
+        w = self.windows[new] = self.windows.pop(old)
+        self.listen(new, w[0])
+        if w[0].life.breathing():
+            w[0].perform("sit")
+        self.bubble.leave(w[0])  # it spoke under its old name
 
     def redraw(self, pet):
         self.windows[pet][0].redraw(lambda a, i: self.stock.frame(pet, a, i))
@@ -1523,13 +1666,30 @@ def with_dot(icon, on):
     return QIcon(pm)
 
 
+def motion_hints():
+    """What tells whether the system asks for less motion (Qt 6.12+), else None. Both objects are to be kept: Python
+    drops the hints along with the style they came from."""
+    style = QGuiApplication.styleHints()
+    hints = style.accessibility() if hasattr(style, "accessibility") else None
+    return (style, hints) if hasattr(hints, "motionPreference") else None
+
+
+def reduced(motion):
+    return bool(motion) and motion[1].motionPreference() == Qt.MotionPreference.ReducedMotion
+
+
 def build_tray(app, root=None):
     stock = Catalogue(root or pets_root(), lambda p: QFile.moveToTrash(str(p)))
     stage = QtStage(stock)
     # QSettings: scope from the app's organization/application names (set in main)
-    shop = Shop([(e.name, e.species) for e in stock.pets()], QSettings(), stage)
+    motion = motion_hints()
+    shop = Shop([(e.name, e.species) for e in stock.pets()], QSettings(), stage, reduced(motion))
+    if motion:
+        motion[1].motionPreferenceChanged.connect(lambda *_: shop.set_reduced(reduced(motion)))
     focus = Focus(shop, QSettings())
-    panel = PetsPanel(shop, stock, focus)
+    breathing = Breathing(shop)
+    panel = PetsPanel(shop, stock, focus, breathing)
+    stage.on_menu = lambda pet, point: show_pet_menu(panel, pet, point)
 
     icon = QIcon(str(APP_ICON))
     tray = QSystemTrayIcon(icon, app)
@@ -1538,9 +1698,9 @@ def build_tray(app, root=None):
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
               desktops=(stage.every_desktop, stage.set_every_desktop) if sys.platform == "darwin" else None,
               autostart=autostart if autostart.AVAILABLE else None, updates=updates,
-              market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus)
+              market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, breathing=breathing)
     panel.hub = hub
-    panel.focus = focus
+    app.focusChanged.connect(ring_focus)
     panel.cushion = Cushion(focus, hub.look, QSettings(), lambda w: on_every_desktop(w, stage.every_desktop()))
     panel.game = GameWindow(focus, hub.look, icon, lambda w: activate_app())
 
@@ -1593,9 +1753,17 @@ def build_tray(app, root=None):
             if families.isEmpty():
                 families.addAction("Build one…", lambda: open_window("families"))
         families.aboutToShow.connect(list_families)
-        focus_action = menu.addAction("", lambda: toggle_focus(focus))
-        menu.aboutToShow.connect(lambda: focus_action.setText(focus_words(focus)))
         menu.addSeparator()
+        now, end = QMenu(menu), menu.addSeparator()  # the entries it shares with a pet's menu, as things are now
+
+        def list_now():
+            for a in now.actions():
+                menu.removeAction(a)
+            now.clear()
+            fill_menu(now, panel)
+            menu.insertActions(end, now.actions())
+        menu.aboutToShow.connect(list_now)
+        list_now()
         menu.addAction("Quit", app.quit)
         tray.setContextMenu(menu)
         hub.tray_menu = menu  # keep it alive
@@ -1657,7 +1825,7 @@ def build_tray(app, root=None):
     def app_state(state):  # clicking another app (or Cmd-Tab) closes the shop like any menu
         if state != Qt.ApplicationActive:
             for w in QApplication.topLevelWidgets():
-                if isinstance(w, ShopCard) and w.isVisible():
+                if (isinstance(w, ShopCard) or w is getattr(panel, "on_pet", None)) and w.isVisible():
                     w.close()
             panel.hide()
     app.applicationStateChanged.connect(app_state)
