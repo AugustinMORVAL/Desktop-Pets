@@ -351,6 +351,7 @@ def armed(b, question, then):
             calm.start()
             return
         calm.stop()
+        b.setText(text)  # if it can't be done, it asks again
         b.setEnabled(False)
         then()
     b.clicked.connect(click)
