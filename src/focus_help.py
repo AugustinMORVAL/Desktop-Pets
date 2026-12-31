@@ -14,8 +14,8 @@ from treasures import KINDS
 
 
 def breakable(text):
-    """With places to break a long word or link, or it would push the page wider."""
-    return re.sub(r"(\S{24})(?=\S)", "\\1\u200b", text)
+    """With places to break a very long word or link, or it would push the page wider, and the buttons beside it out of sight."""
+    return re.sub(r"\S{25,}", lambda long: re.sub(r"(\S{8})(?=\S)", "\\1\u200b", long[0]), text)
 
 
 class OneThing(QLineEdit):

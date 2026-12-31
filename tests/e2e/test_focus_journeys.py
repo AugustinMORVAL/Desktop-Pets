@@ -599,7 +599,7 @@ def test_fifty_thoughts_and_no_more(user):
 
 
 def test_a_thought_of_200_letters(user):
-    """It says that no more fits, keeps the 200 letters, and the window doesn't grow with them."""
+    """It says that no more fits, and keeps the 200 letters. Its buttons stay in sight, even in the narrowest window."""
     start(user)
     box = user.panel.box
     user.click(cushion(user))
@@ -609,7 +609,11 @@ def test_a_thought_of_200_letters(user):
     cross(user)
     answer(user, "Show me")
     assert kept(user) == ["w" * 200]
-    assert user.hub.page["home"].scroll.horizontalScrollBar().maximum() == 0
+    scroll = user.hub.page["home"].scroll
+    assert scroll.horizontalScrollBar().maximum() == 0
+    user.hub.resize(user.hub.minimumSize())
+    user.wait()
+    assert scroll.horizontalScrollBar().maximum() == 0
 
 
 def test_a_long_paste_cut_in_the_middle_of_an_emoji(user):
