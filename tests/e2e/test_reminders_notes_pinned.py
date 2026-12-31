@@ -22,9 +22,8 @@ def write(user, words, paper=None):
 
 
 def papers(user):
-    """The notes on the screen, by their words."""
-    return {w.note.text: w for w in user.app.topLevelWidgets()
-            if w.windowTitle() == "Desktop Pet's note" and w.isVisible()}
+    """The notes on the screen, by their words; not those of the app before a restart."""
+    return {n.text: w for n, w in user.panel.board.windows.items() if w.isVisible()}
 
 
 def paper_with(user, words):
@@ -370,8 +369,14 @@ def test_a_pet_sits_down_beside_a_note(user):
     life = user.stage.life(pet)
     user.until(lambda: not life.airborne, "the pet to land")
     w = write(user, "wifi")
-    drag(user, w, (round(life.x + life.sw / 2 + 4) - w.x(), round(life.y - life.sh) - w.y()))
     asked = []
     perform, user.stage.perform = user.stage.perform, lambda *what: (asked.append(what), perform(*what))
-    user.panel.look_around.timeout.emit()
-    assert asked == [(pet, "listen")]
+
+    def sat():
+        """It walks on meanwhile: the note is put beside it until it takes notice, on the side with more room."""
+        right = life.x + life.sw / 2 + 4
+        x = right if right + w.width() < w.screen().availableGeometry().right() else life.x - life.sw / 2 - 4 - w.width()
+        drag(user, w, (round(x) - w.x(), round(life.y - life.sh) - w.y()))
+        user.panel.look_around.timeout.emit()
+        return (pet, "listen") in asked
+    user.until(sat, "the pet to sit down by the note")
