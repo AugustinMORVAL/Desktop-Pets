@@ -31,7 +31,7 @@ behind, and they stay on top of other apps.
 
 On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
 stays until you close it. Right-click the icon for **Everyone out**, **All home**, **Let a family
-out**, **Focus**, **Just 5 minutes**, **Take a break**, **Play** and **Quit**.
+out**, **Focus**, **Just 5 minutes**, **Take a break**, **Play**, **Rough day** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
 - **Home:** where the window opens. A greeting with the pets that are out walking by;
@@ -68,6 +68,7 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   the image the AI makes.
 - **Play:** Call, Treat, Play, Nap for every pet that is out; Focus; Break; Pace; Chase on/off; Size.
   **Focus**: see [Focus with your pets](#focus-with-your-pets). **Break**: see [Take a break](#take-a-break).
+  **Throw a ball**: see [Throw a ball](#throw-a-ball). **Rough day**: see [Rough day](#rough-day).
   **Pace** is for all your pets: *Calm* ones stroll, sit and nap, and never run, hop or chase on their own; *Playful*
   ones dash about; *Balanced* is in between. You start with *Calm*; if you used the app before there was a choice, your
   pets stay *Balanced*. Chase is greyed out while they are calm, and comes back as
@@ -161,6 +162,8 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 - **Size:** from one paw (Tiny) to four paws (Large).
 - **Focus**, **Just 5 minutes** and **Take a break:** the buttons at the bottom start or stop them: see
   [Focus with your pets](#focus-with-your-pets) and [Take a break](#take-a-break).
+- **Ball** and **Rough day:** start them here too; while one is on, its button opens what you can do with it. See
+  [Throw a ball](#throw-a-ball) and [Rough day](#rough-day).
 
 In the window and in the shop, **Tab** moves from button to button, with a ring around the one you are on. On a Mac, turn on
 **System Settings → Keyboard → Keyboard navigation** first.
@@ -267,11 +270,45 @@ A rest for your eyes. The pet asks you to look at something far away, goes off t
 seconds. Then it comes back, hops, and says so. There is no sound, so its bubble waits until you move the mouse. With less
 motion, the pet turns its back and lies down instead, and stretches when it is time.
 
+## Rough day
+
+For a day when you feel low, anxious or worn out. Pick **Rough day** in a pet's menu, on the window's **Play** page, in the pet
+shop (Mac) or in the tray icon's menu (Windows).
+
+![Four pets lying close together, one of them offering one tiny idea](img/rough-day.png)
+
+- The pets that are out walk over, lie down close to each other near your mouse, and stay quiet for about half an hour. If
+  everyone is home, one comes.
+- One of them says hello. **Just stay with me** is a full answer: they stay, and say nothing more. **One tiny idea** offers one
+  very small thing, such as a sip of water; **Another one** offers something else. Nobody asks whether you did it.
+- For more ideas, or to end it with **Back to usual**, go back to where you started it. Your pets are then as lively as before.
+- **It feels too heavy** is there the whole time, with who to turn to when it is too much to carry alone. The window shows
+  those words under **Rough day** while it is on.
+- A focus or a break in the middle doesn't end it. Quitting the app does. Nothing about it is written down or sent anywhere.
+
+![The menu of a pet, on an ordinary day and during a rough day](img/rough-day-menu.png)
+
+Your pets are company, not a treatment.
+
+## Throw a ball
+
+**Throw a ball**, under **Play** in a pet's menu and in the tray icon's menu (Windows), on the window's **Play** page or in the
+pet shop (Mac), brings out a ball.
+
+![A pet runs after the ball, brings it back and is happy](img/fetch.png)
+
+- Drag the ball and let go to throw it. Or just click it, or pick **Throw the ball** in the same menu: it goes by itself.
+- The pet you asked fetches it and brings it back where you threw it from; otherwise, the nearest one does. The others don't mind.
+- Right-click the ball, or pick **Put the ball away**, when you have had enough. Left alone for a minute, it leaves by itself.
+- A *Calm* pet trots. With less motion, the ball only rolls a little and the pet walks.
+- There is no ball during a focus, an exercise or a rough day.
+
 ## Playing with a pet on screen
 
-**Right-click a pet** to open its menu: start or stop a focus, take a break with it, play, open the window, or send it home.
+**Right-click a pet** to open its menu: start or stop a focus, take a break with it, play, throw a
+ball, have a rough day together, open the window, or send it home.
 
-![The menu of a pet, with Take a break open](img/pet-menu.png)
+![The menu of a pet, with Play open](img/pet-menu.png)
 
 Now and then a pet says something in a **bubble** over its head, sometimes with a choice or two. Leave it, and it fades by
 itself. It never takes the keyboard from what you are doing.

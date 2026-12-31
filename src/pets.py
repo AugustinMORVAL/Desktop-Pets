@@ -30,9 +30,11 @@ import autostart
 import catalogue
 import pet_file
 import updater
+from ball import BallWindow
 from bubble import Bubble
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
 from exercises import EXERCISES, Exercises
+from fetch import Fetch, mouth
 from focus import FIVE, Focus
 from focus_timer import Cushion
 from game_window import GameWindow
@@ -40,6 +42,7 @@ from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, ring_fo
 from last_word import LastWord
 from market import Market, MarketError, origin
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
+from rough_day import HEAVY, IDEA, RoughDay
 from shop import Shop
 from thought_box import ThoughtBox
 from thoughts import Thoughts, n_thoughts
@@ -201,6 +204,7 @@ class Pet(QWidget):
         self.raw = {(a, i): QPixmap(str(frame(a, i)))  # frame(anim, i) -> path, from the catalogue
                     for a in catalogue.ANIMS for i in range(catalogue.FRAMES)}
         self.cache = {}
+        self.mouths = {}  # frame -> where its mouth is, as a part of its size; found when it carries something
         stand = self.raw[("idle", 0)]  # how far down a frame its head is, for the bubble: 0 top, 1 feet
         self.head_at = QRegion(stand.mask()).boundingRect().top() / max(1, stand.height())
 
@@ -223,9 +227,9 @@ class Pet(QWidget):
     def set_pace(self, pace):
         self.life.handle(Configure(pace=pace), ticker().world())
 
-    def perform(self, action):
-        """A pet_life.Command: one of the shop's interactions, an exercise, or "sit"."""
-        self.apply(self.life.handle(Command(action), ticker().world()))
+    def perform(self, action, to=None):
+        """A pet_life.Command: one of the shop's interactions, an exercise, "sit", "fetch"…"""
+        self.apply(self.life.handle(Command(action, to), ticker().world()))
 
     def exercise(self, kind, ended):
         """ended(whole) is called once it is over, whatever ended it."""
@@ -237,6 +241,17 @@ class Pet(QWidget):
         x, y, w, h = self.frame.window
         top = y + self.life.margin
         return x + w // 2, round(top + self.head_at * self.life.sh), y + h
+
+    def mouth(self):
+        """(x, y) on the screen of the mouth in the frame it shows, whatever its sheet and the way it faces."""
+        key, (x, y, w, _) = self.frame.sprite, self.frame.window
+        if key not in self.mouths:
+            pm = self.raw[key]
+            spans = [r.getRect() for r in QRegion(pm.mask())] or [(0, 0, pm.width(), pm.height())]
+            mx, my = mouth(spans)
+            self.mouths[key] = mx / pm.width(), my / pm.height()
+        mx, my = self.mouths[key]
+        return x + w * (mx if self.frame.facing > 0 else 1 - mx), y + self.life.margin + my * self.life.sh
 
     def place(self):
         self.move(*self.frame.window[:2])
@@ -1038,6 +1053,22 @@ def offer_break(panel, words="Time for a break. What would you like?", show=None
             (f"{emoji} {short}", act) for emoji, short, _, act in break_choices(panel)])
 
 
+def fill_fetch(menu, fetch, pet=None):
+    menu.addAction("Throw the ball" if fetch.ball else "Throw a ball", lambda: fetch.start(pet)).setEnabled(fetch.available())
+    if fetch.ball:
+        menu.addAction("Put the ball away", fetch.stop)
+
+
+def fill_rough_day(menu, rough, pet=None):
+    """One entry on an ordinary day. The others, and the words for when it is too much, are for whoever picked it."""
+    if rough.on:
+        menu.addAction(IDEA, rough.idea).setEnabled(bool(rough.shop.on_screen()))
+        menu.addAction(HEAVY, rough.heavy)
+        menu.addAction("Back to usual", rough.stop)
+    else:
+        menu.addAction("Rough day", lambda: rough.start(time.time(), pet)).setEnabled(rough.available())
+
+
 MENU_CSS = """
 QMenu { background: #fff8e8; border: 2px solid #cda06e; border-radius: 11px; padding: 6px; }
 QMenu::item { color: #5a3519; font-family: "Arial Rounded MT Bold", "Chalkboard SE"; font-size: 13px;
@@ -1077,8 +1108,16 @@ def fill_menu(menu, panel, pet=None):
             dressed(breaks)
         fill_break_menu(breaks, panel, pet)
         breaks.setEnabled(exercises.available())
-    menu.addAction("Play", lambda: shop.stage.perform(pet, "play") if pet else shop.interact("play")) \
+    games = menu
+    if panel.fetch.available():
+        games = menu.addMenu("Play")
+        if pet:
+            dressed(games)
+    games.addAction("Play", lambda: shop.stage.perform(pet, "play") if pet else shop.interact("play")) \
         .setEnabled(bool(shop.on_screen()))
+    if games is not menu:
+        fill_fetch(games, panel.fetch, pet)
+    fill_rough_day(menu, panel.rough, pet)
 
 
 def show_pet_menu(panel, pet, point):
@@ -1159,11 +1198,12 @@ class PetsPanel(QWidget):
     """Pet-shop panel under the menu-bar icon. Stays open until Esc or a click outside.
     Shows the Shop; every click is a Shop command, and the shelf re-reads the Shop when it changes."""
 
-    def __init__(self, shop, catalogue, focus, exercises, thoughts):
+    def __init__(self, shop, catalogue, focus, exercises, thoughts, fetch, rough):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(PANEL_CSS)
         self.shop, self.catalogue, self.focus, self.exercises, self.thoughts = shop, catalogue, focus, exercises, thoughts
+        self.fetch, self.rough = fetch, rough
         self.hold = lambda pid=None: None  # opens the thought box; set by build_tray, as is hub
         self.came_from = None  # the app the user was in when this opened (macOS)
         self.closed_at = -1e9
@@ -1258,7 +1298,7 @@ class PetsPanel(QWidget):
         self.break_btn.clicked.connect(self.take_break)
         self.breaks = dressed(QMenu(self))
         self.breaks.triggered.connect(self.hide)  # out of the way: see the pet
-        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, self.thoughts_btn)):
+        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, *self.company()), (self.thoughts_btn,)):
             row = QHBoxLayout()
             row.addStretch()
             for b in buttons:
@@ -1302,6 +1342,38 @@ class PetsPanel(QWidget):
         self.breaks.clear()
         fill_break_menu(self.breaks, self)
         self.breaks.popup(self.break_btn.mapToGlobal(QPoint(0, self.break_btn.height() + 2)))
+
+    def company(self):
+        """The buttons of Fetch and Rough day. While one is on, its button opens the same entries as a pet's menu."""
+        self.asking = dressed(QMenu(self))
+        self.asking.triggered.connect(self.hide)  # out of the way: see the pets
+        fetch, rough, buttons = self.fetch, self.rough, []
+        for on, start, fill, tip in (
+                (lambda: fetch.ball, fetch.start, lambda m: fill_fetch(m, fetch), "Throw a ball: a pet runs after it and brings it back"),
+                (lambda: rough.on, lambda: rough.start(time.time()), lambda m: fill_rough_day(m, rough),
+                 "Your pets come and lie down close to you, and stay quiet for a while")):
+            b = QToolButton(objectName="small", toolTip=tip)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, on=on, start=start, fill=fill, b=b:
+                              self.ask(b, fill) if on() else (self.hide(), start()))
+            buttons.append(b)
+        self.fetch_btn, self.rough_btn = buttons
+
+        def say():
+            self.fetch_btn.setText("🎾 Ball…" if fetch.ball else "🎾 Ball")
+            self.fetch_btn.setEnabled(fetch.available())
+            self.rough_btn.setText("☁️ Rough day…" if rough.on else "☁️ Rough day")
+            self.rough_btn.setEnabled(rough.on or rough.available())
+        for told in (fetch, rough, self.shop):
+            told.subscribe(say)
+        say()
+        return buttons
+
+    def ask(self, b, fill):
+        """A menu under a button."""
+        self.asking.clear()
+        fill(self.asking)
+        self.asking.popup(b.mapToGlobal(QPoint(0, b.height() + 2)))
 
     # shelf
     def sprite(self, pet, anim, i, faded=False, height=PET_PX):
@@ -1541,6 +1613,7 @@ class PetsPanel(QWidget):
     def hideEvent(self, e):
         self.timer.stop()
         self.breaks.close()
+        self.asking.close()
         self.closed_at = self.clock.elapsed()
         super().hideEvent(e)
 
@@ -1611,8 +1684,14 @@ class QtStage:
                 if name != pet:
                     on_every_desktop(w, self.every_desktop())
 
-    def perform(self, pet, action):
-        self.windows[pet][0].perform(action)
+    def perform(self, pet, action, to=None):
+        self.windows[pet][0].perform(action, to)
+
+    def life(self, pet):
+        return self.windows[pet][0].life
+
+    def mouth(self, pet):
+        return self.windows[pet][0].mouth()
 
     def exercise(self, pet, kind, ended):
         self.windows[pet][0].exercise(kind, ended)
@@ -1798,7 +1877,14 @@ def build_tray(app, root=None):
     exercises.done = lambda pet, kind: treasures.bring(pet, kind, EXERCISES[kind].whole,
                                                          math.inf if kind == "look_away" else None)  # until it is seen
     last_word = LastWord(focus, exercises, treasures, thoughts)
-    panel = PetsPanel(shop, stock, focus, exercises, thoughts)
+    fetch, rough = Fetch(shop), RoughDay(shop, exercises)
+    beat = QTimer(app, interval=1000)  # only during a rough day, for its end
+    beat.timeout.connect(lambda: rough.tick(time.time()))
+    rough.subscribe(lambda: beat.start() if rough.on else beat.stop())
+    last_word.hush = lambda: rough.on and stage.bubble.isVisible()
+    panel = PetsPanel(shop, stock, focus, exercises, thoughts, fetch, rough)
+    panel.ball = BallWindow(fetch, stage, ticker, lambda w: on_every_desktop(w, stage.every_desktop()))
+    rough.aside = lambda text: setattr(panel, "card", notice("Someone to talk to", text, QCursor.pos(), panel))
     panel.treasures, panel.last_word = treasures, last_word
     stage.on_menu = lambda pet, point: show_pet_menu(panel, pet, point)
 
@@ -1810,7 +1896,8 @@ def build_tray(app, root=None):
               desktops=(stage.every_desktop, stage.set_every_desktop) if sys.platform == "darwin" else None,
               autostart=autostart if autostart.AVAILABLE else None, updates=updates,
               market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, exercises=exercises,
-              thoughts=thoughts, treasures=treasures, hold=lambda: panel.hold())
+              thoughts=thoughts, treasures=treasures, hold=lambda: panel.hold(),
+              fetch=fetch, rough=rough)
     panel.hub = hub
     app.focusChanged.connect(ring_focus)
     panel.cushion = Cushion(focus, hub.look, QSettings(), lambda w: on_every_desktop(w, stage.every_desktop()))

@@ -1827,6 +1827,10 @@ class PlayPage(QWidget):
         for i, t in enumerate(self.tiles):
             grid.addWidget(t, 0, i)
         lay.addLayout(grid)
+        from play_extras import FetchRow, RoughDayRow  # here: it builds on this module
+        if hub.fetch:
+            self.fetch_row = FetchRow(hub.fetch, hub.shop)
+            lay.addWidget(self.fetch_row)
 
         self.thoughts = None
         if hub.thoughts:
@@ -1854,6 +1858,9 @@ class PlayPage(QWidget):
             lay.addWidget(label("Break", "section"))
             self.breaks = BreakRow(hub.exercises)
             lay.addWidget(self.breaks)
+        if hub.rough:
+            self.rough_row = RoughDayRow(hub.rough, hub.shop)
+            lay.addWidget(self.rough_row)
 
         if hub.treasures:
             lay.addWidget(label("Little treasures", "section"))
@@ -2507,12 +2514,14 @@ class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
     def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
-                 desktops=None, focus=None, exercises=None, thoughts=None, treasures=None, hold=lambda: None):
+                 desktops=None, focus=None, exercises=None, thoughts=None, treasures=None, hold=lambda: None,
+                 fetch=None, rough=None):
         super().__init__(objectName="hub")
         self.focus = focus  # the Focus sessions (focus.py), on the Play page; None: not offered
         self.exercises = exercises  # what a pet does with you in a break (exercises.py), on the Play page too; None: not offered
         self.thoughts, self.treasures = thoughts, treasures  # what a focus leaves behind (thoughts.py, treasures.py), same
         self.hold = hold  # opens the thought box
+        self.fetch, self.rough = fetch, rough  # the ball (fetch.py) and Rough day (rough_day.py), on the Play page too
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.market = market if market and market.available else None  # None: no marketplace anywhere
