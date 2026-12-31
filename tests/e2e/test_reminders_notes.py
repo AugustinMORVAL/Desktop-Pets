@@ -4,8 +4,8 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
-from PySide6.QtCore import QCoreApplication, Qt
-from PySide6.QtGui import QInputMethodEvent
+from PySide6.QtCore import QCoreApplication, QPointF, Qt
+from PySide6.QtGui import QInputMethodEvent, QMouseEvent
 from PySide6.QtTest import QTest
 
 REAL, AHEAD = time.time, [0]
@@ -107,6 +107,21 @@ def every_day_at_nine(user, words, kind="Every day", first=None):
     user.click(box, kind)
     set_when(user, box, first or tomorrow_at(9))
     user.stage.bubble.leave()
+
+
+def double_click(user, page, name):
+    """The second click goes to whatever is under the mouse by then."""
+    b = user.button(page, name)
+    window = b.window()
+    user.hub.page["list"].scroll.ensureWidgetVisible(b)
+    user.wait()
+    at = b.mapTo(window, b.rect().center())
+    user.click(b)
+    under = window.childAt(at)
+    for kind in (QMouseEvent.MouseButtonDblClick, QMouseEvent.MouseButtonRelease):
+        user.app.sendEvent(under, QMouseEvent(kind, QPointF(under.mapFrom(window, at)), QPointF(window.mapToGlobal(at)),
+                                              Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
+    user.wait()
 
 
 # ---------------------------------------------------------------- asking
@@ -562,3 +577,14 @@ def test_removed_in_the_list_while_a_pet_says_it(user):
     user.click(page, "Remove: water")
     user.click(user.stage.bubble, "Done")
     assert "Nothing to remember yet" in user.reads(page)
+
+
+@pytest.mark.parametrize("what", ["Done", "In 10 minutes", "Remove"])
+def test_a_double_click_in_the_list_is_for_one_reminder(user, what):
+    for i in range(3):
+        ask(user, f"thing {i}", "In 10 minutes")
+    pass_time(user, 601)
+    told(user, "3 things")
+    page = reminders(user)
+    double_click(user, page, f"{what}: thing 0")
+    assert user.reads(page).count("Waiting") == 2

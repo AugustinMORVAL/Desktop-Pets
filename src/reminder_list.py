@@ -40,6 +40,11 @@ def swatch(paper):
     return pic
 
 
+class RowButton(QToolButton):
+    def mouseDoubleClickEvent(self, e):
+        """Once is enough: the second click would be for the next row, which has just slid under the mouse."""
+
+
 class Listed(QWidget):
     """A heading with its buttons, then a box of rows, built again only when something in it looks different."""
 
@@ -95,7 +100,7 @@ class Listed(QWidget):
         col.addWidget(label(sub, "rowSub", wordWrap=True))
         lay.addLayout(col, 1)
         for name, icon, act in controls:
-            b = button(name, "icon", lambda _=False, act=act: act(), QToolButton)
+            b = button(name, "icon", lambda _=False, act=act: act(), RowButton)
             if icon:
                 show(b, icon)
                 b.setToolTip(name)

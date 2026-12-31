@@ -64,6 +64,21 @@ def screens(user, *boxes):
     user.wait()
 
 
+def double_click(user, page, name):
+    """The second click goes to whatever is under the mouse by then."""
+    b = user.button(page, name)
+    window = b.window()
+    user.hub.page["list"].scroll.ensureWidgetVisible(b)
+    user.wait()
+    at = b.mapTo(window, b.rect().center())
+    user.click(b)
+    under = window.childAt(at)
+    for kind in (QMouseEvent.MouseButtonDblClick, QMouseEvent.MouseButtonRelease):
+        user.app.sendEvent(under, QMouseEvent(kind, QPointF(under.mapFrom(window, at)), QPointF(window.mapToGlobal(at)),
+                                              Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
+    user.wait()
+
+
 # ---------------------------------------------------------------- writing
 def test_a_code_on_a_mint_paper(user):
     """Shift + Enter for a new line, Enter to pin it; it is still there, as it was, after a restart."""
@@ -250,6 +265,14 @@ def test_taken_down_put_up_again_thrown_away(user):
     assert "Undo" not in user.reads(listed(user))
     user.reopen()
     assert not papers(user)
+
+
+@pytest.mark.parametrize("what", ["Throw away", "Take down"])
+def test_a_double_click_in_the_list_is_for_one_note(user, what):
+    for i in range(5):
+        write(user, f"note {i}")
+    double_click(user, listed(user), f"{what}: note 0")
+    assert set(papers(user)) == {f"note {i}" for i in range(1, 5)}
 
 
 # ---------------------------------------------------------------- a call
