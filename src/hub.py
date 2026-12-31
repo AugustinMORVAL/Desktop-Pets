@@ -767,7 +767,7 @@ def setting(title, sub, *controls, icon=None, link=None):
         col.addWidget(label(sub, "rowSub", wordWrap=True))
     lay.addLayout(col, 1)
     for c in controls:
-        if isinstance(c, (Switch, QComboBox)):  # nothing written on them: a screen reader says the row's title
+        if isinstance(c, (Switch, QComboBox, QLineEdit)):  # nothing written on them: a screen reader says the row's title
             c.setAccessibleName(title)
         lay.addWidget(c, 0, Qt.AlignVCenter)
     return row
@@ -1028,7 +1028,7 @@ class FamilyBox(QFrame):
         col = QVBoxLayout()
         col.setSpacing(1)
         self.title = label(name, "rowTitle")
-        self.edit = QLineEdit(name)
+        self.edit = QLineEdit(name, accessibleName="Family name")
         self.edit.hide()
         self.edit.returnPressed.connect(self.save)
         self.edit.installEventFilter(self)
@@ -1343,7 +1343,8 @@ class AddPage(QWidget):
         rl.setSpacing(8)
         line = QHBoxLayout()
         line.setSpacing(8)
-        self.describe = QLineEdit(placeholderText="Name or describe it: a ginger corgi, Totoro, my black cat with white socks…")
+        self.describe = QLineEdit(placeholderText="Name or describe it: a ginger corgi, Totoro, my black cat with white socks…",
+                                  accessibleName="Name or describe your pet")
         self.describe.textChanged.connect(self.goal_changed)
         self.describe.returnPressed.connect(lambda: self.tool_buttons[0].click())
         line.addWidget(self.describe, 1)
