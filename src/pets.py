@@ -1448,8 +1448,8 @@ class PetsPanel(QWidget):
                                 else "INTERACTIONS · CALM PETS DON'T CHASE" if calm else "INTERACTIONS")
         self.chase.setChecked(self.shop.chase)
         self.chase.setEnabled(not (calm or still))
-        self.chase.setToolTip("Your computer asks for less motion. See the window's Settings." if still
-                              else "Calm pets don't chase. Change their pace on the window's Play page." if calm
+        self.chase.setToolTip("Your computer asks for less motion. See the window's Settings → Your pets." if still
+                              else "Calm pets don't chase. Change their pace in the window's Settings → Your pets." if calm
                               else "Pets run after your mouse when you wave it")
         self.say_break()
         self.animate(advance=False)

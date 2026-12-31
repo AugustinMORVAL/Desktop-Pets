@@ -23,7 +23,7 @@ To change which pets come with the app:
 - **Remove:** delete its folder, and add its sheet's SHA-256 to `RETIRED` in `src/market.py`, so nobody shares
   their copy as their own. People who have it keep it.
 
-There is no window: just the pets, and a paw icon in the menu bar (tray on Windows).
+There is no main window to keep open: just the pets, and a paw icon in the menu bar (tray on Windows).
 The pets never take keyboard focus, clicks around them go through to the window
 behind, and they stay on top of other apps.
 
@@ -35,57 +35,81 @@ out**, **Focus**, **Just 5 minutes**, **My list**, **Take a break**, **Play**, *
 day** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
-- **Home:** where the window opens. A greeting with the pets that are out walking by;
-  **Everyone out** / **All home**; a box to describe your next pet (or roll a **Random idea**)
-  that takes you to *Make your own*; your families, to let one out in a click; Call, Treat,
-  Play, Nap.
-- **My list:** three things for today, the rest for later. See [My list](#my-list).
-- **Pets:** every pet, grouped by species. A switch lets it out or brings it home. Click a pet to open its **card**:
-  pick what it does (sleep, play, run…) or **See them all at once**, read its bio, or **Share** it.
-  **Edit** on the card is where you change it: its name, its bio, its character and its favourite thing, its frames,
-  or **Remove…** (click twice). **Edit frames…** opens every frame of the pet in one grid:
-  - drag a frame onto another to swap them, also across animations; hold **Option/Alt** to copy it;
-  - drag an animation's name onto another to swap the two;
-  - drag the blue crop box to move it, or its sides or corners to resize it, when a drawing is clipped or shows its
-    neighbour. Pick several frames first (click an animation's name for its whole line) to crop them all alike;
-  - click a frame to pick it, or an animation's name to pick its whole line; **Cmd/Ctrl** + click adds or takes
-    away, **Shift** + click picks everything up to there, **Select all** picks every frame;
-  - **Mirror** and **Reset frame** change everything picked, and one **Undo** takes it back. A frame already
-    mirrored turns back;
-  - arrows pick a frame, **Shift** + arrows move it, **M** mirrors what is picked.
+![Home: a greeting, and four tiles under "What do you need right now?"](img/home.png)
 
-  Changes show at once, also on the pet on screen, and can be undone. **Done** keeps them; **Cancel** puts the pet back
-  as it was when you opened the window. The sprite sheet is never changed.
-- **Families:** build your own families from any pets, the ones that came with the app or
-  your own, as many as you like. A new family starts with the pets out on screen; **Pets**
-  picks the rest. **Let out** brings exactly that family onto the screen and sends the
-  others home. A pet can be in several families.
-- **Add a pet:** choose a sprite sheet, watch it walk, name it, optionally pick a species.
-  Something faces left or is clipped? **Edit frames…** opens the same frame editor before you add it;
-  **Cancel** drops the pet and its edits.
-  No sheet? **Make your own**: name or describe an animal or a character, and add a reference
-  photo if you have one (without, the AI draws from your words). Then **Copy** the ready-made
-  prompt or click **ChatGPT ↗** (opens with the prompt typed in, the photo ready to paste),
-  **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
-  the image the AI makes.
-- **Play:** Call, Treat, Play, Nap for every pet that is out; Focus; Break; Pace; Chase on/off; Size.
-  **Focus**: see [Focus with your pets](#focus-with-your-pets). **Break**: see [Take a break](#take-a-break).
-  **Throw a ball**: see [Throw a ball](#throw-a-ball). **Rough day**: see [Rough day](#rough-day).
-  **Pace** is for all your pets: *Calm* ones stroll, sit and nap, and never run, hop or chase on their own; *Playful*
-  ones dash about; *Balanced* is in between. You start with *Calm*; if you used the app before there was a choice, your
-  pets stay *Balanced*. Chase is greyed out while they are calm, and comes back as
-  you left it. They still answer Call, Treat, Play and Nap.
-  On a Mac, **Follow me to every desktop** (on by default) shows the pets on all your desktops (Spaces) and over
-  full-screen apps; off, they stay on the desktop they are on. Windows always shows them on every virtual desktop.
+- **Home:** where the window opens. It asks **What do you need right now?** Click a tile, and a small choice opens under
+  it; click it again to close it.
+  - **Focus:** pick how long, then **Start**; or **Just 5 minutes**. See [Focus with your pets](#focus-with-your-pets).
+  - **Take a break:** **Breathe**, **Stretch** or **Look away**. See [Take a break](#take-a-break).
+  - **Play:** **Call**, **Treat**, **Play** or **Nap**, for every pet that is out, or [a ball](#throw-a-ball) to throw. If everyone is
+    home, one comes out.
+  - **Rough day:** your pets come and lie down close to you. See [Rough day](#rough-day).
+
+  What is going on comes first on the page, with how to end it: a focus, an exercise or a rough day. Once a focus is
+  finished, Home asks the same as the pet on the cushion. [Your thoughts](#hold-this-thought) are there too, while there
+  are some; on a rough day they wait until you ask for them. **Everyone out** and **All home** are in the banner, with the
+  pets that are out.
+
+  ![Focus is open: what you have in Today to pick from, 15, 25 or 50 minutes, and Start](img/home-focus.png)
+
+  ![During a focus: the one thing, the time left and Stop come first](img/home-focusing.png)
+
+  ![After a focus: what to do in the break, and the thoughts that were kept](img/home-break.png)
+- **My list:** three things for today, the rest for later. See [My list](#my-list).
+- **Pets** has four tabs: **Pets**, **Families**, **Add a pet** and **Treasures**.
+
+  ![The Pets page and its tabs](img/pets-tabs.png)
+
+  - **Pets:** every pet, grouped by species. A switch lets it out or brings it home. Click a pet to open its **card**:
+    pick what it does (sleep, play, run…) or **See them all at once**, read its bio, or **Share** it.
+    **Edit** on the card is where you change it: its name, its bio, its character and its favourite thing, its frames,
+    or **Remove…** (click twice). **Edit frames…** opens every frame of the pet in one grid:
+    - drag a frame onto another to swap them, also across animations; hold **Option/Alt** to copy it;
+    - drag an animation's name onto another to swap the two;
+    - drag the blue crop box to move it, or its sides or corners to resize it, when a drawing is clipped or shows its
+      neighbour. Pick several frames first (click an animation's name for its whole line) to crop them all alike;
+    - click a frame to pick it, or an animation's name to pick its whole line; **Cmd/Ctrl** + click adds or takes
+      away, **Shift** + click picks everything up to there, **Select all** picks every frame;
+    - **Mirror** and **Reset frame** change everything picked, and one **Undo** takes it back. A frame already
+      mirrored turns back;
+    - arrows pick a frame, **Shift** + arrows move it, **M** mirrors what is picked.
+
+    Changes show at once, also on the pet on screen, and can be undone. **Done** keeps them; **Cancel** puts the pet back
+    as it was when you opened the window. The sprite sheet is never changed.
+  - **Families:** build your own families from any pets, the ones that came with the app or
+    your own, as many as you like. A new family starts with the pets out on screen; **Pets**
+    picks the rest. **Let out** brings exactly that family onto the screen and sends the
+    others home. A pet can be in several families.
+  - **Add a pet:** **Choose a sheet**, watch it walk, name it, optionally pick a species.
+    Something faces left or is clipped? **Edit frames…** opens the same frame editor before you add it;
+    **Cancel** drops the pet and its edits.
+    No sheet? **Make your own with AI**: name or describe an animal or a character (or take a **Random idea**), and add a
+    reference photo if you have one (without, the AI draws from your words). Then **Copy** the ready-made
+    prompt or click **ChatGPT ↗** (opens with the prompt typed in, the photo ready to paste),
+    **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
+    the image the AI makes.
+  - **Treasures:** the shelf of [little treasures](#little-treasures) your pets brought you.
+- **Marketplace** and **Friends:** see [The marketplace](#the-marketplace) and [Friends](#friends).
 - **Settings:** the sidebar turns into its sections (**Back** returns to where you were):
   - **General:** start with Windows or with your Mac; open the pets folder; **Quit**. On a Mac, the app must be in
     Applications; turn this off before you delete the app. If your pets don't come out when you log in, check **System
     Settings → General → Login Items**, where macOS lets you block it.
+  - **Your pets:** how they behave, and how they are on your screen. **Pace and size** on the Pets page opens it too.
+    - **Pace** is for all your pets: *Calm* ones stroll, sit and nap, and never run, hop or chase on their own; *Playful*
+      ones dash about; *Balanced* is in between. You start with *Calm*; if you used the app before there was a choice,
+      your pets stay *Balanced*. They still answer Call, Treat, Play and Nap.
+    - **Chase the mouse:** wave the mouse quickly near a pet and it runs after it. It is greyed out while they are calm,
+      and comes back as you left it.
+    - **Less motion when your computer asks** (on by default): if your system is set to reduce motion, pets keep their
+      place. They sit, lie down and look around, without walking about, hopping or dropping in from the top, and still
+      answer when you call them or give a treat.
+    - **Size:** from Tiny to Large.
+    - On a Mac, **Follow me to every desktop** (on by default) shows the pets on all your desktops (Spaces) and over
+      full-screen apps; off, they stay on the desktop they are on. Windows always shows them on every virtual desktop.
+
+    ![Settings, Your pets: the keyboard's focus ring is around the Less motion switch](img/less-motion.png)
   - **Appearance:** the window's palette, picked from previews (Warm, the default, Neutral or High contrast), and zoom
-    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**). **Less motion when your computer asks** (on by default): if your system
-    is set to reduce motion, pets keep their place. They sit, lie down and look around, without walking about, hopping
-    or dropping in from the top, and still answer when you call them or give a treat.
-    ![The Less motion switch, with the keyboard's focus ring around it](img/less-motion.png)
+    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**).
   - **About:** links to the project, reporting an issue and the changelog; **Copy** system
     information for a bug report (versions and pet counts, no names or files).
 
@@ -99,7 +123,7 @@ The **Marketplace** page of the window shows the pets and families other people 
   its bio, its species, who made it, how often it was downloaded and the creator's other pets.
 - Pick a species to see only its pets, and choose **Newest first** or **Most downloaded**.
 - Click **by …** to see everything one creator shares, or search by pet or creator.
-- **Share** on a pet's card (Pets page) or on a family (Families page) puts it there: choose the name you're shown as and
+- **Share** on a pet's card (**Pets**) or on a family (**Pets → Families**) puts it there: choose the name you're shown as and
   confirm you made it. It appears on the marketplace at once.
   The pets that come with the app can't be shared, alone or in a family: everyone has them already.
   Under **Who can see it**, choose **Everyone** or [**Friends**](#friends).
@@ -137,7 +161,7 @@ To send a pet without putting it on the marketplace, click it on the Pets page, 
 get a `.deskpet` file with its sprite sheet, name, species, frame edits, bio and the name you're shown as. Your key is
 never in it. Send it like any file; in a chat app, send it as a document.
 
-To open one, double-click it, go to **Add a pet → Open a pet file**, or pick it from the pet shop's cardboard box on a
+To open one, double-click it, go to **Pets → Add a pet → Open a pet file**, or pick it from the pet shop's cardboard box on a
 Mac. With a double-click or from Add a pet, the pet's card opens first, to see everything it does and what its maker says
 about it; **Add to shop** keeps it. Double-clicking needs the installed app, not a copy run from source.
 
@@ -150,7 +174,7 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 
 - **Families** (top shelf): click one to let that family out and send the others home;
   click it again to bring it home. **+ Family**, or right-click a family, opens the
-  window's Families page to build or change one.
+  window's **Pets → Families** to build or change one.
 - **Pets:** one spot per pet, grouped by species. Click a pet to let it out on your screen
   or bring it home; pets that are out walk and glow, pets at home sit faded.
   **Everyone out · All home** under the shelves does it for all of them. With many pets, the shelves scroll.
@@ -158,8 +182,8 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
   pet's folder goes to the Trash).
 - **The cardboard box (+ New pet):** pick a sprite sheet, give the pet a name and,
   optionally, a species: one you have (Dog, Cat…), or a new one (e.g. Pokémon).
-  **Edit frames ↗** carries on in the window's Add a pet page, with its frames open to edit.
-- **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
+  **Edit frames ↗** carries on in the window's **Pets → Add a pet**, with its frames open to edit.
+- **Interactions** (for every pet that is out; if everyone is home, one comes out): **Call** them over, give a **Treat**,
   **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse; not while their pace is Calm).
 - **Size:** from one paw (Tiny) to four paws (Large).
 - **Focus**, **Just 5 minutes** and **Take a break:** the buttons at the bottom start or stop them: see
@@ -173,7 +197,7 @@ In the window and in the shop, **Tab** moves from button to button, with a ring 
 
 ## Focus with your pets
 
-Pick 15, 25 or 50 minutes on the window's **Play** page and press **Start**. **Focus for 25 min** in the pet shop (Mac)
+On the window's **Home**, click **Focus**, pick 15, 25 or 50 minutes and press **Start**. **Focus for 25 min** in the pet shop (Mac)
 or in the tray icon's right-click menu (Windows) starts one of the length you picked last.
 
 - Every pet falls asleep, whatever its pace. You can still click or call one: it goes back to sleep afterwards.
@@ -184,7 +208,8 @@ or in the tray icon's right-click menu (Windows) starts one of the length you pi
 - When time is up the pets wake and stretch, and a notification tells you. A moment later the pet on the cushion shows you
   the [little treasure](#little-treasures) it brought. Then you have a 5-minute break, and it asks what you would like:
   **Breathe**, **Stretch**, **Look away** (see [Take a break](#take-a-break)) or **Play** its game.
-  Leave the question and it fades; a click on the cushion asks again, as often as you like. The **✕** puts the cushion away.
+  Leave the question and it fades; a click on the cushion asks again, as often as you like, and Home shows the same choice.
+  The **✕**, or **Not now** on Home, puts the cushion away.
   It leaves by itself after the break, without cutting short what you are doing.
 
 ![The pet on the cushion brought a button, and asks what you would like in your break](img/break-choice.png)
@@ -196,7 +221,7 @@ remembered.
   it: stop when you like with **Esc**. **Space** or a click makes it hop, just for fun. It is slower with less motion.
 - **Run:** you make it jump over what is in the way with **Space**, **↑** or a click. Press again in the air to go higher: a
   tower of boxes takes two jumps. Under a lamp, stay on the ground. It gets faster as you go, and things come closer together.
-  Your best score, and who did it, stay on the **Play** page.
+  Your best score, and who did it, stay on Home, under **Focus**.
 
 ![A stroll through the house](img/stroll.png)
 
@@ -207,7 +232,7 @@ While the computer sleeps, the time stands still. Quitting the app ends the sess
 
 ### Just 5 minutes
 
-For when starting is the hard part. It is in a pet's menu, on the **Play** page, in the pet shop (Mac) and in the tray icon's
+For when starting is the hard part. It is in a pet's menu, on Home under **Focus**, in the pet shop (Mac) and in the tray icon's
 menu (Windows). After 5 minutes the pet asks whether you want **15 more** or **Break time**, which leads to the usual
 choice. Leave the question, and it fades: you finished a focus like any other. Your usual length stays as it was.
 
@@ -215,10 +240,10 @@ choice. Leave the question, and it fades: you finished a focus like any other. Y
 
 ### One thing
 
-On the **Play** page you can say what the one thing is before you start. It hangs under the cushion while you focus; rest
-the mouse on it to read a long one whole. You can always leave it empty. It is forgotten when the focus is over.
+On Home, under **Focus**, you can say what the one thing is before you start. It hangs under the cushion while you focus,
+and Home shows it too; rest the mouse on it to read a long one whole. You can always leave it empty. It is forgotten when the focus is over.
 
-What is in Today on [My list](#my-list) is there to click. Then the tag under the cushion has a box: click the tag when it is
+What is in Today on [My list](#my-list) is there too, to click instead of typing. Then the tag under the cushion has a box: click the tag when it is
 done, during the focus or in the break after it. Click it again if it isn't done after all.
 
 ![The cushion during a focus, its one thing with a box to tick](img/list-cushion.png)
@@ -227,12 +252,12 @@ done, during the focus or in the break after it. Click it again if it isn't done
 
 Something comes to mind while you focus? Click the cushion, type it, press **Enter**: the pet holds it, and you go on. **Esc**
 closes the box. **Hold this thought** is also in a pet's menu, in the pet shop (Mac), in the tray icon's menu (Windows),
-and on the **Play** page.
+and on Home (**Hold a thought**).
 
 ![The box for a thought, over the cushion with its one thing](img/hold-thought.png)
 
 When time is up, a tag under the cushion says how many thoughts it has for you: click it when you are ready. If you don't, or
-if you stopped early, a pet tells you once the cushion is gone, and **Show me** opens them. They are on the **Play** page, to
+if you stopped early, a pet tells you once the cushion is gone, and **Show me** opens them. They are at the top of Home, to
 copy, or to tick away with **Done**, one by one or all at once. **Undo** brings back what you ticked last, until you leave
 the page. **Your thoughts** in the same menus opens them later. **Add to my list** moves one to [My list](#my-list).
 
@@ -286,13 +311,13 @@ each.
 ## Little treasures
 
 After a finished focus, and now and then after a whole [exercise](#take-a-break), a pet brings you something small it found: a leaf,
-a button, an old key… They are all on a shelf on the **Play** page, and they are yours to keep.
+a button, an old key… They are all on a shelf in the window, under **Pets → Treasures**, and they are yours to keep.
 
 ![The shelf of treasures, with outlines for the others](img/treasures.png)
 
 ## Take a break
 
-Three things to do with a pet, at any moment: from its menu, the window's **Play** page, the pet shop (Mac) or the tray icon's
+Three things to do with a pet, at any moment: from its menu, the window's Home, the pet shop (Mac) or the tray icon's
 menu (Windows).
 
 - From a pet's menu, that pet does it with you; from elsewhere, one that is out. If everyone is home, one comes out.
@@ -322,7 +347,7 @@ motion, the pet turns its back and lies down instead, and stretches when it is t
 
 ## Rough day
 
-For a day when you feel low, anxious or worn out. Pick **Rough day** in a pet's menu, on the window's **Play** page, in the pet
+For a day when you feel low, anxious or worn out. Pick **Rough day** in a pet's menu, on the window's Home, in the pet
 shop (Mac) or in the tray icon's menu (Windows).
 
 ![Four pets lying close together, one of them offering one tiny idea](img/rough-day.png)
@@ -332,18 +357,20 @@ shop (Mac) or in the tray icon's menu (Windows).
 - One of them says hello. **Just stay with me** is a full answer: they stay, and say nothing more. **One tiny idea** offers one
   very small thing, such as a sip of water; **Another one** offers something else. Nobody asks whether you did it.
 - For more ideas, or to end it with **Back to usual**, go back to where you started it. Your pets are then as lively as before.
-- **It feels too heavy** is there the whole time, with who to turn to when it is too much to carry alone. The window shows
-  those words under **Rough day** while it is on.
+- **It feels too heavy** is there the whole time, with who to turn to when it is too much to carry alone. Home shows
+  those words for as long as it is on.
 - A focus or a break in the middle doesn't end it. Quitting the app does. Nothing about it is written down or sent anywhere.
 
 ![The menu of a pet, on an ordinary day and during a rough day](img/rough-day-menu.png)
 
-Your pets are company, not a treatment.
+![Home on a rough day: the pets lying down, who to turn to, One tiny idea and Back to usual](img/home-rough-day.png)
+
+Your pets are company. They try to help, but nothing they say is medical advice.
 
 ## Throw a ball
 
-**Throw a ball**, under **Play** in a pet's menu and in the tray icon's menu (Windows), on the window's **Play** page or in the
-pet shop (Mac), brings out a ball.
+**Throw a ball**, under **Play** in a pet's menu and in the tray icon's menu (Windows), on the window's Home (under
+**Play** too) or in the pet shop (Mac), brings out a ball.
 
 ![A pet runs after the ball, brings it back and is happy](img/fetch.png)
 
@@ -383,7 +410,7 @@ transparent or a plain colour (white, black…): it is removed automatically.
 A sheet with another number of columns works too: the app counts them. With fewer than 6, some drawings show twice
 in a row; with more, some are left out.
 
-Adding one through the cardboard box or the Add a pet page is easiest. By hand: make a folder
+Adding one through the cardboard box or **Pets → Add a pet** is easiest. By hand: make a folder
 `<species>/<name>/` in your pets folder (see [Your pets](#your-pets)), put the image in it as `sheet.png`
 (or `.webp` / `.jpg`), and restart.
 The species folder groups pets of a kind (`assets/pets/dog/biscuit/`); a pet with no species
@@ -394,7 +421,7 @@ drawn facing left. Frame edits made in the app are kept there too, under `"order
 
 ## Make sprite sheets with your AI agent
 
-The prompt behind **Make your own** is also an agent skill:
+The prompt behind **Make your own with AI** is also an agent skill:
 `.agents/skills/desktop-companion-sprite-sheet/SKILL.md`, linked from `.claude/skills/` for Claude Code.
 Edit that one file: the app and the agents both use it.
 
@@ -403,7 +430,7 @@ Edit that one file: the app and the agents both use it.
   `ln -s "$PWD/.agents/skills/desktop-companion-sprite-sheet" ~/.claude/skills/` (Mac, Linux), or
   `mklink /J "%USERPROFILE%\.claude\skills\desktop-companion-sprite-sheet" .agents\skills\desktop-companion-sprite-sheet`
   (Windows, from the repo folder). Copy the folder instead if you prefer it frozen.
-- **Claude.ai, ChatGPT, Gemini:** no install needed: **Make your own** sends it as the prompt.
+- **Claude.ai, ChatGPT, Gemini:** no install needed: **Make your own with AI** sends it as the prompt.
 
 On Windows, git checks the `.claude/skills/` link out as a small text file unless symlinks are on
 (`git config core.symlinks true`, with Developer Mode); `.agents/skills/` always works.

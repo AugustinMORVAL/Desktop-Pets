@@ -43,8 +43,12 @@ The panel under the menu-bar icon where pets and families are let out, pets brou
 _Avoid_: panel, menu, settings window
 
 **Desktop Pets window**:
-An ordinary window with a sidebar of pages (Home, My list, Pets, Families, Add a pet, Marketplace, Friends, Play, Settings) that manages the same pet shop; the tray icon opens it on Windows.
+An ordinary window with a sidebar of pages (Home, My list, Pets, Marketplace, Friends, Settings) that manages the same pet shop; Families, Add a pet and Treasures are tabs of Pets. The tray icon opens it on Windows.
 _Avoid_: hub, dashboard, settings window
+
+**Need**:
+What the user wants at this moment, one big tile each on Home, under "What do you need right now?": Focus, Take a break, Play, Rough day. A tile opens its choice under it.
+_Avoid_: mood, action, category, shortcut
 
 **Pet menu**:
 What a right-click on a pet on the screen opens: focus, hold a thought, my list, take a break, play, rough day, open the window, send that pet home. The tray's menu on Windows has the same entries.
@@ -67,7 +71,7 @@ How lively pets are: Calm, Balanced or Playful. One choice, for every pet. Someo
 _Avoid_: mode, speed, mood
 
 **Focus**:
-A stretch of work, 15, 25 or 50 minutes (or just 5), during which every pet sleeps; once time is up they wake. Stopped early, it doesn't count.
+A stretch of work, 15, 25 or 50 minutes (or just 5), during which every pet sleeps; once time is up they wake. Stopped early, it brings no break and no treasure, but a kind word all the same.
 _Avoid_: pomodoro, session (in user-facing talk), work mode
 
 **Just 5 minutes**:
@@ -108,7 +112,7 @@ _Avoid_: end of day review, shutdown, summary
 
 **Treasure**:
 A small thing a pet brings back after a finished focus or a moment of rest: a leaf, a shell, a button… Kept for good on
-the shelf in the window.
+the shelf in the window, under Pets.
 _Avoid_: reward, prize, badge, collectible, achievement
 
 **Cushion**:

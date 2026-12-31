@@ -131,6 +131,8 @@ class Cushion(QWidget):
             self.cheer_from = time.monotonic()
             self.sure.stop()
         if state == "focus":
+            if self.cheer_from is not None and self.bubble:
+                self.bubble.leave(self)  # its question about the break is answered, from elsewhere
             self.cheer_from = None
         self.fit()
         if not self.isVisible():

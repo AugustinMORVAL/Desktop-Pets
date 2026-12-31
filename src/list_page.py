@@ -480,15 +480,15 @@ class Pick(QPushButton):
         self.setText(self.fontMetrics().elidedText(self.whole, Qt.ElideRight, self.width() - 28).replace("&", "&&"))
 
 
-class TodayPicks(QFrame):
+class TodayPicks(QWidget):
     """Today's things, to click as the one thing a focus is for: they are written into `line`, where typing stays possible.
-    A row for any group(), hidden while Today is empty."""
+    Hidden while Today is empty."""
 
     def __init__(self, todo, focus, line):
-        super().__init__(objectName="row")
+        super().__init__()
         self.todo, self.line, self.shown = todo, line, None
         self.lay = QHBoxLayout(self)
-        self.lay.setContentsMargins(16, 0, 16, 12)
+        self.lay.setContentsMargins(0, 0, 0, 0)
         self.lay.setSpacing(6)
         todo.subscribe(self.refresh)
         focus.subscribe(lambda: self.setEnabled(focus.state != "focus"))
@@ -503,8 +503,12 @@ class TodayPicks(QFrame):
             old = self.lay.takeAt(0).widget()
             old.hide()
             old.deleteLater()
+        before = self.line
         for text in texts:
-            self.lay.addWidget(Pick(text, self.pick), 1)
+            b = Pick(text, self.pick)
+            self.lay.addWidget(b, 1)
+            QWidget.setTabOrder(before, b)  # as it is seen, not as it was made
+            before = b
         self.setVisible(bool(texts))
 
     def pick(self, text):

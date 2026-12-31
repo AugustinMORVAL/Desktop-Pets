@@ -11,7 +11,7 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
+from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QKeySequence,
                            QLinearGradient, QShortcut,
                            QPainter, QPainterPath, QPen, QPixmap)
@@ -21,8 +21,6 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
 from shiboken6 import isValid
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
-from exercises import EXERCISES
-from focus import LENGTHS
 from market import MarketError, origin
 from pet_file import is_pet_file, load as load_pet_file
 from pet_life import PACES, SCREEN_FPS
@@ -146,6 +144,9 @@ QPushButton#play {
 }
 QPushButton#play:hover { background: rgba(255, 255, 255, 21); }
 QPushButton#play:pressed { background: rgba(255, 255, 255, 8); color: #c5c5c5; }
+QPushButton#play[big="true"] { font-weight: 600; }
+QPushButton#play:checked { background: rgba(255, 255, 255, 21); border-color: ACCENT; }
+QLabel#question { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 20px; font-weight: 600; padding-top: 8px; }
 QToolButton#seg {
     background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18); padding: 5px 14px; border-radius: 0;
 }
@@ -278,8 +279,7 @@ class DropDown(QComboBox):
 
 # Segoe Fluent Icons (Windows 11; Segoe MDL2 Assets on Windows 10): the glyphs Windows' own apps use.
 # Elsewhere, an emoji stands in.
-GLYPHS = {"pets": ("\uEB51", "🐶"), "families": ("\uE716", "🏠"), "add": ("\uE710", "＋"), "play": ("\uE7FC", "🧶"),
-          "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
+GLYPHS = {"pets": ("\uEB51", "🐶"), "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
           "members": ("\uE716", "🐾"), "list": ("\uE9D5", "📝"),
           "home": ("\uE80F", "⌂"), "general": ("\uE713", "⚙"), "appearance": ("\uE790", "🎨"), "about": ("\uE946", "ℹ"), "back": ("\uE72B", "←"),
           "market": ("\uE719", "🛍"), "friends": ("\uE8FA", "👋"), "share": ("\uE72D", "↗"),
@@ -681,11 +681,13 @@ class Hero(QFrame):
         shelf = shop_front(qp, r, self.paws)
         # pets walking in place along the shelf, bottom right
         x = r.right() - 24
+        clear = max([r.width() * 0.45] + [w.geometry().right() + 8 for w in self.findChildren(QPushButton)
+                                          if self.actions.indexOf(w) >= 0])  # never over the buttons
         for pm in reversed(self.walkers):
             dpr = pm.devicePixelRatio()
             w, h = pm.width() / dpr, pm.height() / dpr
             x -= w
-            if x < r.width() * 0.45:
+            if x < clear:
                 break
             qp.drawPixmap(QRectF(x, shelf.top() + 1 - h, w, h), pm, QRectF(pm.rect()))
             x -= 10
@@ -925,7 +927,8 @@ class PetsPage(QWidget):
         self.hero = Hero("Your pets")
         self.hero.add_action(button("Everyone out", "primary", lambda: hub.shop.set_all(True)))
         self.hero.add_action(button("All home", "ghost", lambda: hub.shop.set_all(False)))
-        self.hero.add_action(button("＋  Add a pet", "ghost", lambda: hub.go("add")))
+        self.hero.add_action(button("Pace and size", "ghost", lambda: (hub.go("settings"),
+                                                                       hub.page["settings"].show_section("pets"))))
         self.hero.finish_actions()
         self.lay.addWidget(self.hero)
         self.sections = QVBoxLayout()
@@ -1057,10 +1060,15 @@ class FamilyBox(QFrame):
             self.share_btn = button("", "icon", lambda: self.hub.share_family(self.name), QToolButton)
             show(self.share_btn, "share")
             self.share_btn.setToolTip("Share this family on the marketplace")
-        for w in (self.let_btn, self.pets_btn, self.share_btn, self.rename_btn, self.remove_btn):
-            if w:
-                head.addWidget(w, 0, Qt.AlignVCenter)
+        head.addWidget(self.let_btn, 0, Qt.AlignVCenter)
         outer.addLayout(head)
+        tools = QHBoxLayout()  # a line of their own: beside the rest, they don't fit a small window
+        tools.setContentsMargins(14, 0, 16, 10)
+        tools.addStretch()
+        for w in (self.pets_btn, self.share_btn, self.rename_btn, self.remove_btn):
+            if w:
+                tools.addWidget(w)
+        outer.addLayout(tools)
         QuietTools(self)
 
         # the pet picker: every pet in the shop, by species; a lit chip is in the family
@@ -1188,9 +1196,7 @@ class FamiliesPage(QWidget):
         self.hub = hub
         self.editing = set()  # families whose pet picker is open
         body, lay = page_body()
-        lay.addWidget(Hero("Families", "Build your own families from any pets, the ones that came with the app or "
-                                       "your own. A pet can be in several families. Letting a family out brings its "
-                                       "pets onto the screen and sends the others home."))
+        lay.addWidget(Hero("Families", "Pets you let out together; the others go home. A pet can be in several families."))
         lay.addWidget(label("New family", "section"))
         box = group()
         self.name = QLineEdit(placeholderText="e.g. Morning crew")
@@ -1258,6 +1264,12 @@ class FamiliesPage(QWidget):
 
 
 # ---------------------------------------------------------------- Add a pet
+PET_IDEAS = ("a corgi in a red scarf", "a sleepy cat in pyjamas", "a dragon blowing bubbles",
+             "a penguin on roller skates", "a bunny with a floppy ear", "a fox with a backpack",
+             "a hedgehog in a berry hat", "a panda eating bamboo", "a cat with white socks",
+             "a little robot dog", "an otter with a pebble", "a hamster in a jumper")
+
+
 class ExampleSheet(QWidget):
     """A real sprite sheet, small, with its rows named and its 6 × 8 cells outlined: what to bring."""
 
@@ -1320,10 +1332,8 @@ class AddPage(QWidget):
         self.manager = None  # the frame manager, while it is open on the new arrival
         self.from_file = False  # the new arrival is a pet file: its card opens first
         body, lay = page_body()
-        hero = Hero("Add a pet", "A sprite sheet is one image of 6 columns × 8 rows: idle, walk, run, sit, sleep, "
-                                 "jump, play, stretch, with the pet facing right. A plain background is removed.")
-        hero.add_action(button("Choose a sprite sheet", "primary", self.choose))
-        hero.add_action(button("Make your own", "ghost", self.toggle_make))
+        hero = Hero("Add a pet", "Its sprite sheet is one image: 6 columns × 8 rows, facing right, on a plain background.")
+        hero.add_action(button("Choose a sheet", "primary", self.choose))
         hero.finish_actions()
         self.example = ExampleSheet()
         self.example_of = None
@@ -1331,11 +1341,7 @@ class AddPage(QWidget):
         self.hero = hero
         lay.addWidget(hero)
 
-        self.make_box = QWidget()
-        mk = QVBoxLayout(self.make_box)
-        mk.setContentsMargins(0, 0, 0, 0)
-        mk.setSpacing(12)
-        mk.addWidget(label("Make your own with AI", "section"))
+        lay.addWidget(label("Make your own with AI", "section"))
         make = group()
         row = QFrame(objectName="row")
         rl = QVBoxLayout(row)
@@ -1351,13 +1357,24 @@ class AddPage(QWidget):
         self.copy_btn.setToolTip("Copy the prompt, to paste in any AI image tool")
         self.tool_buttons = [self.copy_btn]
         line.addWidget(self.copy_btn)
+        tools = QHBoxLayout()  # a line of their own: with the box, they are wider than a small window
+        tools.setSpacing(8)
         for name, page in AI_TOOLS:
             b = button(f"{name} ↗", "ghost", lambda _=False, nm=name, pg=page: self.open_tool(nm, pg))
             b.setToolTip(f"Open {name} with the prompt" if prefills(page) else f"Copy the prompt and open {name}")
-            line.addWidget(b)
+            tools.addWidget(b)
             self.tool_buttons.append(b)
+        tools.addStretch()
         self.tool_buttons.append(self.tool_buttons.pop(0))  # Enter opens the first AI tool
         rl.addLayout(line)
+        ideas = QHBoxLayout()
+        ideas.setSpacing(8)
+        ideas.addWidget(button("🎲  Random idea", "ghost", self.random_idea))
+        self.idea_btn = button("", "ghost", lambda: self.use_idea(self.idea))
+        ideas.addWidget(self.idea_btn)
+        ideas.addStretch()
+        rl.addLayout(ideas)
+        self.next_idea()
         ref = QHBoxLayout()
         ref.setSpacing(8)
         self.photo = None
@@ -1374,13 +1391,12 @@ class AddPage(QWidget):
                                 "from your words.", "rowSub", wordWrap=True)
         ref.addWidget(self.photo_note, 1)
         rl.addLayout(ref)
+        rl.addLayout(tools)
         self.tool_hint = label("It goes into a ready-made prompt. Then choose the image the AI makes with "
-                               "Choose a sprite sheet above.", "rowSub", wordWrap=True)
+                               "Choose a sheet above.", "rowSub", wordWrap=True)
         rl.addWidget(self.tool_hint)
         add_row(make, row)
-        mk.addWidget(make)
-        self.make_box.hide()
-        lay.addWidget(self.make_box)
+        lay.addWidget(make)
         self.set_photo(None)
 
         head = QHBoxLayout()
@@ -1483,7 +1499,7 @@ class AddPage(QWidget):
                 w.deleteLater()
         self.fam_chips = {}
         if not names:
-            self.fam_grid.addWidget(label("No families yet: build one on the Families page.", "rowSub"), 0, 0)
+            self.fam_grid.addWidget(label("No families yet: build one under Families.", "rowSub"), 0, 0)
             return
         for n, name in enumerate(names):
             chip = QToolButton(objectName="chip", text=f"  {name}", checkable=True, checked=name in picked)
@@ -1494,17 +1510,18 @@ class AddPage(QWidget):
     def picked_families(self):
         return [name for name, chip in self.fam_chips.items() if chip.isChecked()]
 
-    def start_make(self, text=""):
-        """Open "Make your own", with a description typed in (from Home)."""
-        self.make_box.show()
-        if text:
-            self.describe.setText(text)
-        self.describe.setFocus()
+    def next_idea(self):
+        """Another suggestion on the button."""
+        self.idea = random.choice(PET_IDEAS)
+        self.idea_btn.setText(self.idea[0].upper() + self.idea[1:])
 
-    def toggle_make(self):
-        self.make_box.setVisible(not self.make_box.isVisible())
-        if self.make_box.isVisible():
-            self.describe.setFocus()
+    def use_idea(self, idea):
+        self.describe.setText(idea)
+        self.describe.setFocus()
+        self.next_idea()
+
+    def random_idea(self):
+        self.use_idea(random.choice(PET_IDEAS))
 
     def goal_changed(self):
         ready = bool(self.describe.text().strip()) or self.photo is not None
@@ -1706,65 +1723,6 @@ class AddPage(QWidget):
         self.cancel_btn.setEnabled(False)
 
 
-# ---------------------------------------------------------------- Play page
-class PlayTile(QPushButton):
-    """Call, Treat, Play or Nap for every pet out, shown by one of them acting it: still, and moving under the
-    mouse. With no pet out there is nobody to play with: a dimmed paw, and the tile is off."""
-
-    def __init__(self, hub, text, action, anim):
-        super().__init__(objectName="play")
-        self.hub, self.text_, self.anim, self.pet = hub, text, anim, None
-        self.setCursor(Qt.PointingHandCursor)
-        self.setAccessibleName(text)
-        self.setMinimumHeight(116)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.clicked.connect(lambda: hub.shop.interact(action))
-        self.still = {"sleep": 5, "sit": 5, "play": 2}.get(anim, 0)  # the frame that best says what it does
-        self.frame = self.still
-
-    def set_pet(self, pet):
-        self.pet = pet
-        self.setEnabled(pet is not None)
-        self.setToolTip("" if pet else "Let a pet out first")
-        self.update()
-
-    def tick(self, i):
-        frame = i if self.underMouse() else self.still
-        if frame != self.frame:
-            self.frame = frame
-            self.update()
-
-    def paintEvent(self, e):
-        super().paintEvent(e)
-        qp = QPainter(self)
-        art = QRectF(0, 8, self.width(), self.height() - 44)
-        if self.pet:
-            pm = self.hub.look(self.pet, self.anim, self.frame, 56)
-            dpr = pm.devicePixelRatio()
-            w, h = pm.width() / dpr, pm.height() / dpr
-            qp.drawPixmap(QRectF(art.center().x() - w / 2, art.bottom() - h, w, h), pm, QRectF(pm.rect()))
-        else:
-            qp.setOpacity(0.35)
-            pm = paw_pixmap(28, "#ffffff")
-            qp.drawPixmap(QPointF(art.center().x() - 14, art.center().y() - 14), pm)
-            qp.setOpacity(1)
-        qp.setPen(QColor("#ffffff") if self.isEnabled() else QColor(255, 255, 255, 110))
-        qp.drawText(QRectF(0, self.height() - 32, self.width(), 22), Qt.AlignCenter, self.text_)
-
-
-def play_tiles(hub):
-    return [PlayTile(hub, text, action, anim) for text, action, anim in PlayPage.INTERACTIONS]
-
-
-def cast_tiles(hub, tiles):
-    """Each tile gets a pet that's out, a different one where there are enough."""
-    out = hub.shop.out()
-    for k, t in enumerate(tiles):
-        pet = out[k % len(out)] if out else None
-        if pet != t.pet:
-            t.set_pet(pet)
-
-
 def segments(page, options, slot):
     """Buttons side by side, one of them on: options is {name: value}; slot(value) runs on a click.
     Returns (the widget, its QButtonGroup); each button has its .value."""
@@ -1780,162 +1738,6 @@ def segments(page, options, slot):
         buttons.addButton(b)
         lay.addWidget(b)
     return seg, buttons
-
-
-class BreakRow(QFrame):
-    """The row that starts an exercise (exercises.py), or stops the one going on."""
-
-    def __init__(self, exercises):
-        super().__init__(objectName="group")
-        self.exercises = exercises
-        self.starts = {k: button(e.short, "ghost", lambda _=False, k=k: self.clicked(k)) for k, e in EXERCISES.items()}
-        row = setting("Take a break", "-", *self.starts.values())
-        self.line = row.findChild(QLabel, "rowSub")
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(row)
-        exercises.subscribe(self.refresh)
-        exercises.shop.subscribe(self.refresh)
-        self.refresh()
-
-    def clicked(self, kind):
-        self.exercises.stop() if self.exercises.pet else self.exercises.start(kind)
-
-    def refresh(self):
-        ex = self.exercises
-        for kind, b in self.starts.items():
-            b.setText("Stop" if kind == ex.kind else EXERCISES[kind].short)
-            b.setEnabled(kind == ex.kind if ex.pet else ex.available())
-        self.line.setText(f"{title_of(ex.pet)} {EXERCISES[ex.kind].doing}" if ex.pet
-                          else "A minute with a pet, or 20 seconds for your eyes. Stop any time." if ex.available()
-                          else "Your pet is asleep on the cushion." if ex.shop.names() else "Add a pet first.")
-
-
-class PlayPage(QWidget):
-    # what each tile says, what it asks every pet out to do, and the animation its pet shows
-    INTERACTIONS = (("Call", "call", "run"), ("Treat", "treat", "sit"), ("Play", "play", "play"), ("Nap", "nap", "sleep"))
-
-    def __init__(self, hub, sizes, desktops=None):
-        super().__init__()
-        self.hub = hub
-        body, lay = page_body()
-        lay.addWidget(Hero("Play", "Everything here is for every pet that is out on screen."))
-
-        lay.addWidget(label("Interactions", "section"))
-        grid = QGridLayout()
-        grid.setSpacing(10)
-        self.tiles = play_tiles(hub)
-        for i, t in enumerate(self.tiles):
-            grid.addWidget(t, 0, i)
-        lay.addLayout(grid)
-        from play_extras import FetchRow, RoughDayRow  # here: it builds on this module
-        if hub.fetch:
-            self.fetch_row = FetchRow(hub.fetch, hub.shop)
-            lay.addWidget(self.fetch_row)
-
-        self.thoughts = None
-        if hub.thoughts:
-            from focus_help import KeptThoughts, OneThing, TreasureShelf, just_five  # here: it builds on this module
-            self.thoughts = KeptThoughts(hub.thoughts, hub.focus, hub.hold, hub.list_pet and hub.list_pet.take_thought)
-            lay.insertWidget(1, self.thoughts)
-        if hub.focus:
-            lay.addWidget(label("Focus", "section"))
-            box = group()
-            seg, self.lengths = segments(self, {f"{n} min": n for n in LENGTHS}, hub.focus.set_minutes)
-            self.thing = OneThing(hub.focus)
-            add_row(box, setting("One thing", "What would you like to do? You can leave this empty.", self.thing))
-            if hub.todo:
-                from list_page import TodayPicks
-                self.picks = TodayPicks(hub.todo, hub.focus, self.thing)
-                box.layout().addWidget(self.picks)  # no line between: it belongs to the row above
-            add_row(box, setting("How long", "", seg))
-            self.focus_btn = button("Start", "primary", self.focus_clicked)
-            row = setting("Work while they nap", "-", self.focus_btn)
-            self.focus_line = row.findChild(QLabel, "rowSub")
-            add_row(box, row)
-            self.five = just_five(hub.focus, self.thing)
-            add_row(box, self.five)
-            lay.addWidget(box)
-            hub.focus.subscribe(self.show_focus)
-            self.show_focus()
-
-        if hub.exercises:
-            lay.addWidget(label("Break", "section"))
-            self.breaks = BreakRow(hub.exercises)
-            lay.addWidget(self.breaks)
-        if hub.rough:
-            self.rough_row = RoughDayRow(hub.rough, hub.shop)
-            lay.addWidget(self.rough_row)
-
-        if hub.treasures:
-            lay.addWidget(label("Little treasures", "section"))
-            self.shelf = TreasureShelf(hub.treasures)
-            lay.addWidget(self.shelf)
-
-        lay.addWidget(label("Behaviour", "section"))
-        box = group()
-        seg, self.paces = segments(self, {p.capitalize(): p for p in PACES}, hub.shop.set_pace)
-        row = setting("Pace", "-", seg)
-        self.pace_line = row.findChild(QLabel, "rowSub")
-        add_row(box, row)
-        self.chase = Switch(hub.shop.chase)
-        self.chase.toggled.connect(hub.shop.set_chase)
-        row = setting("Chase the mouse", "Wave the mouse quickly near a pet and it runs after it.", self.chase)
-        self.chase_line = row.findChild(QLabel, "rowSub")
-        add_row(box, row)
-        self.desktops = None
-        if desktops:
-            enabled, set_enabled = desktops
-            self.desktops = Switch(enabled())
-            self.desktops.toggled.connect(set_enabled)
-            add_row(box, setting("Follow me to every desktop", "Pets show on all your desktops and over full-screen "
-                                 "apps. Off: they stay on the desktop they are on.", self.desktops))
-        seg, self.sizes = segments(self, sizes, hub.shop.set_size)
-        add_row(box, setting("Size", "How big pets are drawn on screen.", seg))
-        lay.addWidget(box)
-        lay.addStretch()
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        self.scroll = scrolling(body)
-        outer.addWidget(self.scroll)
-
-    def focus_clicked(self):
-        focus = self.hub.focus
-        focus.stop() if focus.state == "focus" else self.thing.start()
-
-    def show_focus(self):
-        focus = self.hub.focus
-        on = focus.state == "focus"
-        self.focus_btn.setText("Stop" if on else "Start")
-        best = f" Best: {focus.best}, with {title_of(focus.best_pet)}." if focus.best else ""
-        self.focus_line.setText(f"{focus.minutes_left()} min left. Your pets are asleep." if on
-                                else "Time's up, well done! Click the cushion for a break." if focus.state == "done"
-                                else "Your pets sleep while you focus. Finish, and one of them takes a break with you." + best)
-        for b in self.lengths.buttons():
-            b.setChecked(b.value == focus.minutes)
-            b.setEnabled(not on)
-
-    def refresh(self):
-        shop = self.hub.shop
-        self.chase.blockSignals(True)
-        self.chase.setChecked(shop.chase)
-        self.chase.blockSignals(False)
-        still, calm = shop.less_motion, shop.pace == "calm"
-        self.chase.setEnabled(not (calm or still))
-        self.pace_line.setText("Less motion is on, so pets keep their place. Change that in Settings → Appearance." if still
-                               else "Calm pets stroll, sit and nap. Playful ones dash about.")
-        self.chase_line.setText("Not with less motion." if still
-                                else "Calm pets don't chase. Pick another pace to use this." if calm
-                                else "Wave the mouse quickly near a pet and it runs after it.")
-        for b in self.sizes.buttons():
-            b.setChecked(abs(b.value - shop.size) < 1e-3)
-        for b in self.paces.buttons():
-            b.setChecked(b.value == shop.pace)
-        cast_tiles(self.hub, self.tiles)
-
-    def tick(self, i):
-        for t in self.tiles:
-            t.tick(i)
 
 
 # ---------------------------------------------------------------- Settings page
@@ -2073,18 +1875,19 @@ def system_info(hub):
 
 
 class SettingsPage(QWidget):
-    """Settings, after OhMyGame's: the window's sidebar turns into the list of sections (General, Appearance,
-    About) with a way back; each section is a title, then groups of rows."""
-    def __init__(self, hub, autostart, quit):
+    """Settings, after OhMyGame's: the window's sidebar turns into the list of sections (General, Your pets,
+    Appearance, About) with a way back; each section is a title, then groups of rows."""
+    def __init__(self, hub, autostart, quit, sizes, desktops=None):
         super().__init__()
         self.hub = hub
         self.stack = QStackedWidget()
         self.section = {}
         sections = [("general", "General", lambda lay: self.general(lay, autostart, quit)),
+                    ("pets", "Your pets", lambda lay: self.your_pets(lay, sizes, desktops)),
                     ("appearance", "Appearance", self.appearance),
                     ("about", "About", self.about)]
         if hub.market:
-            sections.insert(2, ("market", "Marketplace", self.marketplace))
+            sections.insert(3, ("market", "Marketplace", self.marketplace))
         self.SECTIONS = tuple((key, title) for key, title, _ in sections)
         for key, title, build in sections:
             body, lay = page_body()
@@ -2189,6 +1992,34 @@ class SettingsPage(QWidget):
         self.update_btn.setEnabled(not updates.busy)
         self.check_btn.setEnabled(not updates.busy)
 
+    def your_pets(self, lay, sizes, desktops):
+        shop = self.hub.shop
+        box = settings_group(lay, "How they behave")
+        seg, self.paces = segments(self, {p.capitalize(): p for p in PACES}, shop.set_pace)
+        row = setting("Pace", "-", seg)
+        self.pace_line = row.findChild(QLabel, "rowSub")
+        add_row(box, row)
+        self.chase = Switch(shop.chase)
+        self.chase.toggled.connect(shop.set_chase)
+        row = setting("Chase the mouse", "-", self.chase)
+        self.chase_line = row.findChild(QLabel, "rowSub")
+        add_row(box, row)
+        self.motion = Switch(shop.follow_motion)
+        self.motion.toggled.connect(shop.set_follow_motion)
+        add_row(box, setting("Less motion when your computer asks", "If your system is set to reduce motion, pets keep their "
+                             "place: they sit, lie down and look around.", self.motion))
+
+        box = settings_group(lay, "On your screen")
+        seg, self.sizes = segments(self, sizes, shop.set_size)
+        add_row(box, setting("Size", "", seg))
+        self.desktops = None
+        if desktops:
+            enabled, set_enabled = desktops
+            self.desktops = Switch(enabled())
+            self.desktops.toggled.connect(set_enabled)
+            add_row(box, setting("Follow me to every desktop", "Pets show on all your desktops and over full-screen "
+                                 "apps. Off: they stay on the desktop they are on.", self.desktops))
+
     def appearance(self, lay):
         hub = self.hub
         settings_group_head(lay, "Palette", "The colours behind the window. Your pets look the same in all of them.")
@@ -2204,10 +2035,6 @@ class SettingsPage(QWidget):
         box = settings_group(lay, "Display")
         self.zoom_box = choice([(z, f"{round(z * 100)}%") for z in ZOOMS], hub.zoom, hub.set_zoom)
         add_row(box, setting("Zoom", "Or press Ctrl + and Ctrl −; Ctrl 0 puts it back.", self.zoom_box))
-        self.motion = Switch(hub.shop.follow_motion)
-        self.motion.toggled.connect(hub.shop.set_follow_motion)
-        add_row(box, setting("Less motion when your computer asks", "If your system is set to reduce motion, pets keep their "
-                             "place: they sit, lie down and look around.", self.motion))
 
     def marketplace(self, lay):
         from market_page import profile_settings  # here: it builds on this module
@@ -2253,6 +2080,21 @@ class SettingsPage(QWidget):
         QTimer.singleShot(4000, self.copied.hide)
 
     def refresh(self):
+        shop = self.hub.shop
+        self.chase.blockSignals(True)
+        self.chase.setChecked(shop.chase)
+        self.chase.blockSignals(False)
+        still, calm = shop.less_motion, shop.pace == "calm"
+        self.chase.setEnabled(not (calm or still))
+        self.pace_line.setText("Less motion is on, so pets keep their place. Change that below." if still
+                               else "Calm pets stroll, sit and nap. Playful ones dash about.")
+        self.chase_line.setText("Not with less motion." if still
+                                else "Calm pets don't chase. Pick another pace to use this." if calm
+                                else "Wave the mouse quickly near a pet and it runs after it.")
+        for b in self.sizes.buttons():
+            b.setChecked(abs(b.value - shop.size) < 1e-3)
+        for b in self.paces.buttons():
+            b.setChecked(b.value == shop.pace)
         for t in self.palette_tiles:
             t.set_picked(t.key == self.hub.palette)
         self.zoom_box.blockSignals(True)
@@ -2260,191 +2102,6 @@ class SettingsPage(QWidget):
         self.zoom_box.blockSignals(False)
         if self.hub.market and not self.profile_name.hasFocus():
             self.profile_name.setText(self.hub.market.name)
-
-
-# ---------------------------------------------------------------- Home page
-PET_IDEAS = ("a corgi in a red scarf", "a sleepy cat in pyjamas", "a dragon blowing bubbles",
-             "a penguin on roller skates", "a bunny with a floppy ear", "a fox with a backpack",
-             "a hedgehog in a berry hat", "a panda eating bamboo", "a cat with white socks",
-             "a little robot dog", "an otter with a pebble", "a hamster in a jumper")
-
-
-def greeting(hour):
-    return ("Good night" if hour < 5 else "Good morning" if hour < 12 else "Good afternoon" if hour < 18
-            else "Good evening")
-
-
-class FamilyCard(QFrame):
-    """One family on Home: its pets, its name, and a button to let it out."""
-
-    def __init__(self, hub, name):
-        super().__init__(objectName="group")
-        self.hub, self.name = hub, name
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, 12, 14, 12)
-        lay.setSpacing(6)
-        self.strip = Strip(170, 48)
-        lay.addWidget(self.strip)
-        lay.addWidget(label(name, "rowTitle"))
-        self.sub = label("", "rowSub")
-        lay.addWidget(self.sub)
-        self.let_btn = button("Let out", "primary", lambda: hub.shop.let_out_family(name))
-        lay.addWidget(self.let_btn, 0, Qt.AlignLeft)
-
-    def show_state(self):
-        shop = self.hub.shop
-        fam = shop.family(self.name)
-        out = shop.family_is_out(self.name)
-        self.sub.setText(pets_line(len(fam.pets)) + ("  ·  out now" if out else ""))
-        self.let_btn.setText("Out now" if out else "Let out")
-        self.let_btn.setEnabled(bool(fam.pets) and not out)
-
-    def tick(self, i):
-        shop = self.hub.shop
-        self.strip.set_pixmaps([self.hub.look(p, "walk", i, 44) if shop.is_out(p) else
-                                self.hub.look(p, "sit", 5, 44, faded=True) for p in shop.family(self.name).pets])
-
-
-class HomePage(QWidget):
-    """Where the window opens, after OhMyGame's home: a greeting, a box to make a new pet (with ideas), your
-    families to let out, and quick play."""
-    CARDS = 3  # families shown; the rest are on the Families page
-
-    def __init__(self, hub):
-        super().__init__()
-        self.hub = hub
-        body, lay = page_body()
-        self.hero = Hero("Hello")
-        self.hero.add_action(button("Everyone out", "primary", lambda: hub.shop.set_all(True)))
-        self.hero.add_action(button("All home", "ghost", lambda: hub.shop.set_all(False)))
-        if hub.market:
-            self.hero.add_action(button("Browse the marketplace", "ghost", lambda: hub.go("market")))
-        self.hero.finish_actions()
-        lay.addWidget(self.hero)
-
-        # make a new pet: the prompt box
-        box = settings_group(lay, "What pet do you want next?",
-                             "Describe it and an AI draws its sprite sheet; or add one you already have.")
-        row = QFrame(objectName="row")
-        rl = QVBoxLayout(row)
-        rl.setContentsMargins(16, 14, 16, 14)
-        rl.setSpacing(10)
-        line = QHBoxLayout()
-        line.setSpacing(8)
-        self.describe = QLineEdit(placeholderText="Describe a pet: a ginger corgi, Totoro, my black cat with white socks…")
-        self.describe.returnPressed.connect(self.make)
-        line.addWidget(self.describe, 1)
-        line.addWidget(button("Make it", "primary", self.make))
-        rl.addLayout(line)
-        ideas = QHBoxLayout()
-        ideas.setSpacing(6)
-        dice = button("🎲  Random idea", "ghost", self.random_idea)
-        ideas.addWidget(dice)
-        self.idea_btns = []
-        for _ in range(1):
-            b = button("", "ghost", lambda _=False: None)
-            b.clicked.disconnect()
-            b.clicked.connect(lambda _=False, b=b: self.use_idea(b.idea))
-            ideas.addWidget(b)
-            self.idea_btns.append(b)
-        ideas.addStretch()
-        ideas.addWidget(button("Choose a sprite sheet", "ghost", lambda: hub.go("add")))
-        rl.addLayout(ideas)
-        add_row(box, row)
-        self.rnd = random.Random()
-        self.shuffle_ideas()
-
-        # families, like OhMyGame's recent projects
-        head = QHBoxLayout()
-        head.setContentsMargins(4, 10, 4, 0)
-        head.addWidget(label("Your families", "groupTitle"))
-        head.addStretch()
-        self.all_fams = button("All families  →", "ghost", lambda: hub.go("families"))
-        head.addWidget(self.all_fams)
-        lay.addLayout(head)
-        self.cards_lay = QHBoxLayout()
-        self.cards_lay.setSpacing(10)
-        lay.addLayout(self.cards_lay)
-        self.cards = {}
-        self.fam_names = None
-
-        # quick play
-        play_head = label("Play with the pets that are out", "groupTitle")
-        play_head.setContentsMargins(4, 10, 4, 0)
-        lay.addWidget(play_head)
-        grid = QHBoxLayout()
-        grid.setSpacing(10)
-        self.tiles = play_tiles(hub)
-        for t in self.tiles:
-            grid.addWidget(t)
-        lay.addLayout(grid)
-        lay.addStretch()
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scrolling(body))
-
-    # make a new pet
-    def shuffle_ideas(self):
-        for b, idea in zip(self.idea_btns, self.rnd.sample(PET_IDEAS, len(self.idea_btns))):
-            b.idea = idea
-            b.setText(idea[0].upper() + idea[1:])
-
-    def random_idea(self):
-        self.describe.setText(self.rnd.choice(PET_IDEAS))
-        self.describe.setFocus()
-        self.shuffle_ideas()
-
-    def use_idea(self, idea):
-        self.describe.setText(idea)
-        self.describe.setFocus()
-
-    def make(self):
-        self.hub.page["add"].start_make(self.describe.text().strip())
-        self.describe.clear()
-        self.hub.go("add")
-
-    # the shop changed
-    def refresh(self):
-        shop = self.hub.shop
-        out = len(shop.out())
-        self.hero.sub.setText(f"{pets_line(len(shop.names()))}  ·  "
-                              + (f"{out} out on screen." if out else "all at home. Let someone out?"))
-        cast_tiles(self.hub, self.tiles)
-        names = [f.name for f in shop.families()]
-        if names != self.fam_names:
-            self.fam_names = names
-            self.rebuild_cards(names)
-        for c in self.cards.values():
-            c.show_state()
-
-    def rebuild_cards(self, names):
-        while self.cards_lay.count():
-            w = self.cards_lay.takeAt(0).widget()
-            if w:
-                w.deleteLater()
-        self.cards = {}
-        self.all_fams.setVisible(len(names) > self.CARDS)
-        if not names:
-            self.cards_lay.addWidget(empty_state(self.hub, "No families yet", "A family is a lineup of pets you let "
-                                                 "out together.",
-                                                 button("Build one", "ghost", lambda: self.hub.go("families"))), 1)
-            return
-        for name in names[:self.CARDS]:
-            self.cards[name] = FamilyCard(self.hub, name)
-            self.cards_lay.addWidget(self.cards[name], 1)
-        for _ in range(self.CARDS - len(self.cards)):  # keep cards the same width when there are few
-            self.cards_lay.addStretch(1)
-
-    def tick(self, i):
-        self.hero.set_walkers([self.hub.look(p, "walk", i, 56) for p in self.hub.shop.out()[:6]])
-        for c in self.cards.values():
-            c.tick(i)
-        for t in self.tiles:
-            t.tick(i)
-
-    def showEvent(self, e):
-        self.hero.lay.itemAt(0).widget().setText(greeting(QTime.currentTime().hour()))
-        super().showEvent(e)
 
 
 # ---------------------------------------------------------------- the window
@@ -2522,11 +2179,11 @@ class Hub(QWidget):
                  desktops=None, focus=None, exercises=None, thoughts=None, treasures=None, hold=lambda: None,
                  fetch=None, rough=None, todo=None, list_pet=None):
         super().__init__(objectName="hub")
-        self.focus = focus  # the Focus sessions (focus.py), on the Play page; None: not offered
-        self.exercises = exercises  # what a pet does with you in a break (exercises.py), on the Play page too; None: not offered
-        self.thoughts, self.treasures = thoughts, treasures  # what a focus leaves behind (thoughts.py, treasures.py), same
+        self.focus = focus  # the Focus sessions (focus.py), on Home; None: not offered
+        self.exercises = exercises  # what a pet does with you in a break (exercises.py), on Home too; None: not offered
+        self.thoughts, self.treasures = thoughts, treasures  # what a focus leaves behind, on Home and under Pets; the same
         self.hold = hold  # opens the thought box
-        self.fetch, self.rough = fetch, rough  # the ball (fetch.py) and Rough day (rough_day.py), on the Play page too
+        self.fetch, self.rough = fetch, rough  # the ball (fetch.py) and Rough day (rough_day.py), on Home too
         self.todo, self.list_pet = todo, list_pet  # My list (todo.py, list_pet.py); None: not offered
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
@@ -2574,16 +2231,16 @@ class Hub(QWidget):
         self.nav = QButtonGroup(self)
         self.pages = QStackedWidget()
         self.page = {}
-        top = (("home", "Home", HomePage(self)), ("pets", "Pets", PetsPage(self)), ("families", "Families", FamiliesPage(self)),
-               ("add", "Add a pet", AddPage(self)), ("play", "Play", PlayPage(self, sizes, desktops)))
+        from home_page import HomePage  # here: it builds on this module
+        top = (("home", "Home", HomePage(self)), ("pets", "Pets", PetsPage(self)))
         if self.market:
-            from market_page import MarketPage  # here: it builds on this module
+            from market_page import MarketPage
             from friends_page import FriendsPage
-            top = (*top[:4], ("market", "Marketplace", MarketPage(self)), ("friends", "Friends", FriendsPage(self)), *top[4:])
+            top += (("market", "Marketplace", MarketPage(self)), ("friends", "Friends", FriendsPage(self)))
         if self.todo:
             from list_page import ListPage
             top = (top[0], ("list", "My list", ListPage(self)), *top[1:])
-        bottom = (("settings", "Settings", SettingsPage(self, autostart, quit)),)
+        bottom = (("settings", "Settings", SettingsPage(self, autostart, quit, sizes, desktops)),)
         for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
             for key, text, page in items:
                 b = NavButton(key, text, lambda _=False, k=key: self.go(k))
@@ -2593,6 +2250,14 @@ class Hub(QWidget):
                 self.pages.addWidget(page)
             if items is top:
                 side.addStretch()
+        self.under_pets = {"Pets": "pets", "Families": "families", "Add a pet": "add"}  # pages, by the tabs above them
+        self.page |= {"families": FamiliesPage(self), "add": AddPage(self)}
+        if treasures:
+            from focus_help import TreasuresPage
+            self.under_pets["Treasures"] = "treasures"
+            self.page["treasures"] = TreasuresPage(self)
+        for key in list(self.under_pets.values())[1:]:
+            self.pages.addWidget(self.page[key])
         side.addSpacing(6)
         self.status = QFrame(objectName="status")  # how many pets are out, one of them walking beside it
         st = QHBoxLayout(self.status)
@@ -2614,6 +2279,14 @@ class Hub(QWidget):
         content = QFrame(objectName="content")
         c = QVBoxLayout(content)
         c.setContentsMargins(0, 0, 0, 0)
+        c.setSpacing(0)
+        self.tab_bar = QWidget()
+        tb = QHBoxLayout(self.tab_bar)
+        tb.setContentsMargins(24, 16, 24, 0)
+        seg, self.tabs = segments(self, self.under_pets, self.go)
+        tb.addWidget(seg)
+        tb.addStretch()
+        c.addWidget(self.tab_bar)
         c.addWidget(self.pages)
         root.addWidget(content, 1)
 
@@ -2629,20 +2302,27 @@ class Hub(QWidget):
 
     # pages
     def go(self, key):
+        key = "home" if key == "play" else key  # Play was a page once
+        tabbed = key in self.under_pets.values()
         if key != "settings":
             self.back_to = key
         self.sidebar.setCurrentWidget(self.page["settings"].nav if key == "settings" else self.main_side)
         self.pages.setCurrentWidget(self.page[key])
         for b in self.nav.buttons():
-            b.setChecked(b.key == key)
+            b.setChecked(b.key == ("pets" if tabbed else key))
+        self.tab_bar.setVisible(tabbed)
+        for b in self.tabs.buttons():
+            b.setChecked(b.value == key)
         self.tick(advance=False)
 
     def show_thoughts(self):
         """Where the thoughts kept during a focus are read and ticked away."""
-        self.go("play")
+        self.page["home"].thoughts.quiet = False  # they asked
+        self.page["home"].thoughts.refresh()
+        self.go("home")
         self.present()
         self.thoughts.given()
-        self.page["play"].scroll.verticalScrollBar().setValue(0)  # they are on top
+        self.page["home"].scroll.verticalScrollBar().setValue(0)  # they are on top
 
     def show_list(self):
         self.go("list")

@@ -30,7 +30,7 @@
 Desktop Pets is a small, free desktop companion for Windows and macOS. Your pets stroll along the
 bottom of the screen, sit, stretch, do the zoomies and fall asleep when they're tired. They stay on
 top of your windows but never get in the way: clicks pass through to whatever is behind them, and
-they never steal keyboard focus.
+they never steal keyboard focus. They try to make the day a little easier; nothing in the app is medical advice.
 
 - **A little family to start with:** a cat, three dogs, a giraffe, a raccoon, a rabbit and a pony.
 - **They react to you:** wave the mouse and they chase it, click them for a heart, rest the cursor
@@ -69,7 +69,7 @@ There is no main window to keep open: just the pets, and a paw icon in your menu
 system tray (Windows).
 
 - **Windows:** click the tray icon to open the Desktop Pets window. Right-click it for quick
-  actions (everyone out, all home, quit).
+  actions (everyone out, focus, take a break, quit).
 - **Mac:** click the menu-bar icon to open the pet shop.
 
 From there you can let pets out or bring them home, build families, add new pets, play with
@@ -90,7 +90,7 @@ The [full guide](docs/GUIDE.md) covers every page, the pets folder, and the spri
 
 A pet is a single image, a sprite sheet of **6 columns × 8 rows** (idle, walk, run, sit, sleep,
 jump, play, stretch), facing right, on a transparent or plain background. Add one from
-**Add a pet** in the app, or let **Make your own** write the prompt for an AI image tool.
+**Pets → Add a pet** in the app, or let **Make your own with AI** write the prompt for an AI image tool.
 
 The same prompt is available as an agent skill in
 [`.agents/skills/desktop-companion-sprite-sheet`](.agents/skills/desktop-companion-sprite-sheet/SKILL.md),
@@ -127,7 +127,7 @@ CI runs both on Linux, macOS and Windows.
 |---|---|
 | `src/pets.py` | Entry point: the pet windows, pet shop and tray (PySide6) |
 | `src/pet_life.py`, `shop.py`, `catalogue.py` | Pet behaviour, shop rules and the pets folder, free of Qt ([ADR 0001](docs/adr/0001-qt-free-core-behind-qt-adapters.md)) |
-| `src/hub.py` | The Desktop Pets window |
+| `src/hub.py`, `home_page.py`, `market_page.py`, `friends_page.py` | The Desktop Pets window and its pages |
 | `assets/pets/<species>/<name>/` | The pets that ship with the app |
 | `site/` | The download page |
 | `server/` | The [marketplace server](server/README.md) (Cloudflare Worker) |

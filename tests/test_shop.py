@@ -172,6 +172,20 @@ def test_a_pet_on_the_cushion_is_not_on_the_screen():
     assert stage.tucked == "cat" and s.on_screen() == ["pony"] and s.out() == ["cat", "pony"]
 
 
+def test_interact_with_nobody_on_the_screen_brings_one_out_already_on_the_ground():
+    s, _, stage = shop()
+    s.interact("play")
+    assert s.out() == ["cat"] and stage.calls == [("let_out", "cat", 0.45, True, "still"),
+                                                  ("configure", "cat", 0.45, True, "balanced"), ("perform", "cat", "play")]
+    s, _, stage = shop(active="cat")
+    s.tuck("cat")  # on the cushion: not on the screen
+    s.interact("play")
+    assert s.out() == ["cat", "golden"] and not s.hushed
+    s, _, _ = shop(roster=[])
+    s.interact("play")
+    assert s.out() == []
+
+
 def test_interact_reaches_every_pet_out():
     s, _, stage = shop(active="cat,pony")
     s.interact("treat")
