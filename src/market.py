@@ -503,6 +503,8 @@ class Market:
 
     def share_family(self, name, members):
         """members: [(folder, pet name, species)]. Yours are shared with it; others' are listed as theirs."""
+        if len(name.encode("utf-16-le")) > 60:  # the server's limit, counted as it does; before anything is sent
+            raise MarketError("Give your family a name of 1 to 30 characters.")
         for folder, pet, _ in members:  # before anything is sent
             found = origin(folder)
             if found and not found["id"]:
