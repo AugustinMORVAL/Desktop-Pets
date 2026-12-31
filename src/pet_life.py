@@ -63,6 +63,12 @@ class Breathe:
     breaths: int = 6  # about a minute
 
 
+@dataclass(frozen=True)
+class Fetch:
+    """Go and get the ball (fetch.py); with `to`, the x and the floor to carry it to, bring it there."""
+    to: tuple[float, float] | None = None
+
+
 # A breath: in, a little more on top, then a long way out. Before the first one, everything out.
 BREATH_IN, BREATH_TOP, BREATH_OUT, FIRST_OUT = 3.0, 1.0, 6.0, 4.0  # s
 BREATH = BREATH_IN + BREATH_TOP + BREATH_OUT
@@ -122,6 +128,8 @@ def limit_of(kind):
         return kind.length + 1
     if isinstance(kind, Breathe):
         return FIRST_OUT + kind.breaths * BREATH
+    if isinstance(kind, Fetch):  # a calm pet, over several screens
+        return 90.0
     return MAX_STEP
 
 
@@ -133,7 +141,7 @@ def posture_of(kind):
             return "lie"
         case Breathe():
             return "sit"
-        case Move() | Airborne() | Chase():
+        case Move() | Airborne() | Chase() | Fetch():
             return "stand"
 
 
@@ -144,7 +152,7 @@ def distractible(kind) -> bool:
             return not kind.firm
         case Move():
             return True
-        case Airborne() | Chase() | Sleep() | Breathe():
+        case Airborne() | Chase() | Sleep() | Breathe() | Fetch():
             return False
 
 
@@ -281,7 +289,9 @@ class PointerUp:
 
 @dataclass(frozen=True)
 class Command:
-    kind: Literal["call", "treat", "play", "nap", "breathe", "stretch", "look_away", "turn_away", "sit"]
+    kind: Literal["call", "treat", "play", "nap", "breathe", "stretch", "look_away", "turn_away", "sit",
+                  "fetch", "settle", "listen"]
+    to: float | None = None  # settle: the x to lie down at
 
 
 @dataclass(frozen=True)
@@ -368,6 +378,7 @@ class PetLife:
         self.swell = 1.0
         self.last = None    # the end of the exercise asked for last (exercise)
         self.whole = False  # whether it got there
+        self.ball = None    # the fetch.Ball it plays with; the others don't know about it
         if pace in RESTFUL:  # no dropping in: already there
             self.y, self.airborne, self.queue, self.cur = self.ground_at(self.x), False, [], ("idle", 0)
 
@@ -413,10 +424,11 @@ class PetLife:
                 elif self.press_pos is not None:
                     self.on_click()
                 self.press_pos = None
-            case Command(kind):
+            case Command(kind, to):
                 {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap,
                  "breathe": self.breathe, "stretch": self.stretch, "look_away": self.look_away,
-                 "turn_away": self.turn_away, "sit": self.sit}[kind]()
+                 "turn_away": self.turn_away, "sit": self.sit, "fetch": self.fetch, "listen": self.listen,
+                 "settle": lambda: self.settle(to)}[kind]()
             case Configure(size, chase, pace):
                 if size is not None:
                     self.set_size(size)
@@ -439,7 +451,7 @@ class PetLife:
         """How soon the next tick is needed. Drifting particles (a sleeper's z's) look fine at the slow rate;
         a cursor moving far away doesn't concern this pet."""
         s = self.step
-        if self.held or self.airborne or isinstance(s, (Move, Chase)):
+        if self.held or self.airborne or isinstance(s, (Move, Chase, Fetch)):
             return QUICK
         watching = self.chases() and self.cursor_speed > 100 and self.cursor_distance() < self.k(900)
         if watching or s is None or isinstance(s, Breathe) or (isinstance(s, Pose) and s.fps >= 8) or self.swell < 1:
@@ -447,11 +459,15 @@ class PetLife:
         return SLOW
 
     def chases(self):
-        return self.chase_enabled and self.pace not in ("calm", *RESTFUL) and not self.exercising()
+        return self.chase_enabled and self.pace not in ("calm", *RESTFUL) and not self.exercising() and not self.ball
 
     def exercising(self):
         """Breathing, stretching or looking away with the user, or about to."""
         return bool(self.queue) and self.queue[-1] is self.last
+
+    def walking(self):
+        """On its way somewhere, or about to be."""
+        return any(isinstance(s, Move) for s in (self.step, *self.queue))
 
     def set_pace(self, pace):
         was, self.pace = self.pace, pace
@@ -605,10 +621,58 @@ class PetLife:
              Pose("idle", (0,) * 8, 7))
         return self.sit_steps(r)
 
+    def fetch_steps(self, r):
+        """After the ball if it was thrown, else sitting by it until it is."""
+        if self.ball.state == "thrown":
+            return r.do("stand", Fetch())
+        return self.sit_steps(r)
+
+    # ------------------------------------------------------------ fetching
+    def after_ball(self, s):
+        """Whether a Fetch step still makes sense: the user may take the ball at any time, or it may leave."""
+        return bool(self.ball) and self.ball.state == ("carried" if s.to else "thrown")
+
+    def by_goal(self, s):
+        """(there across, on the same floor) as the ball, or as where it goes. The ball lies in front of its nose."""
+        x, y = s.to or (self.ball.x, self.ball.y)
+        level = abs(y - self.y) < self.sh
+        return abs(x - self.x) < (self.sw * 0.4 if level and not s.to else self.k(12)), level
+
+    def fetched(self, s, late):
+        """At the end of a Fetch step: up to its floor, the ball in its mouth, or given back."""
+        ball, level = self.ball, self.by_goal(s)[1]
+        self.queue = []
+        if late:  # out of reach after all: the ball stays there, for the user to throw again
+            ball.put_down()
+        elif not level:  # screens one above the other
+            up = self.y - (s.to or (0, ball.y))[1]
+            if up > 0:
+                r = self.jump_steps(Routine("stand"), 0, -math.sqrt(2 * GRAVITY * self.scale * (up + self.k(40))))
+                self.queue = r.do("stand", s).steps
+            else:
+                self.y += 6  # past the floor it stands on
+                self.queue = [s]
+        elif s.to:
+            ball.put_down()
+            self.emit("♥", PINK, size=0.14)
+            self.emit("♪", PURPLE, size=0.12)
+            if self.pace not in RESTFUL:
+                self.queue = self.play_steps(Routine("stand"), rounds=1).steps
+        else:
+            ball.pick_up()
+            self.queue = [Fetch(to=ball.origin)]
+
+    def lose_ball(self):
+        """Asked for something else on its way back: it goes and gets the ball again afterwards."""
+        if self.ball and self.ball.state == "carried":
+            self.ball.put_down("thrown")
+
     # ------------------------------------------------------------ brain
     def choose(self):
         if self.pace == ASLEEP:
             return lambda r: r.do("lie", Sleep(self.rng.uniform(120, 300)))
+        if self.ball:
+            return self.fetch_steps
         if self.energy < 25 and self.rng.random() < 0.75:
             return self.nap_steps
         options = [
@@ -632,6 +696,7 @@ class PetLife:
         return self.idle_steps
 
     def interrupt(self, builder):
+        self.lose_ball()
         s = self.step
         if isinstance(s, Pose) and s.firm:  # a landing: let it finish, the rest waits for it
             self.queue = builder(Routine(s.posture)).steps
@@ -688,6 +753,16 @@ class PetLife:
                 if abs(self.world.cursor[0] - self.x) > self.k(320) and self.pace not in RESTFUL:
                     return "run", RANGE6, 15, RUN
                 return "walk", RANGE6, 11, WALK * 1.3
+            case Fetch():
+                if not self.after_ball(s) or self.by_goal(s)[0]:  # under it, until it comes down
+                    return "idle", (0,), 7, 0.0
+                if self.pace in RESTFUL:
+                    return "walk", RANGE6, 10, WALK
+                if self.pace == "calm":  # a trot
+                    return "walk", RANGE6, 15, WALK * 1.8
+                if abs((s.to or (self.ball.x,))[0] - self.x) > self.k(150):
+                    return "run", RANGE6, 14, RUN
+                return "walk", RANGE6, 11, WALK * 1.3
             case Sleep():
                 return "sleep", (3, 4, 5, 4), 0.9, 0.0
             case Breathe():
@@ -710,6 +785,9 @@ class PetLife:
                 return not self.airborne
             case Chase():
                 return abs(self.world.cursor[0] - self.x) < self.k(30) or self.hit_wall
+            case Fetch():
+                there, level = self.by_goal(s)
+                return (there or self.hit_wall) and (level or bool(s.to) or not self.ball.airborne)
             case Sleep():
                 return self.step_t >= s.length
             case Breathe():
@@ -719,7 +797,7 @@ class PetLife:
         if self.step is None:
             self.start_next()
         s = self.step
-        if self.airborne and isinstance(s, (Move, Chase)):  # off or up a ledge: the walk waits for the landing
+        if self.airborne and isinstance(s, (Move, Chase, Fetch)):  # off or up a ledge: the walk waits for the landing
             anim, frames, _, _ = self.look(Airborne())
             self.cur = (anim, frames[0])
             return
@@ -733,6 +811,14 @@ class PetLife:
                     self.emit(self.rng.choice("zZ"), BLUE, size=0.11)
             case Chase():
                 self.facing = 1 if self.world.cursor[0] - self.x > 0 else -1
+            case Fetch():
+                if not self.after_ball(s):
+                    self.step, self.queue = None, []
+                    return
+                self.facing = 1 if (s.to or (self.ball.x,))[0] > self.x else -1
+                self.hit_wall = False  # the ball may have bounced off it
+            case Pose(anim="sit" | "idle") if self.ball and abs(self.ball.x - self.x) > self.sw * 0.3:
+                self.facing = 1 if self.ball.x > self.x else -1  # watching it
         anim, frames, fps, speed = self.look(s)
 
         if speed and not self.airborne:
@@ -765,12 +851,15 @@ class PetLife:
         else:
             idx = self.fi % n
             done = self.ended(s)
-        done = done or self.step_t > limit_of(s)
+        late = not done and self.step_t > limit_of(s)
+        done = done or late
         self.cur = (anim, frames[idx])
 
         if done:
             self.posture = posture_of(s) or self.posture
             self.step = None
+            if isinstance(s, Fetch):
+                self.fetched(s, late)
 
     def physics(self, dt):
         if not self.airborne:
@@ -867,6 +956,7 @@ class PetLife:
 
     # ------------------------------------------------------------ the user
     def pick_up(self):
+        self.lose_ball()
         self.held = True
         self.step = None
         self.queue = []
@@ -942,6 +1032,23 @@ class PetLife:
 
     def sit_a_moment(self, r):
         return r.do("sit", Pose("sit", (5,), 2, hold=4))
+
+    def fetch(self):
+        """The ball is there, or was thrown."""
+        if not self.held:
+            self.interrupt(lambda r: self.fetch_steps(self.land_steps(r) if self.airborne else r))
+
+    def settle(self, to):
+        """Walk there, calmly, whatever the pace; what it does then is the pace's (asleep: it lies down)."""
+        if not self.held:
+            walk = [Move("walk", 10, WALK, to=to)] * 5  # each lasts MAX_STEP at most: enough to cross the screens
+            self.interrupt(lambda r: (self.land_steps(r) if self.airborne else r).do("stand", *walk))
+
+    def listen(self):
+        """Sit up for as long as a question stays on the screen."""
+        if not self.held:
+            self.interrupt(lambda r: (self.land_steps(r) if self.airborne else r).do(
+                "sit", *[Pose("sit", (5,), 2, hold=15)] * 2))
 
     # ------------------------------------------------------------ exercises: something it does with the user
     def exercise(self, plan):

@@ -22,7 +22,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, QSe
 from PySide6.QtGui import QContextMenuEvent, QFileOpenEvent, QFocusEvent, QImage, QMouseEvent  # noqa: E402
 from PySide6.QtNetwork import QLocalSocket  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QAbstractButton, QApplication, QPushButton, QScrollArea  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QApplication, QMenu, QPushButton, QScrollArea  # noqa: E402
 
 os.environ["PETS_MARKET_URL"] = "https://market.invalid"  # a pretend marketplace, never a real one
 errors = []
@@ -35,6 +35,7 @@ import market_page  # noqa: E402
 import pets  # noqa: E402
 from hub import FocusRing  # noqa: E402
 from market import Friend, report_url  # noqa: E402
+from rough_day import HELP  # noqa: E402
 
 app = pets.App(sys.argv)
 QSettings().clear()  # the throwaway scope: what an earlier run left (families too) is forgotten
@@ -320,7 +321,7 @@ def exercise_together():
     menu = panel.on_pet
     entry = lambda text: next(a for a in menu.actions() if a.text() == text)  # noqa: E731
     check(menu.isVisible() and [a.text() for a in menu.actions()] == ["Focus for 25 min", "Just 5 minutes", "Take a break",
-          "Play", "", "Open Desktop Pets", f"{pets.title_of(pet)} goes home"], "menu: a right-click on a pet opens it")
+          "Play", "Rough day", "", "Open Desktop Pets", f"{pets.title_of(pet)} goes home"], "menu: a right-click on a pet opens it")
     check(w.life.step is doing and not w.life.press_pos and not w.life.clicks, "menu: a right-click isn't a click on the pet")
     breaks = entry("Take a break").menu()
     check([a.text() for a in breaks.actions()] == ["Breathe with me", "Stretch with me", "Look away"], "menu: the exercises")
@@ -404,6 +405,104 @@ def exercise_together():
     check(not nameless, f"window: a screen reader can name every button, not {nameless}")
 
 
+def entries(fill, *args):
+    menu = QMenu()
+    fill(menu, *args)
+    return {a.text(): a for a in menu.actions()}, menu
+
+
+def throw_a_ball():
+    """Fetch, from a pet's menu, the pop-up and the Play page, with the mouse and without."""
+    shop, stage, fetch, toy, row = panel.shop, panel.shop.stage, panel.fetch, panel.ball, panel.hub.page["play"].fetch_row
+    pet, other = shop.out()[:2]
+    clock = pets.ticker()
+
+    def go(seconds):
+        for _ in range(round(seconds * 60)):
+            for w in list(clock.pets):
+                w.tick(1 / 60, clock.world())
+    check(toy not in clock.pets and not toy.isVisible(), "fetch: nothing on the clock without a ball")
+    games = entries(pets.fill_menu, panel, pet)
+    games = games[0]["Play"].menu(), games
+    check([a.text() for a in games[0].actions()] == ["Play", "Throw a ball"], "fetch: beside Play in the menu")
+    menu = entries(pets.fill_fetch, fetch, pet)
+    menu[0]["Throw a ball"].trigger()
+    check(toy.isVisible() and toy in clock.pets and stage.life(pet).ball is fetch.ball and not stage.life(other).ball,
+          "fetch: the ball is there, for the pet asked")
+    check(panel.fetch_btn.text().endswith("Ball…") and not row.away_btn.isHidden(), "fetch: the pop-up and the page know")
+    go(2)
+    toy.grab()
+    at = toy.rect().center()
+    QTest.mousePress(toy, Qt.LeftButton, pos=at)
+    QTest.mouseMove(toy, at + QPoint(30, -30))
+    check(fetch.ball.state == "held", "fetch: dragged, it is in the user's hand")
+    QTest.mouseRelease(toy, Qt.LeftButton, pos=at)
+    check(fetch.ball.state == "thrown", "fetch: let go, it is thrown")
+    for _ in range(60):
+        go(1)
+        if fetch.ball.state == "carried":
+            x, y, w, h = stage.windows[pet][0].frame.window
+            check(QRect(x, y, w, h).adjusted(-9, -9, 9, 9).contains(toy.geometry()), "fetch: carried in the pet's mouth")
+        if fetch.ball.state == "rest":
+            break
+    check(fetch.ball.state == "rest", "fetch: and brought back")
+    QTest.mouseClick(toy, Qt.LeftButton, pos=at)
+    check(fetch.ball.state == "thrown", "fetch: a click throws it too")
+    app.sendEvent(toy, QContextMenuEvent(QContextMenuEvent.Mouse, at, toy.mapToGlobal(at)))
+    check(fetch.ball is None and not toy.isVisible() and toy not in clock.pets, "fetch: a right-click puts it away")
+    row.throw_btn.click()
+    row.away_btn.click()
+    check(fetch.ball is None, "fetch: out and away from the Play page")
+    panel.fetch_btn.click()
+    panel.focus.start(0)
+    check(fetch.ball is None and not row.throw_btn.isEnabled() and not panel.fetch_btn.isEnabled(), "fetch: not during a focus")
+    panel.focus.stop()
+
+
+def rough_day():
+    shop, stage, rough, row, bubble = panel.shop, panel.shop.stage, panel.rough, panel.hub.page["play"].rough_row, panel.shop.stage.bubble
+    paces = lambda: {w[0].life.pace for w in stage.windows.values()}  # noqa: E731
+    was = paces()
+    pet = shop.out()[0]
+    menu = entries(pets.fill_rough_day, rough, pet)
+    menu[0]["Rough day"].trigger()
+    check(rough.on and paces() == {"asleep"} and bubble.over is stage.windows[pet][0], "rough day: the pet asked comes over")
+    menu = entries(pets.fill_rough_day, rough)
+    check(list(menu[0]) == ["One tiny idea", "It feels too heavy", "Back to usual"] and not row.help.isHidden(),
+          "rough day: its entries, and the words for when it is too much")
+    menu[0]["One tiny idea"].trigger()
+    first = bubble.text.text()
+    bubble.findChildren(QPushButton)[-1].click()
+    check(bubble.text.text() not in ("", first) and bubble.isVisible(), "rough day: another idea")
+    whole = entries(pets.fill_menu, panel, pet)
+    check("It feels too heavy" in whole[0] and "Play" in whole[0] and not any("ball" in x for x in whole[0]),
+          "rough day: help is right in the menu, and nothing that can't be used")
+    panel.focus.start(0)
+    menu[0]["It feels too heavy"].trigger()
+    panel.focus.stop()
+    check(bubble.text.text() == HELP and bubble.isVisible(), "rough day: a focus stopped early doesn't talk over the help")
+    panel.focus.start(0, 5)
+    menu[0]["It feels too heavy"].trigger()
+    panel.focus.until = panel.focus.now
+    panel.focus.tick(panel.focus.now)
+    panel.focus.tick(panel.focus.now + 4)
+    check(bubble.text.text() == HELP and bubble.isVisible(), "rough day: nor one that is finished")
+    bubble.leave()
+    panel.focus.tick(panel.focus.now + 1)
+    check("Keep going?" in bubble.text.text(), "rough day: its last word comes afterwards")
+    panel.focus.stop()
+    menu[0]["It feels too heavy"].trigger()
+    check(bubble.text.text() == HELP and bubble.screen().availableGeometry().contains(bubble.geometry()), "rough day: help is said")
+    row.btn.click()
+    check(not rough.on and paces() == was and row.help.isHidden(), "rough day: ended, the pace is back")
+    panel.rough_btn.click()
+    panel.focus.start(0)
+    panel.focus.stop()
+    check(rough.on and paces() == {"asleep"}, "rough day: a focus doesn't end it")
+    rough.tick(rough.until)
+    check(not rough.on and paces() == was, "rough day: ends by itself")
+
+
 def keyboard_focus():
     """The ring is there for whoever uses Tab, not after a click."""
     hub = panel.hub
@@ -469,6 +568,8 @@ def window():
     pace("balanced")
     focus_session()
     exercise_together()
+    throw_a_ball()
+    rough_day()
     keyboard_focus()
     check(play.chase.isEnabled() and panel.chase.isEnabled(), "play: Chase is back")
     play.chase.click()

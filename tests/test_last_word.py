@@ -103,3 +103,16 @@ def test_it_never_talks_over_the_breathing():
     w.exercises.start("breathe")
     finish(f)
     assert stage.said is None and sum(w.treasures.found.values()) == 1
+
+
+def test_it_never_talks_over_a_rough_day():
+    for end in (lambda f: f.stop(), finish):  # stopped early; or finished, and the cushion put away
+        w, f, stage = make(thoughts=("a",))
+        said = []
+        w.hush = f.busy = lambda: not said  # the words for when it is too much are in the bubble
+        end(f)
+        f.stop()
+        assert stage.said is None and not w.offered and w.thoughts.fresh == 1  # nothing is lost
+        said.append(1)
+        w.give_back()
+        assert stage.said == ("cat", "I kept your thought for you.")

@@ -47,7 +47,7 @@ An ordinary window with a sidebar of pages (Home, Pets, Families, Add a pet, Mar
 _Avoid_: hub, dashboard, settings window
 
 **Pet menu**:
-What a right-click on a pet on the screen opens: focus, hold a thought, take a break, play, open the window, send that pet home. The tray's menu on Windows has the same entries.
+What a right-click on a pet on the screen opens: focus, hold a thought, take a break, play, rough day, open the window, send that pet home. The tray's menu on Windows has the same entries.
 _Avoid_: context menu, pop-up (that is the pet shop)
 
 **Shelf**:
@@ -114,6 +114,19 @@ _Avoid_: gymnastics, yoga
 A rest for the eyes: a pet asks you to look at something far away, goes to the edge of the screen for 20 seconds, and comes
 back to tell you.
 _Avoid_: eye exercise, 20-20-20
+
+**Rough day**:
+For a day when the user feels low, anxious or worn out: the pets that are out lie down close by and stay quiet for about half
+an hour, and one of them offers a *tiny idea* at a time. Nothing is asked about how they feel, and nothing is kept.
+_Avoid_: mood, crisis mode, depression mode, therapy, check-in
+
+**Tiny idea**:
+One very small thing offered on a rough day, such as a sip of water. Never a list, never followed up.
+_Avoid_: task, goal, tip, advice
+
+**Fetch**:
+One pet runs after the *ball* the user throws, and brings it back. The one asked does it, else the nearest.
+_Avoid_: ball game, catch
 
 **Stroll / Run**:
 The two ways to play the game of the break. *Stroll*: the pet walks, nothing ends it and nothing is counted. *Run*: faster and
