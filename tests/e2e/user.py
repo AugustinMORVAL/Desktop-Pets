@@ -46,7 +46,8 @@ class User:
         """They quit the app and open it again: same settings, same pets folder. Old widgets are of no use after that."""
         import gc
         from PySide6.QtCore import QTimer
-        for timer in [o for o in gc.get_objects() if isinstance(o, QTimer)]:
+        from shiboken6 import isValid
+        for timer in [o for o in gc.get_objects() if isinstance(o, QTimer) and isValid(o)]:
             timer.stop()
         for w in self.app.topLevelWidgets():
             w.hide()
