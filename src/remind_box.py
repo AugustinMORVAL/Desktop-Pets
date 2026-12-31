@@ -2,7 +2,7 @@
 import time
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QDate, QLocale, QRect, QSize, Qt, QTime
+from PySide6.QtCore import QDate, QLocale, QRect, QSize, Qt, QTime, QTimer
 from PySide6.QtGui import QColor, QCursor, QTextCharFormat
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDateEdit, QGridLayout, QHBoxLayout, QLabel, QPushButton, QTimeEdit,
                                QVBoxLayout, QWidget)
@@ -128,7 +128,8 @@ class RemindBox(ThoughtBox):
         next(b for b in self.every.buttons() if b.key == (change.every if change else "")).setChecked(True)
         self.anyway.setChecked(bool(change and change.anyway))
         start = datetime.now() + timedelta(hours=1)
-        start = datetime.fromtimestamp(change.due()) if change and change.due() < float("inf") else start.replace(minute=0)
+        due = instant(change.at) if change and change.every else change.due() if change else float("inf")  # its usual time
+        start = datetime.fromtimestamp(due) if due < float("inf") else start.replace(minute=0)
         self.day.setMinimumDate(QDate.currentDate())
         self.day.setDate(QDate(start.year, start.month, start.day))
         self.hour.setTime(QTime(start.hour, start.minute))
@@ -154,7 +155,8 @@ class RemindBox(ThoughtBox):
     def keep(self):
         """Enter, in the line: on to the moments."""
         if self.edit.text().strip():
-            self.moments.itemAt(0).widget().setFocus(Qt.TabFocusReason)
+            first = self.moments.itemAt(0).widget()  # in a moment: this Enter would click it as well
+            QTimer.singleShot(0, first, lambda: first.setFocus(Qt.TabFocusReason))
         self.hint.setText(WHEN if self.edit.text().strip() else WORDS_FIRST)
 
     def pick_own(self):

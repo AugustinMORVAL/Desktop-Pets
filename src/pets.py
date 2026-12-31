@@ -2021,6 +2021,8 @@ def build_tray(app, root=None):
 
     panel.list_box = RememberBox(todo, GOT_IT.get, lambda: panel.list_pet.kept(pet=panel.listens))
 
+    panel.listens = None  # the pet a box was opened over; none yet, or the window opened it
+
     def listener(pet=None):
         """Has this pet, else one in sight, sit and listen. Returns it, and where on the screen a box opens for it."""
         here = shop.on_screen()

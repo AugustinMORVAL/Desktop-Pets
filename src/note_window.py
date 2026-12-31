@@ -288,9 +288,15 @@ class NoteEditor(QWidget):
 
     def limit(self):
         text = self.edit.toPlainText()
-        if len(text) > LONGEST:
-            self.edit.setPlainText(text[:LONGEST])
-            self.edit.moveCursor(self.edit.textCursor().MoveOperation.End)
+        if len(text) > LONGEST:  # what they add is cut, before the cursor, never what they had after it
+            cursor = self.edit.textCursor()
+            cursor.movePosition(cursor.MoveOperation.Start, cursor.MoveMode.KeepAnchor)
+            at = len(cursor.selectedText())
+            after = text[at:][:LONGEST]
+            before = text[:at][:LONGEST - len(after)]
+            self.edit.setPlainText(before + after)
+            cursor.setPosition(len(before.encode("utf-16-le")) // 2)  # as Qt counts: an emoji is two
+            self.edit.setTextCursor(cursor)
         self.hint.setText(WHOLE if len(text) >= LONGEST else HINT)
 
     def paintEvent(self, _):

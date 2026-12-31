@@ -166,6 +166,8 @@ class Reminders:
             at = following(at, every, instant(at) - 1)
         r = Reminder(text, at, every, anyway, later)
         if instead in self.all:
+            if self.gone and self.gone[2] is instead:  # undoing its Done would bring it back beside the new one
+                self.gone = None
             self.all[self.all.index(instead)] = r
         else:
             self.all.append(r)
@@ -181,7 +183,7 @@ class Reminders:
 
     def done(self, r):
         """Ticked away; one that repeats comes back at its next time."""
-        if r.every:
+        if r.every and r in self.all:  # else removed or changed in the list, while a pet was saying it
             self._remember(r)
             r.waiting, r.unsaid, r.later = False, False, None
             self._changed()
