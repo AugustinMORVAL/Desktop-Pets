@@ -2,8 +2,9 @@ import random
 
 import pytest
 
-from pet_life import (BREATH, EMPTY, FIRST_OUT, QUICK, SLOW, SMOOTH, WALK, Airborne, Breathe, Chase, Command, Configure,
-                      Move, PetLife, PointerDown, PointerMove, PointerUp, Rect, Routine, Sleep, World)
+from pet_life import (BREATH, EMPTY, FIRST_OUT, LOOK_AWAY, LOOK_FAR, QUICK, SLOW, SMOOTH, STRETCH_FIRST, STRETCHES, WALK, Airborne,
+                      Breathe, Chase, Command, Configure, Move, PetLife, PointerDown, PointerMove, PointerUp, Rect, Routine, Sleep,
+                      World)
 
 LEFT = Rect(0, 0, 1919, 1040)       # floor at y = 1040
 RIGHT = Rect(1920, 0, 3839, 1400)   # a lower monitor to its right
@@ -574,12 +575,12 @@ def test_still_it_answers_without_running_or_hopping():
         assert not {f.sprite[0] for f in run(life, 0.2)} & {"run", "jump"}
 
 
-# ---------------------------------------------------------------- breathing with the user
+# ---------------------------------------------------------------- exercises with the user
 def test_the_words_match_the_swelling():
     life = at_pace("balanced")
     life.handle(Command("breathe"), world())
     frames = []
-    while life.breathing():
+    while life.exercising():
         frames += run(life, DT)
     said = [(a, b) for a, b in zip(frames, frames[1:]) if a.says and a.says == b.says]
     assert all(b.swell <= a.swell for a, b in said if "out" in a.says)
@@ -588,7 +589,7 @@ def test_the_words_match_the_swelling():
     assert words == ["Breathe out…"] + ["Breathe in…", "…a little more", "…and slowly out"] * 6
     assert abs(len([f for f in frames if f.says]) * DT - FIRST_OUT - 6 * BREATH) < 0.1
     assert min(f.swell for f in frames) == pytest.approx(EMPTY, abs=0.001)
-    assert life.breathed and run(life, 1)[-1].swell == 1
+    assert life.whole and run(life, 1)[-1].swell == 1
 
 
 def breathing_at(pace, seconds=8):
@@ -603,14 +604,14 @@ def breathing_at(pace, seconds=8):
 def test_a_click_ends_it_early_without_a_fuss():
     life = breathing_at("playful")
     click(life, world())
-    assert not life.breathing() and not life.breathed
+    assert not life.exercising() and not life.whole
     assert {f.sprite for f in run(life, 3)} == {("sit", 5)} and life.frame().swell == 1
 
 
 def test_during_a_focus_it_goes_back_to_sleep_afterwards():
     life = breathing_at("asleep")
     run(life, 80)
-    assert life.breathed and life.cur[0] == "sleep"
+    assert life.whole and life.cur[0] == "sleep"
 
 
 def test_a_change_of_pace_or_a_waving_mouse_does_not_cut_it_short():
@@ -626,7 +627,60 @@ def test_asked_in_mid_air_or_in_hand_it_lands_then_breathes():
     run(life, 6)
     assert not life.airborne and isinstance(life.step, Breathe)
     pick_up(life, world())
-    assert not life.breathing() and life.frame().says == ""
+    assert not life.exercising() and life.frame().says == ""
     life.handle(Command("breathe"), world())
     run(life, 6)
     assert not life.held and isinstance(life.step, Breathe)
+
+
+def exercise(life, kind, w=None):
+    """Every frame until it is over."""
+    life.handle(Command(kind), w or world())
+    frames = []
+    while life.exercising():
+        frames += run(life, DT, w)
+    return frames
+
+
+def test_stretching_goes_slowly_from_one_line_to_the_next():
+    life = at_pace("still")
+    frames = exercise(life, "stretch")
+    assert list(dict.fromkeys(f.says for f in frames if f.says)) == [STRETCH_FIRST, *STRETCHES]
+    assert 45 <= len(frames) * DT <= 60 and life.whole
+    held = [f.sprite for f in frames if f.says in STRETCHES]
+    assert set(held) == {("stretch", i) for i in range(6)}
+    assert sum(sprite in (("stretch", 2), ("stretch", 3)) for sprite in held) > 0.7 * len(held)
+
+
+@pytest.mark.parametrize("kind", ("look_away", "turn_away"))
+@pytest.mark.parametrize("x", (100, 700, 960, 1880))
+def test_looking_away_is_quiet_for_20_seconds_wherever_the_pet_is(kind, x):
+    life = at_pace("still")
+    life.x = x
+    frames = exercise(life, kind)
+    quiet = [f for f in frames if not f.says]
+    assert {f.says for f in frames} == {LOOK_FAR, ""} and frames[0].says == LOOK_FAR
+    assert abs(len(quiet) * DT - LOOK_AWAY) < 1 and life.whole and not life.airborne
+    xs = [f.window[0] + f.window[2] / 2 for f in frames]
+    if kind == "turn_away":  # on the spot, its back turned, then as before
+        assert len(set(xs)) == 1 and {f.facing for f in quiet} == {-1, 1} and frames[0].facing == frames[-1].facing
+        assert not any(f.sprite[0] in ("walk", "run", "jump") for f in frames)
+    else:
+        assert min(min(xs), 1920 - max(xs)) < 40 and abs(xs[-1] - x) < 10
+        assert min(f.window[1] for f in quiet[-60:]) < frames[0].window[1] - 20  # it hops, to be seen
+
+
+def test_looking_away_stays_on_its_own_screen():
+    life = at_pace("still")
+    life.x = 1800
+    frames = exercise(life, "look_away", world(screens=(LEFT, RIGHT)))
+    assert max(f.window[0] + f.window[2] / 2 for f in frames) < 1920
+
+
+@pytest.mark.parametrize("kind", ("stretch", "look_away", "turn_away"))
+def test_a_click_ends_any_of_them(kind):
+    life = at_pace("still")
+    life.handle(Command(kind), world())
+    run(life, 8)
+    click(life, world())
+    assert not life.exercising() and not life.whole and life.frame().says == ""

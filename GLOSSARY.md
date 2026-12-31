@@ -47,7 +47,7 @@ An ordinary window with a sidebar of pages (Home, Pets, Families, Add a pet, Mar
 _Avoid_: hub, dashboard, settings window
 
 **Pet menu**:
-What a right-click on a pet on the screen opens: focus, breathe, play, open the window, send that pet home. The tray's menu on Windows has the same entries.
+What a right-click on a pet on the screen opens: focus, take a break, play, open the window, send that pet home. The tray's menu on Windows has the same entries.
 _Avoid_: context menu, pop-up (that is the pet shop)
 
 **Shelf**:
@@ -75,12 +75,32 @@ The small pet bed that keeps the time during a focus, with one pet asleep in it 
 _Avoid_: timer window, widget, basket
 
 **Break**:
-The five minutes after a finished focus, when the pet on the cushion plays a jumping game with you.
+Time off with a pet. *Take a break* offers the exercises at any moment. The five minutes after a finished focus are one too:
+the pet on the cushion offers them, and the game.
 _Avoid_: reward, pause
 
+**Exercise**:
+Something short a pet does with you: Breathe with me, Stretch with me or Look away. One at a time; the other pets keep their
+place meanwhile. Stopped early, it ends with a kind word too.
+_Avoid_: session, therapy, training, workout
+
 **Breathe with me**:
-One pet sits and breathes slowly for about a minute, swelling and shrinking, its bubble saying when to breathe in and out. The others keep their place meanwhile.
-_Avoid_: meditation, exercise session, therapy
+One pet sits and breathes slowly for about a minute, swelling and shrinking, its bubble saying when to breathe in and out.
+_Avoid_: meditation
+
+**Stretch with me**:
+One pet stretches slowly while its bubble proposes four easy stretches, about 50 seconds in all. They can be done sitting.
+_Avoid_: gymnastics, yoga
+
+**Look away**:
+A rest for the eyes: a pet asks you to look at something far away, goes to the edge of the screen for 20 seconds, and comes
+back to tell you.
+_Avoid_: eye exercise, 20-20-20
+
+**Stroll / Run**:
+The two ways to play the game of the break. *Stroll*: the pet walks, nothing ends it and nothing is counted. *Run*: faster and
+faster, until the pet bumps into something, with a score.
+_Avoid_: easy / hard mode, level
 
 **Less motion**:
 Pets keep their place (sit, lie down, look around) because the user's system asks to reduce motion. They still answer what they are asked. A switch in Settings lets the app ignore the system.
@@ -136,7 +156,7 @@ _Avoid_: export, archive, package
 ## A pet's life on screen
 
 **Bubble**:
-What a pet says, over its head: one short line, and a choice or two at most. Only one is on the screen at a time; ignored, it fades.
+What a pet says, over its head: one short line, and a choice or two at most (four in the bubble over the cushion, once a focus is finished). Only one is on the screen at a time; ignored, it fades.
 _Avoid_: notification, tooltip, message, popup
 
 **Posture**:

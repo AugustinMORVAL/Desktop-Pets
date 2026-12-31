@@ -31,7 +31,7 @@ behind, and they stay on top of other apps.
 
 On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
 stays until you close it. Right-click the icon for **Everyone out**, **All home**, **Let a family
-out**, **Focus**, **Breathe with me**, **Play** and **Quit**.
+out**, **Focus**, **Take a break**, **Play** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
 - **Home:** where the window opens. A greeting with the pets that are out walking by;
@@ -66,8 +66,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   prompt or click **ChatGPT ↗** (opens with the prompt typed in, the photo ready to paste),
   **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
   the image the AI makes.
-- **Play:** Call, Treat, Play, Nap for every pet that is out; Focus; Pace; Chase on/off; Size.
-  **Focus**: see [Focus with your pets](#focus-with-your-pets). **Breathe with me**: see [below](#breathe-with-me).
+- **Play:** Call, Treat, Play, Nap for every pet that is out; Focus; Break; Pace; Chase on/off; Size.
+  **Focus**: see [Focus with your pets](#focus-with-your-pets). **Break**: see [Take a break](#take-a-break).
   **Pace** is for all your pets: *Calm* ones stroll, sit and nap, and never run, hop or chase on their own; *Playful*
   ones dash about; *Balanced* is in between. You start with *Calm*; if you used the app before there was a choice, your
   pets stay *Balanced*. Chase is greyed out while they are calm, and comes back as
@@ -159,8 +159,8 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 - **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
   **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse; not while their pace is Calm).
 - **Size:** from one paw (Tiny) to four paws (Large).
-- **Focus** and **Breathe with me:** the buttons at the bottom start or stop them: see
-  [Focus with your pets](#focus-with-your-pets) and [Breathe with me](#breathe-with-me).
+- **Focus** and **Take a break:** the buttons at the bottom start or stop them: see
+  [Focus with your pets](#focus-with-your-pets) and [Take a break](#take-a-break).
 
 In the window and in the shop, **Tab** moves from button to button, with a ring around the one you are on. On a Mac, turn on
 **System Settings → Keyboard → Keyboard navigation** first.
@@ -174,35 +174,64 @@ or in the tray icon's right-click menu (Windows) starts one of the length you pi
 - One of them, picked at random among those that are out, sleeps in a small pet bed, the **cushion**, that keeps the time: five
   paws fill up as you go. Drag it wherever you like; it comes back there next time.
 - To stop early, use the cushion's **✕** (click twice), or **Stop** where you started it.
-- When time is up the pets wake and stretch, and a notification tells you. Then you have a 5-minute break: click the
-  cushion to **play a game** with the pet on it, or its **✕** to put it away. It leaves by itself after the break.
+- When time is up the pets wake and stretch, and a notification tells you. Then you have a 5-minute break, and the pet
+  asks what you would like: **Breathe**, **Stretch**, **Look away** (see [Take a break](#take-a-break)) or **Play** its game.
+  Leave the question and it fades; a click on the cushion asks again, as often as you like. The **✕** puts the cushion away.
+  It leaves by itself after the break, without cutting short what you are doing.
 
-**The game:** your pet runs through the house, you make it jump over what is in the way with **Space**, **↑** or a
-click. Press again in the air to go higher: a tower of boxes takes two jumps. Under a lamp, stay on the ground. It gets
-faster as you go, and things come closer together. Play as often as you like during the break; a run already started is never cut short.
-Your best score, and who did it, stay on the **Play** page. The only way to play again is to finish another focus. The
-game waits if you switch to another window; **Esc** closes it.
+![The pet on the cushion asks what you would like in your break](img/break-choice.png)
+
+**The game:** walk or run through the house with your pet. Pick with the mouse, or with **←** **→** and **Space**; your choice is
+remembered.
+
+- **Stroll:** the pet walks at an even pace and hops over the few things in its way by itself. No score, and nothing ends
+  it: stop when you like with **Esc**. **Space** or a click makes it hop, just for fun. It is slower with less motion.
+- **Run:** you make it jump over what is in the way with **Space**, **↑** or a click. Press again in the air to go higher: a
+  tower of boxes takes two jumps. Under a lamp, stay on the ground. It gets faster as you go, and things come closer together.
+  Your best score, and who did it, stay on the **Play** page.
+
+![A stroll through the house](img/stroll.png)
+
+Play as often as you like during the break; a game already started is never cut short. The only way to play again after that is
+to finish another focus. The game waits if you switch to another window; **Esc** closes it.
 
 While the computer sleeps, the time stands still. Quitting the app ends the session.
 
-## Breathe with me
+## Take a break
+
+Three things to do with a pet, at any moment: from its menu, the window's **Play** page, the pet shop (Mac) or the tray icon's
+menu (Windows).
+
+- From a pet's menu, that pet does it with you; from elsewhere, one that is out. If everyone is home, one comes out.
+- The other pets keep their place until it is over.
+- To stop early, click the pet, or **Stop** where you started it. However short, it counts.
+- It works during a focus too: the pet goes back to sleep afterwards.
+
+### Breathe with me
 
 A pet sits down and breathes slowly for about a minute. It swells as you breathe in and shrinks as you breathe out, and a
-bubble over its head says when. Start it from a pet's menu, the window's **Play** page, the pet shop (Mac) or the tray
-icon's menu (Windows).
+bubble over its head says when.
 
 ![A pet breathing in, then slowly out](img/breathe.png)
 
-- From a pet's menu, that pet breathes with you; from elsewhere, one that is out. If everyone is home, one comes out.
-- The other pets keep their place until it is over.
-- To stop early, click the pet, or **Stop** where you started it. Every breath counts.
-- It works during a focus too: the pet goes back to sleep afterwards.
+### Stretch with me
+
+A pet has a long, slow stretch, and its bubble proposes four easy ones for you, about 50 seconds in all: shoulders, neck, hands,
+arms. You can stay seated. Do only what feels good, and skip the rest.
+
+![A pet stretching, its bubble proposing a stretch](img/stretch.png)
+
+### Look away
+
+A rest for your eyes. The pet asks you to look at something far away, goes off to the edge of the screen, and keeps quiet for 20
+seconds. Then it comes back, hops, and says so. There is no sound, so its bubble waits until you move the mouse. With less
+motion, the pet turns its back and lies down instead, and stretches when it is time.
 
 ## Playing with a pet on screen
 
-**Right-click a pet** to open its menu: start or stop a focus, breathe with it, play, open the window, or send it home.
+**Right-click a pet** to open its menu: start or stop a focus, take a break with it, play, open the window, or send it home.
 
-![The menu of a pet](img/pet-menu.png)
+![The menu of a pet, with Take a break open](img/pet-menu.png)
 
 Now and then a pet says something in a **bubble** over its head, sometimes with a choice or two. Leave it, and it fades by
 itself. It never takes the keyboard from what you are doing.

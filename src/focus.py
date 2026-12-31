@@ -20,6 +20,7 @@ class Focus:
         self.state = None   # None | "focus" | "done"
         self.pet = None     # the one on the cushion; None if the shop is empty
         self.playing = False  # the game is open: the pet is in it, not on the cushion
+        self.stepped_down = False  # in the break: it left the cushion for an exercise (exercises.py)
         best = str(store.value("focus/best"))
         self.best = int(best) if best.isdecimal() else 0
         self.best_pet = str(store.value("focus/best_pet") or "")
@@ -45,6 +46,10 @@ class Focus:
         """A game may start: a focus was finished, and the break isn't over."""
         return self.state == "done" and self.now < self.until
 
+    def offers(self) -> bool:
+        """The break is on and the pet waits for what they would like: an exercise or the game."""
+        return self.can_play() and self.pet is not None and not self.playing
+
     # commands
     def set_minutes(self, minutes):
         """How long the next session is; the one going on keeps its length."""
@@ -57,7 +62,7 @@ class Focus:
         if self.state == "focus":
             return
         self.state, self.now, self.until = "focus", now, now + self.minutes * 60
-        self.pet, self.playing = None, False
+        self.pet, self.playing, self.stepped_down = None, False, False
         self._pick()
         self.shop.set_asleep(True)
         self._changed()
@@ -65,15 +70,23 @@ class Focus:
     def stop(self):
         """Give up, or put the cushion away once time is up: everyone is awake and back on the screen."""
         self.state = self.pet = None
-        self.playing = False
-        self.shop.set_asleep(False)
+        self.playing = self.stepped_down = False
         self.shop.tuck(None)
+        self.shop.set_asleep(False)
         self._changed()
 
     def play(self):
         """Open the game, if there is someone to play with."""
         if self.can_play() and self.pet:
-            self.playing = True
+            self.playing, self.stepped_down = True, False
+            self.shop.tuck(self.pet)
+            self._changed()
+
+    def step_down(self):
+        """In the break, the pet leaves the cushion and is on the screen again; the cushion stays."""
+        if self.offers():
+            self.stepped_down = True
+            self.shop.tuck(None)
             self._changed()
 
     def leave_game(self):
@@ -112,7 +125,7 @@ class Focus:
         if self.pet not in self.shop.names():
             pets = self.shop.out() or self.shop.names()
             self.pet = self.rng.choice(pets) if pets else None
-        self.shop.tuck(self.pet)
+        self.shop.tuck(None if self.stepped_down else self.pet)
 
     def _shop_changed(self):
         if self.state:

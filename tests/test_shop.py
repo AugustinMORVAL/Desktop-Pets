@@ -20,7 +20,7 @@ class DictStore(dict):
 class FakeStage:
     def __init__(self):
         self.out, self.calls = set(), []
-        self.breathes = self.ended = self.said = None
+        self.exercises = self.ended = self.said = self.lasts = None
 
     def let_out(self, pet, size, chase, pace):
         self.out.add(pet)
@@ -35,15 +35,15 @@ class FakeStage:
 
     def perform(self, pet, action):
         self.calls.append(("perform", pet, action))
-        if pet == self.breathes:
-            self.breathes = None
+        if self.exercises and pet == self.exercises[0]:
+            self.exercises = None
             self.ended(False)
 
-    def breathe(self, pet, ended):
-        self.breathes, self.ended = pet, ended
+    def exercise(self, pet, kind, ended):
+        self.exercises, self.ended = (pet, kind), ended
 
     def say(self, pet, text, choices=(), lasts=None):
-        self.said = (pet, text)
+        self.said, self.lasts = (pet, text), lasts
 
     def tuck(self, pet):
         self.tucked = pet
