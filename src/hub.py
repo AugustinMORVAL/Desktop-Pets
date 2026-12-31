@@ -400,8 +400,8 @@ class QuietTools(QObject):
 
 
 class FocusRing(QWidget):
-    """Shows which button the keyboard is on: a light ring with a dark edge, so it stands out on every palette, on the
-    accent colour and on the shop's cream."""
+    """Shows which button, or row that opens, the keyboard is on: a light ring with a dark edge, so it stands out on
+    every palette, on the accent colour and on the shop's cream."""
 
     def __init__(self, button):
         super().__init__(button)
@@ -435,7 +435,7 @@ def ring_focus(_, now):
     if ring and isValid(ring):  # it goes with its button, when that is deleted
         ring.hide()
         ring.deleteLater()
-    if isinstance(now, QAbstractButton) and now.window().testAttribute(Qt.WA_KeyboardFocusChange):
+    if isinstance(now, (QAbstractButton, Opens)) and now.window().testAttribute(Qt.WA_KeyboardFocusChange):
         _ring.append(FocusRing(now))
 
 
@@ -735,26 +735,20 @@ def add_row(box, row):
     lay.addWidget(row)
 
 
-class LinkRow(QFrame):
+class LinkRow(Opens, QFrame):
     """A whole row that is clickable, lit under the mouse."""
 
-    def __init__(self, slot):
+    def __init__(self, name, slot):
         super().__init__(objectName="row")
-        self.slot = slot
-        self.setProperty("link", True)
+        self.opened = slot
+        self.make_link(name)
         self.setAttribute(Qt.WA_Hover)
-        self.setCursor(Qt.PointingHandCursor)
-
-    def mouseReleaseEvent(self, e):
-        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
-            self.slot()
-        super().mouseReleaseEvent(e)
 
 
 def setting(title, sub, *controls, icon=None, link=None):
     """A row: title and hint on the left, its controls on the right. icon: a GLYPHS name drawn before the title;
     link: what clicking anywhere on the row does."""
-    row = LinkRow(link) if link else QFrame(objectName="row")
+    row = LinkRow(title.strip(" ↗"), link) if link else QFrame(objectName="row")
     row.setMinimumHeight(56)
     lay = QHBoxLayout(row)
     lay.setContentsMargins(16, 12, 16, 12)
