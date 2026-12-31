@@ -45,6 +45,7 @@ app.setQuitOnLastWindowClosed(False)  # as in main()
 autostart.AGENT = work / "LaunchAgents" / "pets.plist"  # never your own login items
 shutil.copytree(ROOT / "assets" / "pets", work / "pets")
 pets.hide_dock_icon()
+pets.reduced = lambda motion: False  # whatever this computer asks for: CI's Macs and Windows PCs ask for less motion
 tray, panel = pets.build_tray(app, work / "pets")
 panel.catalogue.trash = lambda p: shutil.rmtree(p) or True  # never the real Trash
 updates = panel.hub.updates
@@ -241,10 +242,10 @@ def breathe_together():
     yes.click()
     check(picked == ["yes"] and not bubble.isVisible(), "bubble: a choice closes it and is told")
     stage.say(pet, "Hello")
-    stage.say(other, "Hi", lasts=0.01)
+    stage.say(other, "Hi")
     check(bubble.over is stage.windows[other][0] and bubble.text.text() == "Hi", "bubble: a new one replaces the old")
     bubble.fade()
-    QTest.qWait(1500)
+    bubble.fading.setCurrentTime(bubble.fading.duration())  # not a wait: the next parts of this run would start meanwhile
     check(not bubble.isVisible(), "bubble: ignored, it fades")
     stage.say(pet, "Hello")
     shop.tuck(pet)

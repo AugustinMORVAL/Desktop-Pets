@@ -685,7 +685,8 @@ def borrow_keyboard(menu):
     is closed, the keyboard goes back to the app the user was in, unless what they picked called activate_app()."""
     if QGuiApplication.platformName() == "windows":  # it gives the keyboard back by itself
         import ctypes
-        QTimer.singleShot(0, menu, lambda: ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(int(menu.winId()))))
+        front = lambda: ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(int(menu.winId())))  # noqa: E731
+        QTimer.singleShot(0, menu, lambda: menu.isVisible() and front())
     if QGuiApplication.platformName() != "cocoa":
         return
     import ctypes
@@ -693,7 +694,7 @@ def borrow_keyboard(menu):
     front = objc_send(objc_send(b"NSWorkspace", b"sharedWorkspace", restype=ptr), b"frontmostApplication", restype=ptr)
     pid = front and objc_send(front, b"processIdentifier", restype=ctypes.c_int)
     activate_app()
-    if pid:
+    if pid and pid != os.getpid():
         BORROWED.append(pid)
 
     def give_back():
