@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFileDialog, QF
 
 from catalogue import BadSheet, CatalogueError, say, title_of
 from extract_frames import COLS
-from hub import (Hero, Opens, Strip, Switch, add_row, armed, button, choice, empty_state, group, label, page_body, pets_line,
-                 plain, repolish, scrolling, setting, settings_group, tell)
+from hub import (Hero, Opens, Strip, Switch, add_row, armed, button, choice, empty_state, group, label, literal, page_body,
+                 pets_line, plain, repolish, scrolling, setting, settings_group, tell)
 from market import Friends, MarketError, explore, kinds, local_name, origin, report_url, set_origin
 from pet_card import ActionShow, bio_lines, draw_standing, fit_height
 from pet_file import SUFFIX, save as save_pet_file
@@ -59,11 +59,6 @@ class Jobs(QObject):
     @property
     def busy(self):
         return bool(self.waiting)
-
-
-def literal(text):
-    """A button's text shown as typed: no & shortcut."""
-    return text.replace("&", "&&")
 
 
 # ---------------------------------------------------------------- the page

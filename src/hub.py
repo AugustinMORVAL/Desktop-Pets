@@ -246,6 +246,11 @@ def plain(text, name, **kw):
     return w
 
 
+def literal(text):
+    """A button's text shown as typed: no & shortcut."""
+    return text.replace("&", "&&")
+
+
 def button(text, name, slot, kind=QPushButton):
     b = kind(objectName=name, text=text)
     b.setCursor(Qt.PointingHandCursor)
@@ -1015,6 +1020,9 @@ class Strip(QWidget):
             qp.drawText(QRectF(0, 0, self.width(), self.height()), Qt.AlignRight | Qt.AlignVCenter, f"+{more}")
 
 
+FAMILY_NAME = 30  # letters: what the marketplace takes too
+
+
 class FamilyBox(QFrame):
     """One family: its pets, let it out, rename it, pick its pets, delete it."""
 
@@ -1035,12 +1043,13 @@ class FamilyBox(QFrame):
         head.addWidget(self.strip)
         col = QVBoxLayout()
         col.setSpacing(1)
-        self.title = label(name, "rowTitle")
-        self.edit = QLineEdit(name)
+        self.title = plain(name, "rowTitle", wordWrap=True)
+        self.title.setMinimumWidth(1)  # a very long word is cut off, instead of pushing the buttons out of sight
+        self.edit = QLineEdit(name, maxLength=FAMILY_NAME)
         self.edit.hide()
         self.edit.returnPressed.connect(self.save)
         self.edit.installEventFilter(self)
-        self.sub = label("", "rowSub", wordWrap=True)
+        self.sub = plain("", "rowSub", wordWrap=True)
         col.addWidget(self.title)
         col.addWidget(self.edit)
         col.addWidget(self.sub)
@@ -1178,7 +1187,7 @@ class FamilyBox(QFrame):
     # delete: the first click arms the button, a second one within 4 s deletes
     def arm(self, on):
         self.remove_btn.setProperty("armed", on)
-        show(self.remove_btn, None if on else "remove", f"Delete {self.name}?" if on else "")
+        show(self.remove_btn, None if on else "remove", literal(f"Delete {self.name}?") if on else "")
         repolish(self.remove_btn)
 
     def remove(self):
@@ -1201,13 +1210,13 @@ class FamiliesPage(QWidget):
         lay.addWidget(Hero("Families", "Pets you let out together; the others go home. A pet can be in several families."))
         lay.addWidget(label("New family", "section"))
         box = group()
-        self.name = QLineEdit(placeholderText="e.g. Morning crew")
+        self.name = QLineEdit(placeholderText="e.g. Morning crew", maxLength=FAMILY_NAME)
         self.name.setMinimumWidth(200)
         self.name.returnPressed.connect(self.create)
         add_row(box, setting("Name", "It starts with the pets out on screen now; pick more with Pets.",
                              self.name, button("Create", "primary", self.create)))
         lay.addWidget(box)
-        self.error = label("", "rowSub", wordWrap=True)
+        self.error = plain("", "rowSub", wordWrap=True)
         self.error.setProperty("error", True)
         self.error.hide()
         lay.addWidget(self.error)
@@ -1504,7 +1513,7 @@ class AddPage(QWidget):
             self.fam_grid.addWidget(label("No families yet: build one under Families.", "rowSub"), 0, 0)
             return
         for n, name in enumerate(names):
-            chip = QToolButton(objectName="chip", text=f"  {name}", checkable=True, checked=name in picked)
+            chip = QToolButton(objectName="chip", text=literal(f"  {name}"), checkable=True, checked=name in picked)
             chip.setCursor(Qt.PointingHandCursor)
             self.fam_grid.addWidget(chip, n // self.FAMS_PER_ROW, n % self.FAMS_PER_ROW, Qt.AlignRight)
             self.fam_chips[name] = chip

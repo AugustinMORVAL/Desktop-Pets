@@ -798,7 +798,7 @@ class ShopCard(QWidget):
         col.setSpacing(0)
         col.addWidget(QLabel(title, objectName="cardTitle"))
         if sub:
-            col.addWidget(QLabel(sub, objectName="cardSub"))
+            col.addWidget(QLabel(sub, objectName="cardSub", textFormat=Qt.PlainText))  # may name a family
         row.addLayout(col)
         row.addStretch()
         self.lay.addLayout(row)
