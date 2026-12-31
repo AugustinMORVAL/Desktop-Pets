@@ -2177,7 +2177,8 @@ class Hub(QWidget):
 
     def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
                  desktops=None, focus=None, exercises=None, thoughts=None, treasures=None, hold=lambda: None,
-                 fetch=None, rough=None, todo=None, list_pet=None):
+                 fetch=None, rough=None, todo=None, list_pet=None, reminders=None, notes=None, remind=lambda **kw: None,
+                 pin=lambda note=None: False):
         super().__init__(objectName="hub")
         self.focus = focus  # the Focus sessions (focus.py), on Home; None: not offered
         self.exercises = exercises  # what a pet does with you in a break (exercises.py), on Home too; None: not offered
@@ -2185,6 +2186,8 @@ class Hub(QWidget):
         self.hold = hold  # opens the thought box
         self.fetch, self.rough = fetch, rough  # the ball (fetch.py) and Rough day (rough_day.py), on Home too
         self.todo, self.list_pet = todo, list_pet  # My list (todo.py, list_pet.py); None: not offered
+        self.reminders, self.notes = reminders, notes  # reminders.py and notes.py; None: not offered
+        self.remind, self.pin = remind, pin  # open the box for a new reminder, and the paper for a note
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.market = market if market and market.available else None  # None: no marketplace anywhere

@@ -290,7 +290,7 @@ class PointerUp:
 @dataclass(frozen=True)
 class Command:
     kind: Literal["call", "treat", "play", "nap", "breathe", "stretch", "look_away", "turn_away", "sit",
-                  "fetch", "settle", "listen"]
+                  "fetch", "settle", "listen", "come_over"]
     to: float | None = None  # settle: the x to lie down at
 
 
@@ -428,7 +428,7 @@ class PetLife:
                 {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap,
                  "breathe": self.breathe, "stretch": self.stretch, "look_away": self.look_away,
                  "turn_away": self.turn_away, "sit": self.sit, "fetch": self.fetch, "listen": self.listen,
-                 "settle": lambda: self.settle(to)}[kind]()
+                 "settle": lambda: self.settle(to), "come_over": self.come_over}[kind]()
             case Configure(size, chase, pace):
                 if size is not None:
                     self.set_size(size)
@@ -1071,18 +1071,30 @@ class PetLife:
         self.exercise(lambda r: r.do("stand", Pose("idle", (0,), 2, hold=5, says=STRETCH_FIRST),
                                      *(replace(STRETCH_SLOWLY, says=line) for line in STRETCHES)))
 
+    def trip(self, to):
+        """The way to x in TRIP seconds at most: at a walk if it is close enough."""
+        speed = max(WALK, abs(to - self.x) / self.scale / TRIP)
+        gait, usual = ("walk", WALK) if speed < 2 * WALK else ("run", RUN)
+        return Move(gait, SCREEN_FPS[gait] * speed / usual, speed, to=to)
+
+    def come_over(self):
+        """Beside the mouse, not under it: it has something to tell (reminders.py). Over once it is there."""
+        def plan(r):
+            mouse = self.world.cursor[0]
+            side = 1 if self.x > mouse else -1
+            to = self.clamp_x(self.across(mouse + side * self.sw * 0.8, side))
+            return r.do("stand", self.trip(to)) if abs(to - self.x) > self.k(40) else r
+        self.exercise(plan)
+
     def look_away(self):
         """To the nearest edge of its screen, a rest there, and back; then two hops, for whoever looks elsewhere."""
         def plan(r):
             g = next((g for g in self.screens() if g.left <= self.x <= g.right), self.world.primary)
             half = self.sw * 0.35
             home, edge = self.x, min(g.left + half, g.right - half, key=lambda e: abs(e - self.x))
-            far = abs(edge - home) / self.scale
-            speed = max(WALK, far / TRIP)
-            gait, usual = ("walk", WALK) if speed < 2 * WALK else ("run", RUN)
-            go = Move(gait, SCREEN_FPS[gait] * speed / usual, speed, to=edge)
+            go, far = self.trip(edge), abs(edge - home) / self.scale
             r.do("stand", Pose("idle", (0,), 2, hold=5, says=LOOK_FAR), go)
-            r.do("sit", Pose("sit", (5,), 2, hold=LOOK_AWAY - 2 * far / speed - 3.5))  # 3.5 s: down, up, hops
+            r.do("sit", Pose("sit", (5,), 2, hold=LOOK_AWAY - 2 * far / go.speed - 3.5))  # 3.5 s: down, up, hops
             r.do("stand", replace(go, to=home))
             for _ in range(2):
                 self.jump_steps(r, 0, -self.k(750))

@@ -55,7 +55,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   ![During a focus: the one thing, the time left and Stop come first](img/home-focusing.png)
 
   ![After a focus: what to do in the break, and the thoughts that were kept](img/home-break.png)
-- **My list:** three things for today, the rest for later. See [My list](#my-list).
+- **My list:** three things for today, the rest for later; your reminders and your notes below. See [My list](#my-list),
+  [Reminders](#reminders) and [Pinned notes](#pinned-notes).
 - **Pets** has four tabs: **Pets**, **Families**, **Add a pet** and **Treasures**.
 
   ![The Pets page and its tabs](img/pets-tabs.png)
@@ -315,6 +316,53 @@ a button, an old key… They are all on a shelf in the window, under **Pets → 
 
 ![The shelf of treasures, with outlines for the others](img/treasures.png)
 
+## Reminders
+
+Something to do later? Give it to a pet, and forget about it until then.
+
+![A few words, then one click on a moment](img/remind-me.png)
+
+1. Pick **My list → Remind me…** in a pet's menu, in the pet shop (Mac) or in the tray icon's menu (Windows), or
+   **Remind me…** on the window's [My list](#my-list) page. For something on your list, open it with **More** and click **Remind me**.
+2. Type a few words, up to 200 letters.
+3. Click a moment, and it is set. **Another time, or every day…** has the rest: a day and a time of your choice, **Every day**
+   or **Weekdays**, and **Even while I focus, or on a rough day**.
+
+When it is time, a pet walks over to your mouse and tells you: **Done**, or **In 10 minutes** to hear it again a little later.
+With less motion, it tells you from where it is.
+
+![A pet says: You asked me: call the dentist](img/reminder.png)
+
+- Leave the bubble and it fades. The reminder then waits, without a word: there is a yellow dot on the menu-bar (tray) icon
+  until you have seen it, and it is on top of your reminders; **1 reminder waiting** in the menus takes you there. A pet
+  says it once more when you come back to your computer after a while, and that's all.
+- During a focus, a rough day, an exercise or the game, and while you type a thought or a note, reminders wait for the end.
+- The app was closed, or your computer asleep? You are told soon after, and several at once make one line.
+- When no pet is out, you get a notification instead. Click it to open the list.
+- 9:00 is 9:00 on the clock where you are, also after a flight and when summer time starts or ends.
+- In the list you can change or remove a reminder, and undo a removal until you leave the page.
+
+**Please don't count on reminders for medicine or anything vital:** the app may be closed.
+
+## Pinned notes
+
+A few words on a small paper that stays in sight.
+
+![Two notes open and one folded, beside a pet](img/notes.png)
+
+- **Pin a note…** is next to **Remind me…** everywhere. Type up to 200 letters, pick one of four papers, and press **Enter**.
+  **Shift + Enter** starts a new line. A click elsewhere keeps your words too.
+- Drag a note anywhere. It stays there, also after a restart. If its screen is gone, it moves to one you have, and goes back
+  when that screen returns.
+- Click its **paw** to fold it to a small tab, and again to open it. Double-click it, or use its **pencil**, to edit it.
+- Its **cross** takes it down: it stays in your list, where you can put it up again or throw it away.
+- **Hide notes** takes them all off the screen at once, for a call or a shared screen. While notes are up, it is at the first
+  level of the same menus, on the **My list** page, and in the menu of a note (right-click it). They stay
+  hidden, also after a restart, until you pick **Show notes**.
+- Five at most are up at once. Now and then, a pet that passes by sits down beside one for a moment.
+
+What you type in reminders and notes stays on this computer.
+
 ## Take a break
 
 Three things to do with a pet, at any moment: from its menu, the window's Home, the pet shop (Mac) or the tray icon's
@@ -382,8 +430,8 @@ Your pets are company. They try to help, but nothing they say is medical advice.
 
 ## Playing with a pet on screen
 
-**Right-click a pet** to open its menu: start or stop a focus, open your list, take a break with it, play, throw a
-ball, have a rough day together, open the window, or send it home.
+**Right-click a pet** to open its menu: start or stop a focus, open your list, ask it to remind you of something, pin a note,
+take a break with it, play, throw a ball, have a rough day together, open the window, or send it home.
 
 ![The menu of a pet, with My list open](img/pet-menu.png)
 

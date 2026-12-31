@@ -39,7 +39,8 @@ they never steal keyboard focus. They try to make the day a little easier; nothi
   rest your eyes. On a rough day, they come and lie down close to you.
 - **They help you start:** begin with just 5 minutes, hand a pet the thought that distracts you, and get it back afterwards.
   Now and then they bring you a little treasure.
-- **They remember for you:** three things for today, the rest out of sight. Can't choose? A pet picks one.
+- **They remember for you:** three things for today, the rest out of sight. Can't choose? A pet picks one. It comes and
+  tells you when it is time for something, and small notes stay in sight on your screen.
 - **Families:** group pets however you like and let a whole family out in one click.
 - **Share them:** put your pets and families on the marketplace, and add other people's. No account.
 - **Make your own pet:** describe an animal or character (or add a photo), and the app hands a
