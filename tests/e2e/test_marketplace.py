@@ -321,6 +321,20 @@ def test_closing_the_window_while_it_sends_still_says_what_is_shared(user, stree
     user.until(lambda: user.hub.card.share_btn.text() == "Shared", "the card to say it is shared")
 
 
+def test_closing_the_window_while_it_stops_sharing_still_stops(user, street):
+    zoe = street.person("Zoé")
+    street.own_pet("mochi")
+    street.share("mochi")
+    dialog = street.share_window("mochi")
+    street.line.hold.clear()
+    user.click(dialog.stop_btn)
+    user.click(dialog.stop_btn)
+    press(dialog, "Escape")
+    street.line.hold.set()
+    user.until(lambda: user.hub.card.share_btn.text() == "Share", "the card to say it isn't shared any more")
+    assert zoe.sees() == []
+
+
 def test_a_failed_upload_can_be_tried_again(user, street):
     zoe = street.person("Zoé")
     street.own_pet("mochi")
