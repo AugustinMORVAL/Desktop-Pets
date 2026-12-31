@@ -30,7 +30,7 @@ class LastWord:
     def over(self, pet, early):
         found, self.found = None if early else self.found, None
         if self.exercises.pet or self.hush():
-            return  # its bubble matters more; the shelf and the menus have the rest
+            return  # its bubble matters more: the treasure is on the shelf, and pets.py gives the thoughts back later
         words = [f"I brought you {KINDS[found]}."] if found else []
         if self.focus.offers():
             if self.focus.length == FIVE:

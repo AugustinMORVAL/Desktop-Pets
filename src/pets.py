@@ -2226,9 +2226,6 @@ def build_tray(app, root=None):
         tray.showMessage("Desktop Pets", words, icon, 10_000)
     panel.list_pet.note = note_list
     last_word.offer = lambda *words_and_treasure: offer_break(panel, *words_and_treasure)
-    # what a quit during a focus left behind
-    QTimer.singleShot(4000, lambda: focus.state or exercises.pet or last_word.give_back())
-
 
     def note_reminder(text):
         note_list(text)
@@ -2254,11 +2251,13 @@ def build_tray(app, root=None):
         if screen_hidden():
             return  # nobody to tell: the time without a tick says that they were away
         follow_time_zone()
+        if not focus.state and not teller.busy():  # left behind by a quit during a focus, or by a break that ended in an exercise
+            last_word.give_back()
         teller.tick(time.time())
         company()
         for w in board.windows.values():
             put_on_top(w)
-    panel.look_around = QTimer(app, interval=5000)  # its first look is after what a quit left behind
+    panel.look_around = QTimer(app, interval=5000)
     panel.look_around.timeout.connect(look_around)
     panel.look_around.start()
     updates.announce = announce_update
