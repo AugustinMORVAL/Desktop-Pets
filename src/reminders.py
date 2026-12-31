@@ -181,7 +181,7 @@ class Reminders:
 
     def done(self, r):
         """Ticked away; one that repeats comes back at its next time."""
-        if r.every:
+        if r.every and r in self.all:  # else removed or changed in the list, while a pet was saying it
             self._remember(r)
             r.waiting, r.unsaid, r.later = False, False, None
             self._changed()
