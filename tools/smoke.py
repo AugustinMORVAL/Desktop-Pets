@@ -22,7 +22,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, QSe
 from PySide6.QtGui import QContextMenuEvent, QFileOpenEvent, QFocusEvent, QImage, QMouseEvent  # noqa: E402
 from PySide6.QtNetwork import QLocalSocket  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QAbstractButton, QApplication, QMenu, QPushButton, QScrollArea  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QMenu, QPushButton, QScrollArea  # noqa: E402
 
 os.environ["PETS_MARKET_URL"] = "https://market.invalid"  # a pretend marketplace, never a real one
 errors = []
@@ -33,7 +33,7 @@ import autostart  # noqa: E402
 import focus_timer  # noqa: E402
 import market_page  # noqa: E402
 import pets  # noqa: E402
-from hub import FocusRing  # noqa: E402
+from hub import PET_IDEAS, ZOOMS, FocusRing  # noqa: E402
 from market import Friend, report_url  # noqa: E402
 from rough_day import HELP  # noqa: E402
 
@@ -157,17 +157,26 @@ def poke():
 
 def focus_session():
     """Focus: pets sleep, one of them on the cushion; stopped from the cushion, then finished."""
-    play, shop, focus, cushion = panel.hub.page["play"], panel.shop, panel.focus, panel.cushion
+    home, shop, focus, cushion = panel.hub.page["home"], panel.shop, panel.focus, panel.cushion
     stage = shop.stage
     paces = lambda: {w[0].life.pace for w in shop.stage.windows.values()}  # noqa: E731
     hidden = lambda: [p for p, w in shop.stage.windows.items() if w[0].isHidden()]  # noqa: E731
-    play.thing.setText("Reply to <b>Zoé</b> about the holidays in July")
-    play.focus_btn.click()
-    check(focus.thing.startswith("Reply") and not play.thing.text() and cushion.height() > focus_timer.H
+    home.needs["focus"].click()
+    check(not home.choices["focus"].isHidden() and home.focusing.isHidden(), "home: Focus opens its choice under the tiles")
+    home.thing.setText("Reply to <b>Zoé</b> about the holidays in July")
+    home.focus_btn.click()
+    check(focus.thing.startswith("Reply") and not home.thing.text() and cushion.height() > focus_timer.H
           and "&lt;b&gt;" in cushion.toolTip(), "focus: the one thing is on the cushion, whole in its tooltip")
+    check("<b>" in home.focusing.title.text() and not home.hold_btn.isHidden() and home.offers[0].isHidden(),
+          "home: it is there too, with a place for a thought")
     check(paces() == {"asleep"} and hidden() == [focus.pet], "focus: pets sleep, one of them on the cushion only")
-    check(cushion.isVisible() and play.focus_btn.text() == "Stop" and "Stop" in panel.focus_btn.text(),
+    check(cushion.isVisible() and home.focusing.btn.text() == "Stop" and "Stop" in panel.focus_btn.text(),
           "focus: the cushion shows, and it can be stopped from the window and the pop-up")
+    check(not home.focusing.isHidden() and home.choices["focus"].isHidden() and not home.needs["focus"].isEnabled(),
+          "home: a focus going on comes first, and can't be started twice")
+    home.focusing.btn.click()
+    check(focus.state is None and home.focusing.isHidden() and home.needs["focus"].isEnabled(), "home: Stop ends the focus")
+    home.focus_btn.click()
     cushion.grab()
     cross = focus_timer.CROSS.center().toPoint()
     QTest.mouseClick(cushion, Qt.LeftButton, pos=cross)
@@ -177,11 +186,14 @@ def focus_session():
           "focus: stopped, everyone is awake and back")
     check(stage.bubble.isVisible() and "still counts" in stage.bubble.text.text(), "focus: stopped early, a kind word")
     hold_thoughts()
+    break_from_home()
     panel.focus_btn.click()
     told = len(notices)
     focus.until = focus.now
     focus.tick(focus.now)
     check(focus.state == "done" and len(notices) == told + 1 and paces() == {"balanced"}, "focus: time is up, once")
+    check([b.text() for b in home.offers if not b.isHidden()] == ["Breathe", "Stretch", "Look away", "Play"]
+          and home.hold_btn.isHidden() and not home.focusing.isHidden(), "home: time is up, it offers the same as the cushion")
     cushion.grab()
     stage.bubble.leave()
     focus.tick(focus.now + 3)
@@ -244,13 +256,14 @@ def focus_session():
     check(focus.state == "done" and cushion.isVisible() and not game.isVisible(), "game: closed, back to the cushion")
     QTest.mouseClick(cushion, Qt.LeftButton, pos=cross)
     check(focus.state is None and not hidden() and not cushion.isVisible(), "focus: the cross puts the cushion away")
-    check(str(focus.best) in play.focus_line.text(), "game: the best score is on the Play page")
+    check(str(focus.best) in home.focus_line.text(), "game: the best score is on Home, under Focus")
 
 
 def hold_thoughts():
     """Just 5 minutes, two thoughts handed over meanwhile, then what the pet on the cushion says."""
     hub, focus, cushion, box, bubble = panel.hub, panel.focus, panel.cushion, panel.box, panel.shop.stage.bubble
-    kept, usual = hub.page["play"].thoughts, focus.minutes
+    home, usual = hub.page["home"], focus.minutes
+    kept = home.thoughts
     panel.aside_btn.click()
     check(focus.length == 5 and focus.minutes == usual and "Hold" in panel.aside_btn.text(),
           "just 5 minutes: from the pop-up")
@@ -259,7 +272,7 @@ def hold_thoughts():
     QTest.keyClicks(box.edit, "buy <b>milk</b>")
     QTest.keyClick(box.edit, Qt.Key_Escape)
     check(not box.isVisible() and not panel.thoughts.kept, "thought: Esc keeps nothing")
-    kept.hold.click()
+    home.hold_btn.click()
     QTest.keyClick(box.edit, Qt.Key_Return)  # what was typed is still there
     check(not box.isVisible() and panel.thoughts.kept == ["buy <b>milk</b>"] and cushion.words() == "Got it.",
           "thought: Enter keeps it")
@@ -289,18 +302,26 @@ def hold_thoughts():
     cushion.grab()
     QTest.mouseClick(cushion, Qt.LeftButton, pos=QPoint(focus_timer.W // 2, cushion.height() - 8))
     check(not cushion.under() and cushion.height() == focus_timer.H, "thoughts: seen, the tag goes")
-    check(hub.isVisible() and hub.pages.currentWidget() is hub.page["play"] and kept.isVisible()
+    check(hub.isVisible() and hub.pages.currentWidget() is home and kept.isVisible()
           and "Your thoughts (2)" in panel.thoughts_btn.text(), "thoughts: shown in the window")
     next(b for b in kept.findChildren(QAbstractButton) if b.accessibleName() == "Copy: call Tom").click()
     check(app.clipboard().text() == "call Tom", "thoughts: copied")
     next(b for b in kept.findChildren(QAbstractButton) if b.accessibleName() == "Done: call Tom").click()
     kept.undo.click()
     check(len(panel.thoughts.kept) == 2, "thoughts: a tick can be undone")
+    for n in range(3):
+        panel.thoughts.keep(f"thought {n}")
+    dones = lambda: [b for b in kept.findChildren(QAbstractButton) if b.accessibleName().startswith("Done") and b.isVisible()]  # noqa: E731
+    check(len(dones()) == 3 and kept.rest.text() == "Show 2 more", "thoughts: a few at once")
+    kept.rest.click()
+    check(len(dones()) == 5 and kept.rest.isHidden(), "thoughts: then all of them")
     kept.tick_all.click()
     check(not panel.thoughts.kept, "thoughts: all ticked away")
+    check(kept.undo.isVisible(), "thoughts: the last tick can still be undone")
+    hub.go("pets")
     hub.go("home")
-    check(kept.isHidden(), "thoughts: none, no place for them")
-    check(sum(panel.treasures.found.values()) == sum(s.n for s in hub.page["play"].shelf.spots) == 1,
+    check(kept.isHidden() and not panel.thoughts.ticked, "thoughts: none, no place for them once they left the page")
+    check(sum(panel.treasures.found.values()) == sum(s.n for s in hub.page["treasures"].shelf.spots) == 1,
           "treasures: on the shelf")
     focus.stop()
     panel.thoughts.keep("water the plants")
@@ -311,9 +332,40 @@ def hold_thoughts():
     hub.go("home")
 
 
+def break_from_home():
+    """Home answers for the cushion: one bubble at most, and one treasure for a focus."""
+    home, focus, exercises, cushion = panel.hub.page["home"], panel.focus, panel.exercises, panel.cushion
+    bubble, found = panel.shop.stage.bubble, lambda: sum(panel.treasures.found.values())
+
+    def finish():
+        focus.until = focus.now
+        focus.tick(focus.now)
+        bubble.leave()
+        focus.tick(focus.now + 3)
+    had = found()
+    home.five.start.click()
+    finish()
+    check(bubble.over is cushion and home.focusing.btn.text() == "15 more", "home: after 5 minutes, it asks as the cushion does")
+    home.focusing.btn.click()
+    check(focus.state == "focus" and focus.length == 15 and bubble.over is None, "home: 15 more, and the bubble's question goes")
+    finish()
+    home.offers[1].click()
+    w = panel.shop.stage.windows[exercises.pet][0]
+    for _ in range(100):
+        w.apply(w.life.advance(0.05, pets.ticker().world()))
+    check(exercises.kind == "stretch" and bubble.over is w and home.focusing.isHidden(),
+          "home: a break picked there, and the pet's bubble takes the place of the cushion's")
+    home.exercising.btn.click()
+    check(focus.offers() and not home.focusing.isHidden() and found() == had + 2, "home: then it asks again, with no more treasures")
+    home.focusing.btn.click()
+    check(focus.state is None and home.focusing.isHidden() and not cushion.isVisible(), "home: Not now puts the cushion away")
+    bubble.leave()
+
+
 def exercise_together():
-    """A pet's menu, its bubble, and exercises with it from there, the pop-up and the Play page."""
-    shop, stage, exercises, play = panel.shop, panel.shop.stage, panel.exercises, panel.hub.page["play"]
+    """A pet's menu, its bubble, and exercises with it from there, the pop-up and Home."""
+    shop, stage, exercises, home = panel.shop, panel.shop.stage, panel.exercises, panel.hub.page["home"]
+    settings = panel.hub.page["settings"]
     pet, other = shop.out()[:2]
     w, bubble = stage.windows[pet][0], stage.bubble
     doing = w.life.step
@@ -332,15 +384,21 @@ def exercise_together():
     go_on = lambda seconds: [w.apply(w.life.advance(0.05, pets.ticker().world())) for _ in range(round(seconds * 20))]  # noqa: E731
     go_on(10)
     check(bubble.isVisible() and bubble.over is w and bubble.text.text() == w.frame.says != "", "breathing: the bubble says when")
-    starts = play.breaks.starts
-    check("Stop" in panel.break_btn.text() and starts["breathe"].text() == "Stop" and not starts["stretch"].isEnabled(),
+    starts = home.starts
+    check("Stop" in panel.break_btn.text() and not home.exercising.isHidden() and home.exercising.title.text() == "Breathe with me"
+          and home.exercising.btn.text() == "Stop" and not home.needs["break"].isEnabled(),
           "breathing: it can be stopped elsewhere")
     w.grab()
     QTest.mouseClick(w, Qt.LeftButton, pos=w.rect().center())
     check(exercises.pet is None and bubble.over is w and "good" in bubble.text.text()
           and stage.windows[other][0].life.pace == "balanced", "breathing: a click ends it, with a kind word")
+    home.needs["break"].click()
     starts["stretch"].click()
-    check(exercises.pet in shop.out() and exercises.kind == "stretch", "stretching: from the Play page, with one that is out")
+    check(exercises.pet in shop.out() and exercises.kind == "stretch" and home.choices["break"].isHidden(),
+          "stretching: from Home, with one that is out")
+    home.exercising.btn.click()
+    check(exercises.pet is None and home.exercising.isHidden(), "stretching: stopped from Home")
+    starts["stretch"].click()
     panel.break_btn.click()
     check(exercises.pet is None, "stretching: stopped from the pop-up")
     panel.break_btn.click()
@@ -394,11 +452,11 @@ def exercise_together():
         panel.exercises.stop()
     # less motion
     shop.set_reduced(True)
-    check({x[0].life.pace for x in stage.windows.values()} == {"still"} and not play.chase.isEnabled(),
+    check({x[0].life.pace for x in stage.windows.values()} == {"still"} and not settings.chase.isEnabled(),
           "less motion: pets keep their place")
-    panel.hub.page["settings"].motion.click()
+    settings.motion.click()
     check({x[0].life.pace for x in stage.windows.values()} == {"balanced"}, "less motion: the switch turns it off")
-    panel.hub.page["settings"].motion.click()
+    settings.motion.click()
     shop.set_reduced(False)
     nameless = [type(b).__name__ for b in panel.hub.findChildren(QAbstractButton)
                 if not (b.text() or b.accessibleName() or b.toolTip())]
@@ -412,8 +470,8 @@ def entries(fill, *args):
 
 
 def throw_a_ball():
-    """Fetch, from a pet's menu, the pop-up and the Play page, with the mouse and without."""
-    shop, stage, fetch, toy, row = panel.shop, panel.shop.stage, panel.fetch, panel.ball, panel.hub.page["play"].fetch_row
+    """Fetch, from a pet's menu, the pop-up and Home, with the mouse and without."""
+    shop, stage, fetch, toy, row = panel.shop, panel.shop.stage, panel.fetch, panel.ball, panel.hub.page["home"].fetch_row
     pet, other = shop.out()[:2]
     clock = pets.ticker()
 
@@ -452,7 +510,14 @@ def throw_a_ball():
     check(fetch.ball is None and not toy.isVisible() and toy not in clock.pets, "fetch: a right-click puts it away")
     row.throw_btn.click()
     row.away_btn.click()
-    check(fetch.ball is None, "fetch: out and away from the Play page")
+    check(fetch.ball is None, "fetch: out and away from Home")
+    was = shop.out()
+    shop.set_all(False)
+    row.throw_btn.click()
+    check(fetch.ball is not None and len(shop.out()) == 1, "fetch: from Home with nobody out, one comes for it")
+    fetch.stop()
+    shop.set_all(False)
+    shop.set_pets(was, True)
     panel.fetch_btn.click()
     panel.focus.start(0)
     check(fetch.ball is None and not row.throw_btn.isEnabled() and not panel.fetch_btn.isEnabled(), "fetch: not during a focus")
@@ -460,7 +525,11 @@ def throw_a_ball():
 
 
 def rough_day():
-    shop, stage, rough, row, bubble = panel.shop, panel.shop.stage, panel.rough, panel.hub.page["play"].rough_row, panel.shop.stage.bubble
+    shop, stage, rough, home, bubble = panel.shop, panel.shop.stage, panel.rough, panel.hub.page["home"], panel.shop.stage.bubble
+    row = home.resting
+    help_shown = lambda: not row.isHidden() and any(x.text() == HELP for x in row.findChildren(QLabel))  # noqa: E731
+    panel.thoughts.keep("water the plants")
+    panel.thoughts.given()
     paces = lambda: {w[0].life.pace for w in stage.windows.values()}  # noqa: E731
     was = paces()
     pet = shop.out()[0]
@@ -468,8 +537,13 @@ def rough_day():
     menu[0]["Rough day"].trigger()
     check(rough.on and paces() == {"asleep"} and bubble.over is stage.windows[pet][0], "rough day: the pet asked comes over")
     menu = entries(pets.fill_rough_day, rough)
-    check(list(menu[0]) == ["One tiny idea", "It feels too heavy", "Back to usual"] and not row.help.isHidden(),
+    check(list(menu[0]) == ["One tiny idea", "It feels too heavy", "Back to usual"] and help_shown(),
           "rough day: its entries, and the words for when it is too much")
+    check(home.thoughts.isHidden() and not home.needs["rough"].isEnabled(), "rough day: nothing else asks for them on Home")
+    panel.hub.show_thoughts()
+    check(not home.thoughts.isHidden(), "rough day: unless they ask for it")
+    panel.thoughts.tick()
+    panel.thoughts.forget()
     menu[0]["One tiny idea"].trigger()
     first = bubble.text.text()
     bubble.findChildren(QPushButton)[-1].click()
@@ -494,7 +568,13 @@ def rough_day():
     menu[0]["It feels too heavy"].trigger()
     check(bubble.text.text() == HELP and bubble.screen().availableGeometry().contains(bubble.geometry()), "rough day: help is said")
     row.btn.click()
-    check(not rough.on and paces() == was and row.help.isHidden(), "rough day: ended, the pace is back")
+    check(not rough.on and paces() == was and row.isHidden(), "rough day: ended, the pace is back")
+    home.needs["rough"].click()
+    home.rough_btn.click()
+    check(rough.on and home.choices["rough"].isHidden() and help_shown(), "rough day: from Home")
+    home.idea_btn.click()
+    check(bubble.isVisible(), "rough day: a tiny idea, from Home")
+    row.btn.click()
     panel.rough_btn.click()
     panel.focus.start(0)
     panel.focus.stop()
@@ -506,9 +586,11 @@ def rough_day():
 def keyboard_focus():
     """The ring is there for whoever uses Tab, not after a click."""
     hub = panel.hub
-    hub.go("play")
+    hub.go("home")
+    home = hub.page["home"]
+    home.open("focus")
     rings = lambda: [r.parent() for r in hub.findChildren(FocusRing) if r.isVisible()]  # noqa: E731
-    first, second = hub.page["play"].lengths.buttons()[:2]
+    first, second = home.lengths.buttons()[:2]
     hub.setAttribute(Qt.WA_KeyboardFocusChange, True)  # what Qt sets as Tab moves the focus
     app.focusChanged.emit(None, first)
     app.focusChanged.emit(first, second)
@@ -516,6 +598,51 @@ def keyboard_focus():
     hub.setAttribute(Qt.WA_KeyboardFocusChange, False)
     app.focusChanged.emit(second, first)
     check(not rings(), "focus ring: not after a click")
+    home.needs["focus"].setFocus()
+    QTest.keyClick(home.needs["focus"], Qt.Key_Space)
+    check(home.choices["focus"].isHidden(), "home: a tile answers the keyboard, and closes its choice")
+    order, w = [], hub.pages.nextInFocusChain()
+    while w is not hub.pages:
+        order.append(w)
+        w = w.nextInFocusChain()
+    spots = [order.index(b) for b in (home.focusing.btn, *home.needs.values(), home.thing, home.focus_btn, home.five.start, *home.starts.values(), *home.tiles,
+                                      home.fetch_row.throw_btn, home.rough_btn)]
+    check(spots == sorted(spots), "home: Tab goes from top to bottom")
+
+
+def home_and_pages():
+    """Home's Play works with nobody out; the pages keep their names; nothing is wider than a small window."""
+    hub, shop = panel.hub, panel.shop
+    home, was = hub.page["home"], shop.out()
+    shop.set_all(False)
+    home.needs["play"].click()
+    home.tiles[2].click()
+    check(len(shop.out()) == 1 and any(getattr(step, "anim", "") == "play" for step in
+                                       shop.stage.windows[shop.out()[0]][0].life.queue),
+          "home: with nobody out, one comes out to play")
+    shop.set_all(False)
+    shop.set_pets(was, True)
+    check([b.key for b in hub.nav.buttons()] == ["home", "pets", "market", "friends", "settings"], "window: five pages")
+    for tab in hub.tabs.buttons():
+        tab.click()
+        check(hub.pages.currentWidget() is hub.page[tab.value] and hub.nav_button("pets").isChecked()
+              and not hub.tab_bar.isHidden(), f"window: {tab.text()} is under Pets")
+    hub.go("play")
+    check(hub.pages.currentWidget() is home and hub.tab_bar.isHidden(), "window: the old Play page is Home")
+    size = hub.size()
+    hub.resize(hub.minimumSize())
+    for zoom in ZOOMS:
+        hub.set_zoom(zoom)
+        for key in ("home", "pets", "families", "add", "treasures"):
+            hub.go(key)
+            QCoreApplication.processEvents()
+            area = hub.page[key].findChild(QScrollArea)
+            wide, room = area.widget().minimumSizeHint().width(), area.viewport().width()
+            # only the Mac's fonts are known here: a Linux or Windows machine's may be wider than what people have
+            print(f"  {key} at {zoom}: {wide} of {room} px")
+            check(wide <= room or sys.platform != "darwin", f"window: {key} fits a small window at {zoom}")
+    hub.set_zoom(1.0)
+    hub.resize(size)
 
 
 def adopt():
@@ -535,49 +662,52 @@ def window():
     hub, shop = panel.hub, panel.shop
     hub.present()
     check(hub.pages.currentWidget() is hub.page["home"], "home: the window opens on Home")
-    for page in ("play", "settings", "families", "pets", "home"):
+    for page in ("play", "settings", "families", "add", "pets", "home"):
         hub.go(page)
-    # Home: a random idea goes to "Make your own" on Add a pet
-    home = hub.page["home"]
-    home.random_idea()
-    idea = home.describe.text()
-    home.make()
-    check(hub.pages.currentWidget() is hub.page["add"] and hub.page["add"].describe.text() == idea,
-          "home: Make it opens Add a pet with the description")
-    hub.page["add"].describe.clear()
-    hub.go("home")
+    # Add a pet: a random idea describes the pet, ready for an AI tool
+    add = hub.page["add"]
+    check(not any(b.isEnabled() for b in add.tool_buttons), "add: the AI tools wait for a description")
+    add.random_idea()
+    check(add.describe.text() in PET_IDEAS and all(b.isEnabled() for b in add.tool_buttons),
+          "add: a random idea describes it")
+    idea = add.idea
+    add.idea_btn.click()
+    check(add.describe.text() == idea, "add: so does the idea on the button")
+    add.describe.clear()
+    home_and_pages()
     # Settings: its sections take the sidebar's place, Back returns to where it was opened from
-    hub.go("play")
+    hub.go("families")
+    settings = hub.page["settings"]
     if sys.platform == "darwin" and app.platformName() == "cocoa":
         import ctypes
         window = pets.objc_send(int(next(iter(shop.stage.windows.values()))[0].winId()), b"window",
                                 restype=ctypes.c_void_p)
         joins = lambda: pets.objc_send(window, b"collectionBehavior", restype=ctypes.c_ulong) & 3  # noqa: E731
         check(joins() == 1, "desktops: pets show on every one")
-        hub.page["play"].desktops.click()
+        settings.desktops.click()
         check(joins() == 2 and not shop.stage.every_desktop(), "desktops: switched off, pets stay on theirs")
-        hub.page["play"].desktops.click()
+        settings.desktops.click()
         check(joins() == 1, "desktops: and back on every one")
-    # Play: a calm pace reaches the pets and rests Chase, here and in the pet shop, without forgetting it
-    play, chase = hub.page["play"], shop.chase
-    pace = lambda name: next(b for b in play.paces.buttons() if b.value == name).click()  # noqa: E731
+    # Settings, Your pets: a calm pace reaches the pets and rests Chase, here and in the pet shop, without forgetting it
+    chase = shop.chase
+    pace = lambda name: next(b for b in settings.paces.buttons() if b.value == name).click()  # noqa: E731
     pace("calm")
-    check({w[0].life.pace for w in shop.stage.windows.values()} == {"calm"}, "play: the pace reaches the pets")
-    check(not play.chase.isEnabled() and "Calm" in play.chase_line.text() and not panel.chase.isEnabled()
-          and shop.chase == chase, "play: no Chase while calm, but it is remembered")
+    check({w[0].life.pace for w in shop.stage.windows.values()} == {"calm"}, "settings: the pace reaches the pets")
+    check(not settings.chase.isEnabled() and "Calm" in settings.chase_line.text() and not panel.chase.isEnabled()
+          and shop.chase == chase, "settings: no Chase while calm, but it is remembered")
     pace("balanced")
     focus_session()
     exercise_together()
     throw_a_ball()
     rough_day()
     keyboard_focus()
-    check(play.chase.isEnabled() and panel.chase.isEnabled(), "play: Chase is back")
-    play.chase.click()
-    check(panel.chase.isChecked() == shop.chase != chase, "play: the pet shop's Chase follows")
+    check(settings.chase.isEnabled() and panel.chase.isEnabled(), "settings: Chase is back")
+    settings.chase.click()
+    check(panel.chase.isChecked() == shop.chase != chase, "settings: the pet shop's Chase follows")
     panel.chase.click()
-    check(play.chase.isChecked() == shop.chase == chase, "play: and the other way round")
+    check(settings.chase.isChecked() == shop.chase == chase, "settings: and the other way round")
+    hub.go("families")
     hub.go("settings")
-    settings = hub.page["settings"]
     check(hub.sidebar.currentWidget() is settings.nav, "settings: its sections fill the sidebar")
     for key, _ in settings.SECTIONS:
         settings.show_section(key)
@@ -599,7 +729,7 @@ def window():
     hub.set_palette("neutral")
     settings.copy_info()
     hub.back()
-    check(hub.pages.currentWidget() is hub.page["play"] and hub.sidebar.currentWidget() is hub.main_side,
+    check(hub.pages.currentWidget() is hub.page["families"] and hub.sidebar.currentWidget() is hub.main_side,
           "settings: back to the page it was opened from")
     hub.go("pets")
     pets_page = hub.page["pets"]
@@ -744,8 +874,10 @@ def window():
     card.species.setEditText("Lemur")
     card.frames_btn.click()
     QCoreApplication.processEvents()
-    check(hub.pages.currentWidget() is add and add.manager is not None and add.manager.isVisible(),
-          "new arrival: the card's Edit frames opens the manager in the window")
+    check(hub.pages.currentWidget() is add, "new arrival: the card's Edit frames opens Add a pet, "
+          f"not {type(hub.pages.currentWidget()).__name__} (window shown: {hub.isVisible()})")
+    check(add.manager is not None and add.manager.isVisible(), "new arrival: with the manager open "
+          f"(there: {add.manager is not None}, window shown: {hub.isVisible()}, app: {app.applicationState()})")
     check((add.name.text(), add.species.currentText()) == ("Ziggy", "Lemur") and add.draft.folder.is_dir(),
           "new arrival: the card's name and species come along")
     add.manager.edits.mirror(("walk", 0))

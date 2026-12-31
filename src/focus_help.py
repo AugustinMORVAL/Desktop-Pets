@@ -8,19 +8,24 @@ from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from focus import FIVE, THING
-from hub import add_row, button, group, label, plain, setting, show
+from hub import Hero, add_row, button, group, label, page_body, plain, scrolling, setting, show
 from pixel_art import treasure
 from treasures import KINDS
 
 
+def breakable(text):
+    """With places to break a long word or link, or it would push the page wider."""
+    return re.sub(r"(\S{24})(?=\S)", "\\1\u200b", text)
+
+
 class OneThing(QLineEdit):
-    """What the next focus is for, if they want to say; Enter starts it."""
+    """What the next focus is for, if they want to say; Enter starts it. started() is called once it is."""
+    started = staticmethod(lambda: None)
 
     def __init__(self, focus):
         super().__init__(maxLength=THING, placeholderText="Answer one e-mail…")
         self.focus = focus
         self.setAccessibleName("One thing (optional)")
-        self.setMinimumWidth(240)
         self.returnPressed.connect(self.start)
         focus.subscribe(lambda: self.setEnabled(focus.state != "focus"))
 
@@ -28,6 +33,7 @@ class OneThing(QLineEdit):
         """The usual length, or this one."""
         self.focus.start(time.time(), minutes, self.text())
         self.clear()
+        self.started()
 
 
 def just_five(focus, thing):
@@ -41,11 +47,13 @@ def just_five(focus, thing):
 
 
 class KeptThoughts(QWidget):
-    """What was handed over during a focus: to read, copy and tick away. Hidden while there is nothing to show."""
+    """What was handed over during a focus: to read, copy and tick away. Hidden while there is none, and during a focus."""
+    FEW = 3  # shown at once: a long list isn't what they need first
+    quiet = False  # on a rough day they wait, unless asked for
 
-    def __init__(self, thoughts, focus, hold):
+    def __init__(self, thoughts, focus):
         super().__init__()
-        self.thoughts, self.focus, self.shown = thoughts, focus, None
+        self.thoughts, self.focus, self.shown, self.whole = thoughts, focus, None, False
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
@@ -56,53 +64,60 @@ class KeptThoughts(QWidget):
         self.undo = button("Undo", "ghost", lambda: thoughts.undo())
         self.copy_all = button("Copy all", "ghost", lambda: self.copy("\n".join(thoughts.kept)))
         self.tick_all = button("All done", "ghost", lambda: thoughts.tick())
-        self.hold = button("Hold a thought", "ghost", lambda: hold())
-        for b in (self.undo, self.copy_all, self.tick_all, self.hold):
+        for b in (self.undo, self.copy_all, self.tick_all):
             head.addWidget(b)
         lay.addLayout(head)
         self.rows = QVBoxLayout()
         lay.addLayout(self.rows)
+        self.rest = button("", "ghost", self.show_whole)
+        lay.addWidget(self.rest, 0, Qt.AlignLeft)
         thoughts.subscribe(self.refresh)
         focus.subscribe(self.refresh)
         self.refresh()
 
     def hideEvent(self, e):
         super().hideEvent(e)
+        if not e.spontaneous():
+            self.whole = False
         if self.thoughts.ticked and not e.spontaneous():  # they left the page: what was ticked is gone
             self.thoughts.forget()
 
     def copy(self, text):
         QGuiApplication.clipboard().setText(text)
 
+    def show_whole(self):
+        self.whole = True
+        self.refresh()
+
     def refresh(self):
-        kept, on = self.thoughts.kept, self.focus.state == "focus"
-        self.setVisible(bool(kept or on or self.thoughts.ticked))
-        self.hold.setVisible(on)
+        kept = self.thoughts.kept
+        self.setVisible(bool(kept or self.thoughts.ticked) and self.focus.state != "focus" and not self.quiet)
         self.undo.setVisible(bool(self.thoughts.ticked))
         self.copy_all.setVisible(len(kept) > 1)
         self.tick_all.setVisible(len(kept) > 1)
-        if kept == self.shown:
+        now = kept if self.whole else kept[:self.FEW]
+        more = len(kept) - len(now)
+        self.rest.setVisible(more > 0)
+        self.rest.setText(f"Show {more} more")
+        if now == self.shown:
             return  # a focus tells once a second
-        self.shown = list(kept)
+        self.shown = list(now)
         while self.rows.count():
             old = self.rows.takeAt(0).widget()
             old.hide()
             old.deleteLater()  # later: one of its buttons may be the one just clicked
         box = group()
-        for text in kept:
+        for text in now:
             add_row(box, self.row(text))
-        if not kept:
-            add_row(box, setting("Nothing to hold on to", "Something comes up during a focus? Click the cushion, type it, "
-                                 "and get back to it later."))
         self.rows.addWidget(box)
+        box.setVisible(bool(now))
 
     def row(self, text):
         row = QFrame(objectName="row")
         lay = QHBoxLayout(row)
         lay.setContentsMargins(16, 10, 16, 10)
         lay.setSpacing(6)
-        # places to break a long link, or it would push the page wider
-        words = plain(re.sub(r"(\S{24})(?=\S)", "\\1\u200b", text), "rowTitle", wordWrap=True)
+        words = plain(breakable(text), "rowTitle", wordWrap=True)
         lay.addWidget(words, 1)
         copy = button("", "icon", lambda: self.copy(text), QToolButton)
         show(copy, "copy", "Copy")
@@ -149,7 +164,6 @@ class TreasureShelf(QFrame):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 8)
         lay.setSpacing(2)
-        lay.addWidget(label("What your pets bring you now and then. Yours to keep.", "rowSub", alignment=Qt.AlignCenter))
         self.spots = [Spot(k) for k in KINDS]
         for i in range(0, len(self.spots), self.PER_ROW):
             row = QHBoxLayout()
@@ -163,3 +177,26 @@ class TreasureShelf(QFrame):
     def refresh(self):
         for s in self.spots:
             s.set_count(self.treasures.count(s.kind))
+
+
+class TreasuresPage(QWidget):
+    """Under Pets: the shelf, on a page of its own."""
+
+    def __init__(self, hub):
+        super().__init__()
+        self.hub = hub
+        body, lay = page_body()
+        self.hero = Hero("Little treasures", "What your pets bring you. Yours to keep.")
+        lay.addWidget(self.hero)
+        self.shelf = TreasureShelf(hub.treasures)
+        lay.addWidget(self.shelf)
+        lay.addStretch()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolling(body))
+
+    def refresh(self):
+        pass  # the shelf follows the treasures by itself
+
+    def tick(self, i):
+        self.hero.set_walkers([self.hub.look(p, "walk", i, 56) for p in self.hub.shop.out()[:6]])

@@ -223,7 +223,17 @@ class Shop:
         self.tucked = pet
         self.stage.tuck(pet)
 
+    def somebody(self):
+        """With nobody on the screen, one comes out, already on the ground: in the air it wouldn't answer."""
+        if not self.on_screen() and (home := [p for p in self.names() if p != self.tucked]):
+            self.hushed = True
+            self._let_out(home[0])
+            self.hushed = False
+            self._configure()
+
     def interact(self, action):
+        """Every pet out does it; with nobody on the screen, one comes out for it."""
+        self.somebody()
         for p in self.out():
             self.stage.perform(p, action)
         self._changed()
