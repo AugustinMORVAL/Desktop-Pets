@@ -288,7 +288,7 @@ shop (Mac) or in the tray icon's menu (Windows).
 
 ![The menu of a pet, on an ordinary day and during a rough day](img/rough-day-menu.png)
 
-Your pets are company, not a treatment.
+Your pets are company. They try to help, but nothing they say is medical advice.
 
 ## Throw a ball
 
