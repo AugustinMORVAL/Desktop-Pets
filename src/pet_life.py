@@ -638,13 +638,17 @@ class PetLife:
         level = abs(y - self.y) < self.sh
         return abs(x - self.x) < (self.sw * 0.4 if level and not s.to else self.k(12)), level
 
+    def floor_there(self, x, y):
+        """Whether there still is a floor there: the screen may have been unplugged since."""
+        return any(g.left <= x <= g.right and g.bottom == y for g in self.screens())
+
     def fetched(self, s, late):
         """At the end of a Fetch step: up to its floor, the ball in its mouth, or given back."""
         ball, level = self.ball, self.by_goal(s)[1]
         self.queue = []
         if late:  # out of reach after all: the ball stays there, for the user to throw again
             ball.put_down()
-        elif not level:  # screens one above the other
+        elif not level and (not s.to or self.floor_there(*s.to)):  # screens one above the other
             up = self.y - (s.to or (0, ball.y))[1]
             if up > 0:
                 r = self.jump_steps(Routine("stand"), 0, -math.sqrt(2 * GRAVITY * self.scale * (up + self.k(40))))
