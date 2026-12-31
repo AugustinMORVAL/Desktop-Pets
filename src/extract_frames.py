@@ -175,7 +175,8 @@ def read_sheet(pet):
     import numpy as np
     from PIL import Image
     try:
-        img = np.asarray(clear_background(Image.open(sheet_of(pet)))).copy()
+        with Image.open(sheet_of(pet)) as im:  # closed even when cut short: Windows can't delete an open file
+            img = np.asarray(clear_background(im)).copy()
     except Image.DecompressionBombError as e:
         raise ValueError("it is too large.") from e
     except OSError as e:  # not an image, or cut short
