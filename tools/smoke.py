@@ -356,7 +356,20 @@ def window():
         fm.grab().save(os.environ["SHOT"])
     fm.crop_btn.click()
     check(frame("walk", 0) == walk, "frames: Reset crop")
-    fm.accept()
+    fm.select(("walk", None))
+    was = {i: fm.edits.box(("walk", i)) for i in range(6)}
+    r = fm.crop.box_rect()
+    drag(fm.crop, r.center().toPoint(), (r.center() + QPointF(0, -20)).toPoint())
+    now = {i: fm.edits.box(("walk", i)) for i in range(6)}
+    up = {(was[i][1] - now[i][1], was[i][3] - now[i][3]) for i in range(6)}
+    check(len(up) == 1 and min(up)[0] == min(up)[1] > 0, "frames: dragging the crop moves it, for every picked frame")
+    fm.crop_btn.click()
+    check(not fm.edits.boxes, "frames: Reset crop resets every picked frame")
+    fm.edits.past.clear()  # as if just opened
+    fm.mirror_btn.click()
+    changed = frame("walk", 0) != walk
+    fm.cancel_btn.click()
+    check(changed and frame("walk", 0) == walk and not fm.isVisible(), "frames: Cancel closes and keeps nothing")
     card.name.setText("Honey")
     card.save_btn.click()
     check("already" in card.line.text() and card.editing, "card: a taken name says so, and stays to be changed")

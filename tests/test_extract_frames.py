@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 import extract_frames
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -78,3 +80,27 @@ def test_ensure_recuts_when_a_frame_is_missing(tmp_path, sheet):
     extract_frames.ensure(pet)
     assert (pet / "frames" / LAST).exists()
 
+
+
+@pytest.mark.parametrize("cols, shown", [(3, [0, 0, 1, 1, 2, 2]), (4, [0, 0, 1, 2, 2, 3]), (5, [0, 0, 1, 2, 3, 4]),
+                                         (6, [0, 1, 2, 3, 4, 5]), (8, [0, 1, 2, 4, 5, 6])])
+def test_a_sheet_of_any_column_count_fills_every_place(tmp_path, sheet, cols, shown):
+    from PIL import Image
+    sheet(tmp_path / "sheet.png", cols=cols)
+    extract_frames.extract(tmp_path)
+    for r, anim in enumerate(extract_frames.ROWS):
+        for i, c in enumerate(shown):
+            im = Image.open(tmp_path / "frames" / extract_frames.frame_name(anim, i))
+            colours = {px[:3] for _, px in im.getcolors() if px[3]}
+            assert colours == {(40 * r % 256, 40 * c % 256, 200)}, (anim, i)  # that drawing, whole and alone
+
+
+@pytest.mark.parametrize("counts, expected", [([4] * 4 + [3, 1, 5, 2], 4), ([1] * 8, 6), ([0] * 8, 6),
+                                              ([4, 4, 4, 5, 5, 3, 2, 1], 6), ([4] * 4 + [6] * 4, 6)])
+def test_rows_vote_on_the_columns(counts, expected):
+    import numpy as np
+    fg = np.zeros((8, 240), bool)
+    for r, n in enumerate(counts):
+        for k in range(n):
+            fg[r, k * 240 // n + 8:(k + 1) * 240 // n - 8] = True
+    assert extract_frames.columns(fg, range(9)) == expected

@@ -44,14 +44,16 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   or **Remove…** (click twice). **Edit frames…** opens every frame of the pet in one grid:
   - drag a frame onto another to swap them, also across animations; hold **Option/Alt** to copy it;
   - drag an animation's name onto another to swap the two;
-  - drag the sides or corners of the blue crop box when a drawing is clipped or shows its neighbour;
+  - drag the blue crop box to move it, or its sides or corners to resize it, when a drawing is clipped or shows its
+    neighbour. Pick several frames first (click an animation's name for its whole line) to crop them all alike;
   - click a frame to pick it, or an animation's name to pick its whole line; **Cmd/Ctrl** + click adds or takes
     away, **Shift** + click picks everything up to there, **Select all** picks every frame;
   - **Mirror** and **Reset frame** change everything picked, and one **Undo** takes it back. A frame already
     mirrored turns back;
   - arrows pick a frame, **Shift** + arrows move it, **M** mirrors what is picked.
 
-  Changes show at once, also on the pet on screen, and can be undone. The sprite sheet is never changed.
+  Changes show at once, also on the pet on screen, and can be undone. **Done** keeps them; **Cancel** puts the pet back
+  as it was when you opened the window. The sprite sheet is never changed.
 - **Families:** build your own families from any pets, the ones that came with the app or
   your own, as many as you like. A new family starts with the pets out on screen; **Pets**
   picks the rest. **Let out** brings exactly that family onto the screen and sends the
@@ -191,6 +193,9 @@ While the computer sleeps, the time stands still. Quitting the app ends the sess
 A pet is one image of **6 columns × 8 rows**, rows from top to bottom: idle, walk, run,
 sit, sleep, jump, play, stretch, with the pet facing right. The background can be
 transparent or a plain colour (white, black…): it is removed automatically.
+
+A sheet with another number of columns works too: the app counts them. With fewer than 6, some drawings show twice
+in a row; with more, some are left out.
 
 Adding one through the cardboard box or the Add a pet page is easiest. By hand: make a folder
 `<species>/<name>/` in your pets folder (see [Your pets](#your-pets)), put the image in it as `sheet.png`

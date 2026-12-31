@@ -160,9 +160,11 @@ class FrameGrid(QWidget):
 
 
 class CropView(QWidget):
-    """The picked drawing on the sprite sheet, with its surroundings: drag the sides or corners of its crop."""
+    """The picked drawing on the sprite sheet, with its surroundings: drag its crop to move it, or by a side or corner to
+    resize it. With several frames picked, all their crops change alike."""
 
     GRAB = 8
+    ALL = (0, 1, 2, 3)  # every side at once: the crop moves
 
     def __init__(self, manager):
         super().__init__()
@@ -170,6 +172,7 @@ class CropView(QWidget):
         self.cell = self.box = None
         self.view = QRectF()  # the part of the sheet shown, in sheet pixels
         self.sides = ()  # which of x0, y0, x1, y1 are being dragged
+        self.grip = None  # while the crop moves: where on the sheet it was taken, and its box then
         self.setFixedSize(300, 260)
         self.setMouseTracking(True)
         self.setAccessibleName("Crop of this drawing on the sprite sheet")
@@ -205,26 +208,37 @@ class CropView(QWidget):
         if not r.adjusted(-g, -g, g, g).contains(pos):
             return ()
         near = (abs(pos.x() - r.left()), abs(pos.y() - r.top()), abs(pos.x() - r.right()), abs(pos.y() - r.bottom()))
-        return tuple(k for k, d in enumerate(near) if d <= g)
+        return tuple(k for k, d in enumerate(near) if d <= g) or self.ALL
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton and self.cell:
             self.sides = self.sides_at(e.position())
+            self.grip = self.to_sheet(e.position()), list(self.box)
 
     def mouseMoveEvent(self, e):
         if not self.cell:
             return
         if self.sides:
             at = self.to_sheet(e.position())
+            edits = self.manager.edits
+            if self.sides == self.ALL:
+                start, (x0, y0, x1, y1) = self.grip
+                dx = min(max(round(at.x() - start.x()), -x0), edits.width - x1)
+                dy = min(max(round(at.y() - start.y()), -y0), edits.height - y1)
+                self.box = [x0 + dx, y0 + dy, x1 + dx, y1 + dy]
+                self.update()
+                return
             for k in self.sides:
                 v = round(at.x() if k % 2 == 0 else at.y())
-                limit = self.manager.edits.width if k % 2 == 0 else self.manager.edits.height
+                limit = edits.width if k % 2 == 0 else edits.height
                 lo, hi = (0, self.box[k + 2] - 4) if k < 2 else (self.box[k - 2] + 4, limit)
                 self.box[k] = min(max(v, lo), hi)
             self.update()
             return
         sides = self.sides_at(e.position())
-        if len(sides) > 1:
+        if sides == self.ALL:
+            self.setCursor(Qt.SizeAllCursor)
+        elif len(sides) > 1:
             self.setCursor(Qt.SizeFDiagCursor if set(sides) in ({0, 1}, {2, 3}) else Qt.SizeBDiagCursor)
         elif sides:
             self.setCursor(Qt.SizeHorCursor if sides[0] % 2 == 0 else Qt.SizeVerCursor)
@@ -234,7 +248,8 @@ class CropView(QWidget):
     def mouseReleaseEvent(self, e):
         if self.sides and e.button() == Qt.LeftButton:
             self.sides = ()
-            self.manager.edit(self.manager.edits.set_box, self.cell, self.box)
+            m = self.manager
+            m.edit(m.edits.shift_boxes, m.drawings(), [b - a for a, b in zip(m.edits.box(self.cell), self.box)])
 
     def paintEvent(self, _):
         if not self.cell:
@@ -292,6 +307,7 @@ class FrameManager(QDialog):
 
     HINT = ("Drag a frame onto another to swap them, with Option/Alt to copy it. Drag an animation's name to swap "
             "two animations. Click a name to pick its whole line; Cmd/Ctrl or Shift and a click pick more. "
+            "Drag the blue square to move it, its sides to resize it: every picked frame follows. "
             "Your sprite sheet is never changed.")
 
     def __init__(self, hub, pet, parent=None):
@@ -301,7 +317,7 @@ class FrameManager(QDialog):
         self.hub, self.pet, self.edits = hub, pet, edits
         self.sheet = QPixmap(str(hub.catalogue.sheet(pet)))
         self.place = self.anchor = ("idle", 0)  # the frame the crop shows, and where a Shift-click starts from
-        self.picked = {self.place}  # what Mirror and Reset frame change; always holds place
+        self.picked = {self.place}  # what the crop, Mirror and Reset frame change; always holds place
         self.setWindowTitle(f"Frames · {title_of(pet.suggested_name if isinstance(pet, Draft) else pet)}")
         self.setAttribute(Qt.WA_DeleteOnClose)
 
@@ -327,7 +343,7 @@ class FrameManager(QDialog):
         side.addWidget(self.crop)
         tools = QHBoxLayout()
         self.mirror_btn = button("Mirror", "ghost", self.mirror)
-        self.crop_btn = button("Reset crop", "ghost", lambda: self.edit(self.edits.reset_box, self.crop.cell))
+        self.crop_btn = button("Reset crop", "ghost", lambda: self.edit(self.edits.reset_boxes, self.drawings()))
         self.frame_btn = button("Reset frame", "ghost", lambda: self.edit(self.edits.reset_frame, *self.picked))
         for b in (self.mirror_btn, self.crop_btn, self.frame_btn):
             tools.addWidget(b)
@@ -343,11 +359,13 @@ class FrameManager(QDialog):
         self.redo_btn = button("Redo", "ghost", self.redo)
         self.anim_btn = button("", "ghost", lambda: self.edit(self.edits.reset_anim, self.place[0]))
         self.all_btn = button("Reset all", "danger", lambda: self.edit(self.edits.reset_all))
+        self.cancel_btn = button("Cancel", "ghost", self.cancel)
+        self.cancel_btn.setToolTip("Close without keeping the changes made since you opened this window")
         self.pick_all_btn = button("Select all", "ghost", self.select_all)
         for b in (self.undo_btn, self.redo_btn, self.pick_all_btn):
             bottom.addWidget(b)
         bottom.addStretch()
-        for b in (self.anim_btn, self.all_btn, button("Done", "primary", self.accept)):
+        for b in (self.anim_btn, self.all_btn, self.cancel_btn, button("Done", "primary", self.accept)):
             bottom.addWidget(b)
         lay.addLayout(bottom)
         self.anim_btn.setMinimumWidth(140)  # "Reset Stretch": its text changes with the pick
@@ -366,12 +384,20 @@ class FrameManager(QDialog):
     def redo(self):
         self.edit(self.edits.redo)
 
+    def cancel(self):
+        if self.edit(self.edits.cancel):
+            self.reject()
+
     def mirror(self):
         self.edit(self.edits.mirror, *self.picked)
 
     # picking: `found` is what FrameGrid.hit() gives, (animation, index) or (animation, None) for its whole line
     def places_of(self, found):
         return {(found[0], i) for i in range(COLS)} if found[1] is None else {found}
+
+    def drawings(self):
+        """The drawings of the sheet the picked frames show."""
+        return {self.edits.slot(p)[:2] for p in self.picked}
 
     def select(self, found):
         """Pick this alone."""
@@ -404,7 +430,7 @@ class FrameManager(QDialog):
         self.show_all()
 
     def edit(self, change, *args):
-        """Make a change and show it everywhere, the pet on screen included."""
+        """Make a change and show it everywhere, the pet on screen included. False when it couldn't be made."""
         error = None
         try:
             change(*args)
@@ -416,15 +442,16 @@ class FrameManager(QDialog):
         else:
             self.hub.shop.redraw(self.pet)
         self.show_all(error)
+        return not error
 
     def show_all(self, error=None):
         anim, i = self.place
         row, col, _ = self.edits.slot(self.place)
         source = f"  ·  drawing: {row} {col + 1}" if (row, col) != self.place else ""
-        many = f"{len(self.picked)} frames picked  ·  crop: " if len(self.picked) > 1 else ""
+        many = f"{len(self.picked)} frames picked  ·  " if len(self.picked) > 1 else ""
         self.title.setText(f"{many}{title_of(anim)}, frame {i + 1}{source}")
         self.crop.show_cell((row, col))
-        self.crop_btn.setEnabled((row, col) in self.edits.boxes)
+        self.crop_btn.setEnabled(any(cell in self.edits.boxes for cell in self.drawings()))
         self.frame_btn.setEnabled(any(self.edits.slot(p) != (*p, False) for p in self.picked))
         self.anim_btn.setText(f"Reset {title_of(anim)}")
         self.anim_btn.setEnabled(any(self.edits.is_edited((anim, k)) for k in range(COLS)))

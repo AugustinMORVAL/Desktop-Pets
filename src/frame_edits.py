@@ -66,24 +66,47 @@ class FrameEdits:
         self._apply(extract_frames.default_layout(), {})
 
     def set_box(self, cell, box):
-        """Crop a drawing anew, wherever it is shown."""
+        """Crop a drawing anew, wherever it is shown: the other cells holding it (see auto_boxes) follow."""
+        self._set_boxes({cell: box})
+
+    def shift_boxes(self, cells, by):
+        """Move each side of these drawings' crops by the same (x0, y0, x1, y1). One change to undo."""
+        boxes = {}
+        for cell in cells:
+            x0, y0, x1, y1 = self.box(cell)
+            left, up, right, down = by
+            if left == right:  # moved, not resized: it stops at the sheet's edge, its size kept
+                left = right = min(max(left, -x0), self.width - x1)
+            if up == down:
+                up = down = min(max(up, -y0), self.height - y1)
+            boxes[cell] = (x0 + left, y0 + up, x1 + right, y1 + down)
+        self._set_boxes(boxes)
+
+    def reset_boxes(self, cells):
+        self._set_boxes({cell: self.auto[cell] for cell in cells})
+
+    def _fit(self, box):
+        """A crop kept on the sheet, and not too small."""
         x0, y0, x1, y1 = (int(round(v)) for v in box)
         x0 = min(max(x0, 0), self.width - MIN_BOX)
         y0 = min(max(y0, 0), self.height - MIN_BOX)
-        box = (x0, y0, max(min(x1, self.width), x0 + MIN_BOX), max(min(y1, self.height), y0 + MIN_BOX))
-        boxes = {k: v for k, v in self.boxes.items() if k != cell}
-        if box != self.auto[cell]:
-            boxes[cell] = box
-        self._apply(self.layout, boxes)
+        return x0, y0, max(min(x1, self.width), x0 + MIN_BOX), max(min(y1, self.height), y0 + MIN_BOX)
 
-    def reset_box(self, cell):
-        self.set_box(cell, self.auto[cell])
+    def _set_boxes(self, changes):
+        by_drawing = {self.auto[cell]: self._fit(box) for cell, box in changes.items()}
+        boxes = {k: by_drawing.get(self.auto[k], self.box(k)) for k in self.auto}
+        self._apply(self.layout, {k: box for k, box in boxes.items() if box != self.auto[k]})
 
     def undo(self):
         self._travel(self.past, self.future)
 
     def redo(self):
         self._travel(self.future, self.past)
+
+    def cancel(self):
+        """Everything as it was when these edits were opened."""
+        if self.past:
+            self._apply(*self.past[0])
 
     # ------------------------------------------------------------ saving
     def _set_slots(self, changes):
