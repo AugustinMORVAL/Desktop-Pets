@@ -93,7 +93,8 @@ def test_a_card_tells_all_about_a_pet_before_adding_it(user, street):
     said = user.reads(card)
     assert "Smokey" in said and "Cat" in said and "Steals <b>socks</b>" in said and "not downloaded yet" in said
     user.click(card.show_.actions["sleep"])
-    user.until(lambda: not page.jobs.busy and card.show_.anim == "sleep", "what it does")
+    street.settled(page)
+    assert card.show_.anim == "sleep"
     assert zoe.market.shelf()[0][0].downloads == 0
     user.click(card.neighbours[0])
     user.until(lambda: "Fig" in card.windowTitle(), "the other pet's card")
