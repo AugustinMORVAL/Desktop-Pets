@@ -43,7 +43,7 @@ The panel under the menu-bar icon where pets and families are let out, pets brou
 _Avoid_: panel, menu, settings window
 
 **Desktop Pets window**:
-An ordinary window with a sidebar of pages (Home, Pets, Marketplace, Friends, Settings) that manages the same pet shop; Families, Add a pet and Treasures are tabs of Pets. The tray icon opens it on Windows.
+An ordinary window with a sidebar of pages (Home, My list, Pets, Marketplace, Friends, Settings) that manages the same pet shop; Families, Add a pet and Treasures are tabs of Pets. The tray icon opens it on Windows.
 _Avoid_: hub, dashboard, settings window
 
 **Need**:
@@ -51,7 +51,7 @@ What the user wants at this moment, one big tile each on Home, under "What do yo
 _Avoid_: mood, action, category, shortcut
 
 **Pet menu**:
-What a right-click on a pet on the screen opens: focus, hold a thought, take a break, play, rough day, open the window, send that pet home. The tray's menu on Windows has the same entries.
+What a right-click on a pet on the screen opens: focus, hold a thought, my list, take a break, play, rough day, open the window, send that pet home. The tray's menu on Windows has the same entries.
 _Avoid_: context menu, pop-up (that is the pet shop)
 
 **Shelf**:
@@ -80,12 +80,35 @@ changes the usual length.
 _Avoid_: mini focus, short session, trial
 
 **One thing**:
-What a focus is for, in the user's words, if they want to say. It hangs under the cushion and is forgotten afterwards.
-_Avoid_: task, goal, to-do
+What a focus is for, in the user's words, if they want to say; it can come from My list. It hangs under the cushion and is
+forgotten afterwards (a thing on My list stays there until it is ticked).
+_Avoid_: goal, objective
 
 **Thought**:
 An idea that comes up during a focus, handed to the pet, which holds it and gives it back afterwards. The user ticks it away.
 _Avoid_: note, task, reminder, distraction (in user-facing talk)
+
+**My list**:
+What the user would like to do or not forget, kept by the pets: *things*, each with its words and, if they want, up to five
+*tiny steps*. Nothing on it is counted, late or judged, and nothing moves by itself.
+_Avoid_: to-do list, tasks, backlog, project (in user-facing talk)
+
+**Today / Later**:
+The two parts of My list. *Today* has room for three things; *Later*, folded away, holds the rest.
+_Avoid_: priority, due, overdue, inbox
+
+**Done today**:
+What was ticked today, and what they add because it never was on the list. It starts afresh when the next day begins, at four
+in the morning.
+_Avoid_: history, completed, statistics, streak
+
+**Pick one for me**:
+A pet picks one thing from My list, for when choosing is the hard part, and offers to begin with 5 minutes. Not on a rough day.
+_Avoid_: suggestion, random task
+
+**Enough for today**:
+The user closes the day: a pet has a warm word, what was done is in sight, and the pets have a nap. Never offered by itself.
+_Avoid_: end of day review, shutdown, summary
 
 **Treasure**:
 A small thing a pet brings back after a finished focus or a moment of rest: a leaf, a shell, a button… Kept for good on

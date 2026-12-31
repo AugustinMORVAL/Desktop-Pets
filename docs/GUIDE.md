@@ -31,7 +31,8 @@ behind, and they stay on top of other apps.
 
 On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
 stays until you close it. Right-click the icon for **Everyone out**, **All home**, **Let a family
-out**, **Focus**, **Just 5 minutes**, **Take a break**, **Play**, **Rough day** and **Quit**.
+out**, **Focus**, **Just 5 minutes**, **My list**, **Take a break**, **Play**, **Rough
+day** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
 ![Home: a greeting, and four tiles under "What do you need right now?"](img/home.png)
@@ -49,11 +50,12 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   are some; on a rough day they wait until you ask for them. **Everyone out** and **All home** are in the banner, with the
   pets that are out.
 
-  ![Focus is open: 15, 25 or 50 minutes, and Start](img/home-focus.png)
+  ![Focus is open: what you have in Today to pick from, 15, 25 or 50 minutes, and Start](img/home-focus.png)
 
   ![During a focus: the one thing, the time left and Stop come first](img/home-focusing.png)
 
   ![After a focus: what to do in the break, and the thoughts that were kept](img/home-break.png)
+- **My list:** three things for today, the rest for later. See [My list](#my-list).
 - **Pets** has four tabs: **Pets**, **Families**, **Add a pet** and **Treasures**.
 
   ![The Pets page and its tabs](img/pets-tabs.png)
@@ -186,6 +188,7 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 - **Size:** from one paw (Tiny) to four paws (Large).
 - **Focus**, **Just 5 minutes** and **Take a break:** the buttons at the bottom start or stop them: see
   [Focus with your pets](#focus-with-your-pets) and [Take a break](#take-a-break).
+- **My list:** opens the same entries as in a pet's menu. See [My list](#my-list).
 - **Ball** and **Rough day:** start them here too; while one is on, its button opens what you can do with it. See
   [Throw a ball](#throw-a-ball) and [Rough day](#rough-day).
 
@@ -240,6 +243,11 @@ choice. Leave the question, and it fades: you finished a focus like any other. Y
 On Home, under **Focus**, you can say what the one thing is before you start. It hangs under the cushion while you focus,
 and Home shows it too; rest the mouse on it to read a long one whole. You can always leave it empty. It is forgotten when the focus is over.
 
+What is in Today on [My list](#my-list) is there too, to click instead of typing. Then the tag under the cushion has a box: click the tag when it is
+done, during the focus or in the break after it. Click it again if it isn't done after all.
+
+![The cushion during a focus, its one thing with a box to tick](img/list-cushion.png)
+
 ### Hold this thought
 
 Something comes to mind while you focus? Click the cushion, type it, press **Enter**: the pet holds it, and you go on. **Esc**
@@ -251,12 +259,54 @@ and on Home (**Hold a thought**).
 When time is up, a tag under the cushion says how many thoughts it has for you: click it when you are ready. If you don't, or
 if you stopped early, a pet tells you once the cushion is gone, and **Show me** opens them. They are at the top of Home, to
 copy, or to tick away with **Done**, one by one or all at once. **Undo** brings back what you ticked last, until you leave
-the page. **Your thoughts** in the same menus opens them later.
+the page. **Your thoughts** in the same menus opens them later. **Add to my list** moves one to [My list](#my-list).
 
 ![Three thoughts, each with Copy and Done](img/your-thoughts.png)
 
 Thoughts stay on this computer, in the app's settings, until you tick them away, even if the app quits in the middle of a
 focus. A pet can hold 50 of them, up to 200 letters each, and says so when it can't take one more.
+
+## My list
+
+What you would like to do, or not forget. Your pets keep it, and you only see a little at a time. It is on the **My list** page
+of the window, and under **My list** in a pet's menu, in the pet shop (Mac) and in the tray icon's menu (Windows).
+
+![My list: three things in Today, one of them open with its tiny steps](img/my-list.png)
+
+- **Today** has room for three things. The rest waits in **Later**, folded away. When Today is full, what you add goes to Later,
+  and the page says so.
+- Tick what is done: it goes to **Done today**, and a pet hops with a heart (with less motion, it sits). **Undo** takes back what
+  you did last, and a click on a ticked box puts the thing back on your list.
+- **Focus on it** starts a focus with that as its [one thing](#one-thing).
+- **More** opens a thing: cut it into up to five **tiny steps**, start with **Just 5 minutes**, move it up or down, leave it for
+  later with **Not today**, change its words, or remove it. Closed again, it only shows its next step. After the last step, it asks
+  whether the whole thing is done.
+- Whatever is left in Today is still there tomorrow. Nothing is counted, and nothing is ever late.
+
+### Remember this
+
+**Remember this…** opens a small box by the pet. Type, press **Enter**, and it is on your list. The box stays for another one;
+**Esc** closes it.
+
+### Pick one for me
+
+For when choosing is the hard part. A pet picks one thing, from Today if there is something: **Just 5 minutes** starts with it,
+**Another one** picks again. It isn't there on a [rough day](#rough-day): nothing asks you to choose then.
+
+![A pet asks: How about "Put the washing on"?](img/pick-one.png)
+
+### Done today, and enough for today
+
+**Done today** has what you ticked. **Add something you did** is for all the rest: getting up counts. It starts afresh at four in the
+morning, so a late evening stays in one piece.
+
+**Enough for today** closes the day when you say so. A pet has a warm word, the page shows what you did, and your pets have a
+nap. What is left can stay, or **Put the rest in Later**. You can go on whenever you like.
+
+![Enough for today: what was done, and nothing else](img/enough.png)
+
+Your list stays on this computer, in the app's settings, and is saved at each change. Later holds 100 things, of up to 200 letters
+each.
 
 ## Little treasures
 
@@ -332,10 +382,10 @@ Your pets are company. They try to help, but nothing they say is medical advice.
 
 ## Playing with a pet on screen
 
-**Right-click a pet** to open its menu: start or stop a focus, take a break with it, play, throw a
+**Right-click a pet** to open its menu: start or stop a focus, open your list, take a break with it, play, throw a
 ball, have a rough day together, open the window, or send it home.
 
-![The menu of a pet, with Play open](img/pet-menu.png)
+![The menu of a pet, with My list open](img/pet-menu.png)
 
 Now and then a pet says something in a **bubble** over its head, sometimes with a choice or two. Leave it, and it fades by
 itself. It never takes the keyboard from what you are doing.

@@ -47,12 +47,14 @@ def just_five(focus, thing):
 
 
 class KeptThoughts(QWidget):
-    """What was handed over during a focus: to read, copy and tick away. Hidden while there is none, and during a focus."""
+    """What was handed over during a focus: to read, copy and tick away. Hidden while there is none, and during a focus.
+    to_list(text): puts one on My list, False if it can't; None: not offered."""
     FEW = 3  # shown at once: a long list isn't what they need first
     quiet = False  # on a rough day they wait, unless asked for
 
-    def __init__(self, thoughts, focus):
+    def __init__(self, thoughts, focus, to_list=None):
         super().__init__()
+        self.to_list = to_list
         self.thoughts, self.focus, self.shown, self.whole = thoughts, focus, None, False
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -124,8 +126,12 @@ class KeptThoughts(QWidget):
         copy.setAccessibleName(f"Copy: {text}")
         done = button("Done", "icon", lambda: self.thoughts.tick(text), QToolButton)
         done.setAccessibleName(f"Done: {text}")
-        for b in (copy, done):
-            lay.addWidget(b)
+        lay.addWidget(copy)
+        if self.to_list:  # there, it isn't needed here any more
+            add = button("Add to my list", "icon", lambda: self.to_list(text) and self.thoughts.tick(text), QToolButton)
+            add.setAccessibleName(f"Add to my list: {text}")
+            lay.addWidget(add)
+        lay.addWidget(done)
         return row
 
 

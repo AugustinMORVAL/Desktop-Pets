@@ -151,7 +151,7 @@ class HomePage(QWidget):
         self.exercising = Now(hub, lambda: self.exercises.stop())
         lay.addWidget(self.focusing)
         lay.addWidget(self.exercising)
-        self.thoughts = KeptThoughts(hub.thoughts, self.focus) if hub.thoughts else None
+        self.thoughts = KeptThoughts(hub.thoughts, self.focus, hub.list_pet and hub.list_pet.take_thought) if hub.thoughts else None
         if self.thoughts:
             lay.addWidget(self.thoughts)
 
@@ -202,6 +202,10 @@ class HomePage(QWidget):
         self.thing.started = lambda: self.started(self.focusing)
         line.addWidget(self.thing, 1)
         lay.addLayout(line)
+        if self.hub.todo:
+            from list_page import TodayPicks
+            self.picks = TodayPicks(self.hub.todo, self.focus, self.thing)
+            lay.addWidget(self.picks)
         line = QHBoxLayout()
         seg, self.lengths = segments(self, {f"{n} min": n for n in LENGTHS}, self.focus.set_minutes)
         line.addWidget(seg)

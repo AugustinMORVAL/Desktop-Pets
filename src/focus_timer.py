@@ -19,6 +19,7 @@ W, H = round(GW * PX), round(GH * PX)
 PET_H = round(62 * PX)
 PET_FEET = 65 * PX  # inside the bed: its front hides the pet's paws
 UNDER = (0, 102, GW, 15)  # a second tag, hanging from the time's; the window is that much taller then
+NEXT = 18  # and from one to another below it
 CROSS = QRectF(W - 27, 22, 22, 22)
 
 ZED = ("XXXXXX",
@@ -28,6 +29,12 @@ ZED = ("XXXXXX",
        ".XX...",
        "XXXXXX",
        "XXXXXX")
+CHECK = ("......X",
+         ".....XX",
+         "X...XX.",
+         "XX.XX..",
+         ".XXX...",
+         "..X....")
 PAWS = 5  # stitched on the bed's front, filled one after the other as time goes by
 
 
@@ -84,7 +91,8 @@ class Cushion(QWidget):
     """Shows itself while there is a session, and once time is up until you play or put it away. Drag it anywhere.
     look(pet, anim, i, height) gives a pixmap; shown(widget) is called each time it appears. During a focus, hold() takes
     a thought; in the break, offer() asks in `bubble` what they would like, and a tag says how many notes() there are,
-    which show_notes() opens."""
+    which show_notes() opens. If the one thing is on My list (`todo`), its tag has a box to tick."""
+    todo = None
     bubble, hold, offer = None, staticmethod(lambda: None), staticmethod(lambda: None)  # set by build_tray, as are
     notes, show_notes = staticmethod(lambda: 0), staticmethod(lambda: None)
 
@@ -135,25 +143,41 @@ class Cushion(QWidget):
             self.frames.start()
         self.update_if_changed()
 
+    def listed(self):
+        """The Task on My list this focus is for, or None."""
+        return self.todo and self.todo.find(self.focus.thing)
+
+    def ticked(self):
+        task = self.listed()
+        return bool(task) and self.todo.place_of(task.id) == "done"
+
     def under(self):
-        """What the tag under the time's says: the one thing and, in the break, the thoughts that were kept."""
-        if self.focus.state == "focus":
-            return self.focus.thing
-        n = self.notes()
-        return f"{n} thought{'s' * (n != 1)}" if n else ""
+        """The tags under the time's, {what: its words}: the one thing (in the break, if it can be ticked) and, in the break,
+        the thoughts that were kept."""
+        focusing, n = self.focus.state == "focus", self.notes()
+        out = {"thing": self.focus.thing} if self.focus.thing and (focusing or self.listed()) else {}
+        return out if focusing or not n else {**out, "notes": f"{n} thought{'s' * (n != 1)}"}
+
+    def under_h(self):
+        """How far down those tags go, in squares."""
+        return sum(UNDER[1::2]) + NEXT * (len(self.under()) - 1)
 
     def fit(self):
-        """Taller while it has that tag. The tooltip has the one thing whole."""
-        tall = round(sum(UNDER[1::2]) * PX) + 1 if self.under() else H
+        """Taller while it has those tags. The tooltip has the one thing whole."""
+        under = self.under()
+        tall = round(self.under_h() * PX) + 1 if under else H
         if tall != self.height():
             self.setFixedSize(W, tall)
             if self.isVisible():
                 self.place(self.pos())
         focusing = self.focus.state == "focus"
-        tip = [html.escape(self.under())] * bool(focusing and self.under())
-        if focusing or self.under():
-            tip.append("Something on your mind? Click, and I'll hold it for you." if focusing
-                       else "What I kept for you is on the tag. Click it to see.")
+        tip = [html.escape(under["thing"])] if "thing" in under else []
+        if self.listed():
+            tip.append("Not done after all? Click its tag again." if self.ticked() else "Is it done? Click its tag to tick it.")
+        if focusing:
+            tip.append("Something on your mind? Click the cushion, and I'll hold it for you.")
+        elif "notes" in under:
+            tip.append("What I kept for you is on the tag. Click it to see.")
         self.setToolTip("<br>".join(f"<span>{t}</span>" for t in tip))  # tags: the thing is shown as it was typed
 
     def place(self, at=None):
@@ -201,7 +225,7 @@ class Cushion(QWidget):
 
     def update_if_changed(self):
         """Repaints only when something looks different: most of the time, nothing does."""
-        now = (self.focus.pet, self.focus.stepped_down, self.sprite(), self.words(), self.under(), self.zeds(),
+        now = (self.focus.pet, self.focus.stepped_down, self.sprite(), self.words(), self.under(), self.ticked(), self.zeds(),
                round(self.focus.progress() * PAWS * len(PAW[0])))
         if now != self.drawn:
             self.drawn = now
@@ -219,14 +243,18 @@ class Cushion(QWidget):
             qp.drawPixmap(QRectF(W / 2 - w * k / 2, PET_FEET - h * k, w * k, h * k), pm, QRectF(pm.rect()))
             qp.setRenderHint(QPainter.SmoothPixmapTransform, False)
         blow_up(qp, self.front, PX)
-        over = grid_image(GW, sum(UNDER[1::2]))
+        under, task = self.under(), self.listed()
+        over = grid_image(GW, self.under_h() if under else GH)
         art = QPainter(over)
         self.paint_paws(art)
         tag(art, *self.tag(), strings=2)
-        if self.under():
-            tag(art, *UNDER)
-            for x in (31, 60):  # it hangs from the time's
-                art.fillRect(x, UNDER[1] - 2, 1, 2, LINE)
+        x, y, w, h = UNDER
+        for i, what in enumerate(under):
+            tag(art, x, y + NEXT * i, w, h)
+            for string in (31, 60):  # it hangs from the one above
+                art.fillRect(string, y + NEXT * i - (3 if i else 2), 1, 3 if i else 2, LINE)
+            if what == "thing" and task:
+                self.paint_tick(art, x + 4, y + NEXT * i + 3)
         if state == "done":
             if not self.focus.stepped_down:  # nothing drifting up beside an exercise
                 self.paint_hearts(art)
@@ -236,12 +264,21 @@ class Cushion(QWidget):
         art.end()
         blow_up(qp, over, PX)
         words(qp, *self.tag(), self.words(), 13, size=PX)
-        if self.under():
-            letters = QFontMetrics(words_font(11))
-            words(qp, *UNDER, letters.elidedText(self.under(), Qt.ElideRight, W - 12), 11, size=PX)
+        letters = QFontMetrics(words_font(11))
+        for i, (what, text) in enumerate(under.items()):
+            box = 13 if what == "thing" and task else 0  # beside the box to tick
+            text = letters.elidedText(text, Qt.ElideRight, round((w - box) * PX) - (8 if box else 12))
+            words(qp, x + box, y + NEXT * i, w - box, h, text, 11, size=PX)
         if self.hover:
             self.paint_cross(qp)
         qp.end()
+
+    def paint_tick(self, qp, x, y):
+        on = self.ticked()
+        qp.fillRect(x, y, 9, 9, LINE)
+        qp.fillRect(x + 1, y + 1, 7, 7, DONE if on else QColor("#fffdf6"))
+        if on:
+            stamp(qp, CHECK, x + 1, y + 1, LINE)
 
     def paint_paws(self, qp):
         wide, step = len(PAW[0]), 13
@@ -320,7 +357,14 @@ class Cushion(QWidget):
             else:
                 self.sure.start()
                 self.update()
+        elif (what := self.tag_at(e.position().y())) == "thing" and (task := self.listed()):
+            (self.todo.untick if self.ticked() else self.todo.tick)(task.id)
         elif self.focus.state == "done":
-            self.show_notes() if self.under() and e.position().y() >= UNDER[1] * PX else self.offer()
+            self.show_notes() if what == "notes" else self.offer()
         else:
             self.hold()
+
+    def tag_at(self, y):
+        """Which of the tags under the time's is there, or None."""
+        i = int((y / PX - UNDER[1]) // NEXT)
+        return next((what for k, what in enumerate(self.under()) if k == i), None)

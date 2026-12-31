@@ -1,4 +1,4 @@
-"""Where a distracting idea is typed during a focus: one line by the cushion. What becomes of it is thoughts.py's."""
+"""One line to type in, near a pet: a distracting idea during a focus (thoughts.py), or something for My list (todo.py)."""
 from PySide6.QtCore import QPoint, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QLabel, QLineEdit, QVBoxLayout, QWidget
@@ -20,16 +20,17 @@ class ThoughtBox(QWidget):
     """Opened by the user, so it takes the keyboard; opened(widget) is called as it opens, to have it given back after
     aboutToHide. kept() is called once a thought is held. What was typed when it closes is there when it opens again."""
     aboutToHide = Signal()
+    TITLE = "Hold this thought"
 
     def __init__(self, thoughts, cushion, opened=lambda w: None, kept=lambda: None):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.NoDropShadowWindowHint)
         for a in (Qt.WA_TranslucentBackground, Qt.WA_MacAlwaysShowToolWindow):
             self.setAttribute(a)
-        self.setWindowTitle("Hold this thought")
+        self.setWindowTitle(self.TITLE)
         self.setStyleSheet(CSS)
         self.thoughts, self.cushion, self.opened, self.kept = thoughts, cushion, opened, kept
-        self.edit = QLineEdit(maxLength=LONGEST, placeholderText="Hold this thought…")
-        self.edit.setAccessibleName("Hold this thought")
+        self.edit = QLineEdit(maxLength=LONGEST, placeholderText=f"{self.TITLE}…")
+        self.edit.setAccessibleName(self.TITLE)
         self.edit.setAccessibleDescription(HINT)
         self.edit.returnPressed.connect(self.keep)
         self.edit.textEdited.connect(lambda t: self.hint.setText(HINT if len(t) < LONGEST else WHOLE))
@@ -41,11 +42,11 @@ class ThoughtBox(QWidget):
         lay.addWidget(self.hint)
         self.setFixedWidth(280)
 
-    def open(self):
-        """Over the cushion, or under it if there is no room; whole on its screen."""
+    def open(self, by=None):
+        """Over the cushion (or by: a QRect on the screen), or under it if there is no room; whole on its screen."""
         self.hint.setText(HINT)
         self.adjustSize()
-        by = self.cushion.frameGeometry()
+        by = by or self.cushion.frameGeometry()
         g = (QGuiApplication.screenAt(by.center()) or QGuiApplication.primaryScreen()).availableGeometry()
         y = by.top() - self.height() - 4
         y = y if y >= g.top() else by.bottom() + 4
@@ -79,3 +80,30 @@ class ThoughtBox(QWidget):
         qp.setBrush(QColor(255, 248, 232))
         qp.setPen(QPen(QColor(205, 160, 110), 2))
         qp.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 12, 12)
+
+
+class RememberBox(ThoughtBox):
+    """The same line for My list. It stays open for another one, and says where each went. kept() is called as it closes, if
+    something was put on the list."""
+    TITLE = "Remember this"
+
+    def __init__(self, todo, said, kept):
+        """said(place): what to say of something that went to that list."""
+        super().__init__(None, None, kept=kept)
+        self.todo, self.said, self.some = todo, said, False
+
+    def keep(self):
+        if not self.edit.text().strip():
+            self.close()
+        elif task := self.todo.add(self.edit.text()):
+            self.some = True
+            self.edit.clear()
+            self.hint.setText(f"{self.said(self.todo.place_of(task.id))} Anything else?")
+        else:
+            self.hint.setText(FULL)
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        if self.some:
+            self.some = False
+            self.kept()

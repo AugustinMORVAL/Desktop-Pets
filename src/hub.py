@@ -103,6 +103,7 @@ QFrame#group { background: $card; border: 1px solid $edge; border-radius: 8px; }
 QFrame#group[link="true"]:hover { background: rgba(255, 255, 255, 21); }
 QFrame#group[link="true"]:focus { border-color: ACCENT; }
 QFrame#row { background: transparent; border: none; }
+QFrame#row[lit="true"] { background: rgba(255, 255, 255, 13); border-left: 3px solid ACCENT; }
 QFrame#line { background: $line; border: none; max-height: 1px; min-height: 1px; }
 QLabel#heroTitle { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 28px; font-weight: 600;
                    background: transparent; }
@@ -133,7 +134,7 @@ QPushButton#ghost:pressed, QPushButton#danger:pressed, QToolButton#icon:pressed 
     background: rgba(255, 255, 255, 8); color: #c5c5c5;
 }
 QPushButton#danger { color: #ff99a4; }
-QPushButton#ghost:disabled { color: rgba(255, 255, 255, 93); }
+QPushButton#ghost:disabled, QToolButton#icon:disabled { color: rgba(255, 255, 255, 93); }
 QToolButton#icon[quiet="true"] { background: transparent; border-color: transparent; }
 QToolButton#icon[armed="true"] { background: #c42b1c; border-color: #c42b1c; color: #ffffff; }
 QPushButton#play:disabled { background: rgba(255, 255, 255, 6); }
@@ -279,7 +280,7 @@ class DropDown(QComboBox):
 # Segoe Fluent Icons (Windows 11; Segoe MDL2 Assets on Windows 10): the glyphs Windows' own apps use.
 # Elsewhere, an emoji stands in.
 GLYPHS = {"pets": ("\uEB51", "🐶"), "settings": ("\uE713", "⚙"), "rename": ("\uE70F", "✎"), "remove": ("\uE74D", "🗑"),
-          "members": ("\uE716", "🐾"),
+          "members": ("\uE716", "🐾"), "list": ("\uE9D5", "📝"),
           "home": ("\uE80F", "⌂"), "general": ("\uE713", "⚙"), "appearance": ("\uE790", "🎨"), "about": ("\uE946", "ℹ"), "back": ("\uE72B", "←"),
           "market": ("\uE719", "🛍"), "friends": ("\uE8FA", "👋"), "share": ("\uE72D", "↗"),
           "website": ("\uE774", "🌐"), "code": ("\uE943", "</>"), "issue": ("\uEBE8", "🐞"), "changelog": ("\uE81C", "🕘"), "copy": ("\uE8C8", "⧉")}
@@ -2176,13 +2177,14 @@ class Hub(QWidget):
 
     def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
                  desktops=None, focus=None, exercises=None, thoughts=None, treasures=None, hold=lambda: None,
-                 fetch=None, rough=None):
+                 fetch=None, rough=None, todo=None, list_pet=None):
         super().__init__(objectName="hub")
         self.focus = focus  # the Focus sessions (focus.py), on Home; None: not offered
         self.exercises = exercises  # what a pet does with you in a break (exercises.py), on Home too; None: not offered
         self.thoughts, self.treasures = thoughts, treasures  # what a focus leaves behind, on Home and under Pets; the same
         self.hold = hold  # opens the thought box
         self.fetch, self.rough = fetch, rough  # the ball (fetch.py) and Rough day (rough_day.py), on Home too
+        self.todo, self.list_pet = todo, list_pet  # My list (todo.py, list_pet.py); None: not offered
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.market = market if market and market.available else None  # None: no marketplace anywhere
@@ -2235,6 +2237,9 @@ class Hub(QWidget):
             from market_page import MarketPage
             from friends_page import FriendsPage
             top += (("market", "Marketplace", MarketPage(self)), ("friends", "Friends", FriendsPage(self)))
+        if self.todo:
+            from list_page import ListPage
+            top = (top[0], ("list", "My list", ListPage(self)), *top[1:])
         bottom = (("settings", "Settings", SettingsPage(self, autostart, quit, sizes, desktops)),)
         for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
             for key, text, page in items:
@@ -2318,6 +2323,10 @@ class Hub(QWidget):
         self.present()
         self.thoughts.given()
         self.page["home"].scroll.verticalScrollBar().setValue(0)  # they are on top
+
+    def show_list(self):
+        self.go("list")
+        self.present()
 
     def nav_button(self, key):
         return next(b for b in self.nav.buttons() if b.key == key)

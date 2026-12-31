@@ -1,5 +1,6 @@
 """What a pet says: a small cream bubble over its head, with a choice or two at most (four at the end of a focus)."""
 import math
+import re
 
 from PySide6.QtCore import QPoint, QPointF, QPropertyAnimation, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap
@@ -61,6 +62,7 @@ class Bubble(QWidget):
             old = self.row.takeAt(0).widget()
             old.hide()
             old.deleteLater()  # later: it may be the one just clicked
+        text = re.sub(r"(\S{24})(?=\S)", "\\1\u200b", text)  # a long link wraps too
         self.text.setText(text)
         self.text.ensurePolished()  # the style sheet's font, to measure with
         size = self.text.fontMetrics().boundingRect(QRect(0, 0, MAX_W, 1000), Qt.TextWordWrap, text).size()

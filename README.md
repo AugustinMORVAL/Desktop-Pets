@@ -39,6 +39,7 @@ they never steal keyboard focus. They try to make the day a little easier; nothi
   rest your eyes. On a rough day, they come and lie down close to you.
 - **They help you start:** begin with just 5 minutes, hand a pet the thought that distracts you, and get it back afterwards.
   Now and then they bring you a little treasure.
+- **They remember for you:** three things for today, the rest out of sight. Can't choose? A pet picks one.
 - **Families:** group pets however you like and let a whole family out in one click.
 - **Share them:** put your pets and families on the marketplace, and add other people's. No account.
 - **Make your own pet:** describe an animal or character (or add a photo), and the app hands a
@@ -79,7 +80,7 @@ them (Call, Treat, Play, Nap) and change their size.
 | Wave the mouse quickly near it | Gets curious and chases the cursor |
 | Click it | A heart, then a hop or a happy pause |
 | Click it 4 times fast | Gets annoyed and runs off |
-| Right-click it | Opens its menu: focus, take a break, play with it or throw a ball, rough day, go home |
+| Right-click it | Opens its menu: focus, my list, take a break, play with it or throw a ball, rough day, go home |
 | Rest the mouse on it | Purrs, with hearts floating up |
 | Drag it | Picks it up by the scruff; let go and it falls (or flies, if you throw it) |
 
