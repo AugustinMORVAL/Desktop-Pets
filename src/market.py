@@ -525,7 +525,14 @@ class Market:
         self._json("POST", "/families", body=body, content_type="application/json", auth=True)
 
     def unshare_pet(self, listing_id):
-        self.request("DELETE", f"/pets/{listing_id}", auth=True)
+        self._unshare(f"/pets/{listing_id}")
 
     def unshare_family(self, listing_id):
-        self.request("DELETE", f"/families/{listing_id}", auth=True)
+        self._unshare(f"/families/{listing_id}")
+
+    def _unshare(self, path):
+        try:
+            self.request("DELETE", path, auth=True)
+        except MarketError as e:
+            if e.status != 404:  # 404: gone already, from another computer or by the marketplace's owner
+                raise
