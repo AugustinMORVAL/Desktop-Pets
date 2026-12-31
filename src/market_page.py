@@ -11,6 +11,7 @@ from PySide6.QtCore import QElapsedTimer, QObject, QPointF, QRectF, Qt, QTimer, 
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QPainter, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+from shiboken6 import isValid
 
 from catalogue import BadSheet, CatalogueError, say, title_of
 from extract_frames import COLS
@@ -788,7 +789,7 @@ class ShareDialog(QDialog):
         self.hub, self.what, self.members, self.send, self.shared_id = hub, what, members, send, shared_id
         self.save = save
         self.market = hub.market
-        self.jobs = Jobs(self)
+        self.jobs = Jobs(hub)  # not of this window: closed while it sends, what is on its way still arrives
         self.sent = False
         self.setWindowTitle(f"Share {what}")
         self.setAttribute(Qt.WA_DeleteOnClose)
@@ -987,6 +988,8 @@ class ShareDialog(QDialog):
         tell(self.line, "Saving…")
 
         def done(_, error):
+            if not isValid(self):  # closed meanwhile
+                return
             tell(self.line, error or f"Saved as {Path(path).name}. Send it as a document; they open it from Add a pet.",
                  error=bool(error))
             if not error:
@@ -1002,13 +1005,20 @@ class ShareDialog(QDialog):
         self.market.set_name(self.name.text())
         self.market.key()  # made here, on the GUI thread, before the upload reads it
         tell(self.line, "Sending…")
+        self.cancel_btn.setText("Close")  # too late to cancel
         who = self.visibility()
         self.jobs.run(lambda: self.send(who), self.shared)
         self.check()
 
     def shared(self, _, error):
+        if not error:
+            self.hub.page["market"].age.invalidate()  # the page fetches the shelf again
+            self.hub.refresh()
+        if not isValid(self):  # closed meanwhile
+            return
         if error:
             tell(self.line, error, error=True)
+            self.cancel_btn.setText("Cancel")
         else:
             self.sent = True
             tell(self.line, f"Shared: your friends can see {self.what} now." if self.who == "friends" else
@@ -1020,21 +1030,21 @@ class ShareDialog(QDialog):
             self.cancel_btn.hide()
             self.file_btn.hide()
             self.stop_btn.hide()
-            self.hub.page["market"].age.invalidate()  # the page fetches the shelf again
-            self.hub.refresh()
         self.check()
 
     def stop(self):
         def done(_, error):
             if error:
-                tell(self.line, error, error=True)
-                self.stop_btn.setEnabled(True)
+                if isValid(self):  # not closed meanwhile
+                    tell(self.line, error, error=True)
+                    self.stop_btn.setEnabled(True)
                 return
             for pet in self.members:
                 set_origin(self.hub.catalogue.folder_of(pet), None)
             self.hub.page["market"].age.invalidate()
             self.hub.refresh()
-            self.accept()
+            if isValid(self):
+                self.accept()
         self.jobs.run(lambda: self.market.unshare_pet(self.shared_id), done)
 
 
