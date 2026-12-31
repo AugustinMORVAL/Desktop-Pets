@@ -7,6 +7,7 @@ its maker's friends.
 The network is reached only through `opener`, so tests pass their own.
 """
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -317,7 +318,7 @@ class Market:
             error = MarketError(message)
             error.status = e.code
             raise error from e
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:  # HTTPException: an answer that isn't even HTTP
             raise MarketError("Couldn't reach the marketplace. Check your connection, then try again.") from e
 
     def _json(self, method, path, **kw):
