@@ -171,15 +171,24 @@ def columns(fg, rows):
 
 
 def read_sheet(pet):
-    """The sheet's pixels, backdrop cleared."""
+    """The sheet's pixels, backdrop cleared. Raises ValueError, in words for the user."""
     import numpy as np
     from PIL import Image
-    img = np.asarray(clear_background(Image.open(sheet_of(pet)))).copy()
+    try:
+        img = np.asarray(clear_background(Image.open(sheet_of(pet)))).copy()
+    except Image.DecompressionBombError as e:
+        raise ValueError("it is too large.") from e
+    except OSError as e:  # not an image, or cut short
+        raise ValueError("it can't be read as an image.") from e
+    if img.shape[1] < 4 * COLS or img.shape[0] < 2 * len(ROWS):  # cuts() needs 2 pixels a cell, of up to 2 * COLS columns
+        raise ValueError("it is too small.")
     alpha = img[..., 3]
     # Hard alpha: crisp pixel-art edges, no fringe on any wallpaper.
     alpha[alpha < ALPHA_CUT] = 0
     alpha[alpha >= ALPHA_CUT] = 255
     img[..., 3] = alpha
+    if not alpha.any():
+        raise ValueError("there is nothing drawn on it.")
     return img
 
 
