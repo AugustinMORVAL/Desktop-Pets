@@ -166,6 +166,8 @@ class Reminders:
             at = following(at, every, instant(at) - 1)
         r = Reminder(text, at, every, anyway, later)
         if instead in self.all:
+            if self.gone and self.gone[2] is instead:  # undoing its Done would bring it back beside the new one
+                self.gone = None
             self.all[self.all.index(instead)] = r
         else:
             self.all.append(r)
