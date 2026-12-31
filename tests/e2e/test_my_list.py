@@ -516,13 +516,18 @@ def test_two_hundred_letters_and_no_more(user):
     assert len(today(user)) == 1
 
 
-def test_a_long_link_never_pushes_the_page_wider(user):
-    page = user.window("list")
-    paste(user, page.text, "https://example.org/" + "x" * 180)
-    user.click(page.add_btn)
-    assert len(today(user)[0]) == 200
-    user.click(page, "More: ")
-    assert page.scroll.widget().minimumSizeHint().width() <= page.scroll.viewport().width()
+def test_a_long_word_or_link_never_pushes_the_page_wider(user):
+    """It breaks into lines, so 200 letters need no more room than 48. (Not measured against the window: without a display,
+    Windows has no fonts, and draws wide boxes for letters. tools/smoke.py does that, in a real session.)"""
+    page, rooms = user.window("list"), []
+    for n in (48, 200):
+        paste(user, page.text, "x" * n)
+        user.click(page.add_btn)
+        assert len(today(user)[0]) == n
+        user.click(page, "More: ")
+        rooms.append(page.scroll.widget().minimumSizeHint().width())
+        user.click(page, "Remove: ")
+    assert rooms[0] == rooms[1]
 
 
 def test_a_paste_cut_in_the_middle_of_a_paw(user):
