@@ -7,11 +7,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 
-def paint_sheet(path, hue=200, cell=24):
-    """A tiny 6x8 sprite sheet on white: one dot per cell, coloured by row and column."""
+def paint_sheet(path, hue=200, cell=24, cols=None):
+    """A tiny 6x8 sprite sheet on white (or `cols` columns): one dot per cell, coloured by row and column."""
     from PIL import Image, ImageDraw
     import extract_frames
-    rows, cols = len(extract_frames.ROWS), extract_frames.COLS
+    rows, cols = len(extract_frames.ROWS), cols or extract_frames.COLS
     im = Image.new("RGB", (cols * cell, rows * cell), "white")
     d = ImageDraw.Draw(im)
     for r in range(rows):

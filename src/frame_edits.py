@@ -66,14 +66,15 @@ class FrameEdits:
         self._apply(extract_frames.default_layout(), {})
 
     def set_box(self, cell, box):
-        """Crop a drawing anew, wherever it is shown."""
+        """Crop a drawing anew, wherever it is shown: the other cells holding it (see auto_boxes) follow."""
         x0, y0, x1, y1 = (int(round(v)) for v in box)
         x0 = min(max(x0, 0), self.width - MIN_BOX)
         y0 = min(max(y0, 0), self.height - MIN_BOX)
         box = (x0, y0, max(min(x1, self.width), x0 + MIN_BOX), max(min(y1, self.height), y0 + MIN_BOX))
-        boxes = {k: v for k, v in self.boxes.items() if k != cell}
+        same = [k for k, auto in self.auto.items() if auto == self.auto[cell]]
+        boxes = {k: v for k, v in self.boxes.items() if k not in same}
         if box != self.auto[cell]:
-            boxes[cell] = box
+            boxes.update(dict.fromkeys(same, box))
         self._apply(self.layout, boxes)
 
     def reset_box(self, cell):

@@ -192,6 +192,9 @@ A pet is one image of **6 columns × 8 rows**, rows from top to bottom: idle, wa
 sit, sleep, jump, play, stretch, with the pet facing right. The background can be
 transparent or a plain colour (white, black…): it is removed automatically.
 
+A sheet with another number of columns works too: the app counts them. With fewer than 6, some drawings show twice
+in a row; with more, some are left out.
+
 Adding one through the cardboard box or the Add a pet page is easiest. By hand: make a folder
 `<species>/<name>/` in your pets folder (see [Your pets](#your-pets)), put the image in it as `sheet.png`
 (or `.webp` / `.jpg`), and restart.

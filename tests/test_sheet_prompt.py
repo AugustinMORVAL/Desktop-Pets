@@ -3,6 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+from extract_frames import COLS, ROWS
 from sheet_prompt import AI_TOOLS, SKILL, prefills, sheet_prompt, skill_body, tool_url
 
 
@@ -63,3 +64,7 @@ def test_chatgpt_opens_with_the_whole_prompt_in_its_message_box():
 def test_tools_without_a_prompt_address_open_as_they_are():
     page = dict(AI_TOOLS)["Gemini"]
     assert not prefills(page) and tool_url(page, "anything") == page
+
+
+def test_the_prompt_asks_for_the_grid_the_app_cuts():
+    assert f"exactly {COLS} columns × {len(ROWS)} rows" in sheet_prompt("a fox")

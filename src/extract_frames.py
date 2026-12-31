@@ -3,7 +3,8 @@
     assets/pets/<species>/<name>/sheet.webp (or .png)  ->  .../<name>/frames/<anim>_<i>.png
 
 A sheet is 6 columns x 8 rows on a transparent or plain (white, black...) background, rows top to bottom:
-idle, walk, run, sit, sleep, jump, play, stretch. Pets should face right; rows drawn
+idle, walk, run, sit, sleep, jump, play, stretch. One drawn with another number of columns still fills the 6
+places of each row: with fewer some drawings show twice, with more some are left out (see columns()). Pets should face right; rows drawn
 facing left are mirrored via an optional pet.json next to the sheet:
     {"flip": ["idle"]}   or   {"flip": "all"}
 The user's frame edits are kept there too; the sheet itself never changes. "frames" holds, for each edited
@@ -27,6 +28,7 @@ ROWS = ["idle", "walk", "run", "sit", "sleep", "jump", "play", "stretch"]
 COLS = 6
 ALPHA_CUT = 110  # pixels fainter than this are halo, not pet
 STAMP = "stamp"  # in frames/: what the frames were cut from
+CUT = b"2"  # change it when the same sheet gets cut differently: every pet is then cut again, once
 
 
 def sheet_of(pet):
@@ -101,7 +103,7 @@ def save_edits(pet, layout, boxes):
 def stamp(pet):
     """Fingerprint of everything cutting reads: the sheet's bytes, the rows to mirror and the frame edits
     (not the species)."""
-    h = hashlib.sha256(sheet_of(pet).read_bytes())
+    h = hashlib.sha256(CUT + sheet_of(pet).read_bytes())
     h.update(json.dumps(flip_of(pet)).encode())
     for key in ("frames", "boxes"):  # only when there: pets cut before frame edits existed keep their stamp
         if edit := config(pet).get(key):
@@ -149,6 +151,25 @@ def cuts(occupied, n):
     return edges
 
 
+def drawings(occupied):
+    """How many separate drawings a row holds; specks and hairline gaps don't count."""
+    import numpy as np
+    size = len(occupied)
+    at = np.flatnonzero(occupied)
+    if not at.size:
+        return 0
+    breaks = np.flatnonzero(np.diff(at) > max(1, size // 200)) + 1
+    return sum(int(run[-1] - run[0]) >= size // 40 for run in np.split(at, breaks))
+
+
+def columns(fg, rows):
+    """How many columns the sheet was drawn with: what at least half its rows agree on, else COLS.
+    ponytail: drawings that touch in most rows can fool it; let the user set the count if that happens."""
+    counts = [drawings(fg[y0:y1].any(axis=0)) for y0, y1 in zip(rows, rows[1:])]
+    n = max(set(counts), key=lambda c: (counts.count(c), c == COLS))
+    return n if 2 <= n <= 2 * COLS and 2 * counts.count(n) >= len(counts) else COLS
+
+
 def read_sheet(pet):
     """The sheet's pixels, backdrop cleared."""
     import numpy as np
@@ -163,13 +184,15 @@ def read_sheet(pet):
 
 
 def auto_boxes(img):
-    """(row, column) -> (x0, y0, x1, y1) of every cell, cut where the sheet is emptiest."""
+    """(row, column) -> (x0, y0, x1, y1) of every cell, cut where the sheet is emptiest. Always COLS cells a row:
+    a sheet of 4 columns gives its drawings as 1 1 2 3 3 4, one of 8 as 1 2 3 5 6 7."""
     fg = img[..., 3] > 0
     rows = cuts(fg.sum(axis=1), len(ROWS))
+    n = columns(fg, rows)
     boxes = {}
     for name, y0, y1 in zip(ROWS, rows, rows[1:]):
-        cols = cuts(fg[y0:y1].sum(axis=0), COLS)
-        boxes.update({(name, c): (cols[c], y0, cols[c + 1], y1) for c in range(COLS)})
+        cols = cuts(fg[y0:y1].sum(axis=0), n)
+        boxes.update({(name, c): (cols[c * n // COLS], y0, cols[c * n // COLS + 1], y1) for c in range(COLS)})
     return boxes
 
 

@@ -76,6 +76,17 @@ def test_a_crop_changes_its_drawing_only_and_resets(pet):
     assert everything(pet) == before
 
 
+def test_a_crop_follows_a_drawing_shown_twice(tmp_path, sheet):
+    sheet(tmp_path / "sheet.png", cols=4)  # places 1 and 2 show the first drawing
+    e = FrameEdits(tmp_path)
+    x0, y0, x1, y1 = e.box(("idle", 1))
+    e.set_box(("idle", 1), (x0, y0, x1 - 10, y1))
+    first, second, third = frames(tmp_path, "idle")[:3]
+    assert first == second != third and set(e.boxes) == {("idle", 0), ("idle", 1)}
+    e.reset_box(("idle", 0))
+    assert e.boxes == {}
+
+
 def test_a_crop_may_reach_past_its_cell(pet):
     e = FrameEdits(pet)
     x0, y0, x1, y1 = e.box(("walk", 1))
