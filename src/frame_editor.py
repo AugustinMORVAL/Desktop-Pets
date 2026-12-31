@@ -448,7 +448,7 @@ class FrameManager(QDialog):
         anim, i = self.place
         row, col, _ = self.edits.slot(self.place)
         source = f"  ·  drawing: {row} {col + 1}" if (row, col) != self.place else ""
-        many = f"{len(self.picked)} frames picked, cropped together  ·  " if len(self.picked) > 1 else ""
+        many = f"{len(self.picked)} frames picked  ·  " if len(self.picked) > 1 else ""
         self.title.setText(f"{many}{title_of(anim)}, frame {i + 1}{source}")
         self.crop.show_cell((row, col))
         self.crop_btn.setEnabled(any(cell in self.edits.boxes for cell in self.drawings()))
