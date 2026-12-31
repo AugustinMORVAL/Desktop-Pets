@@ -1188,7 +1188,8 @@ class FamilyBox(QFrame):
     # delete: the first click arms the button, a second one within 4 s deletes
     def arm(self, on):
         self.remove_btn.setProperty("armed", on)
-        show(self.remove_btn, None if on else "remove", literal(f"Delete {self.name}?") if on else "")
+        name = self.remove_btn.fontMetrics().elidedText(self.name, Qt.ElideRight, 200)  # a long one would leave the window
+        show(self.remove_btn, None if on else "remove", literal(f"Delete {name}?") if on else "")
         repolish(self.remove_btn)
 
     def remove(self):
