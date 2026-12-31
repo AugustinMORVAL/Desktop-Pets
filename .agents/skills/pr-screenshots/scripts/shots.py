@@ -1,12 +1,12 @@
 """Before/after pictures of what a branch changes on screen, shown in its pull request's description.
 
     python .agents/skills/pr-screenshots/scripts/shots.py take [scenes.py] [--base REF] [--out FOLDER]
-    python .agents/skills/pr-screenshots/scripts/shots.py publish [--out FOLDER] [--trailer LINE]
+    python .agents/skills/pr-screenshots/scripts/shots.py publish [NAME ...] [--out FOLDER] [--trailer LINE]
 
 take: runs the app without a display from the base and from the working folder, with throwaway settings and a copy of the
 bundled pets, and keeps the pictures that differ. It always looks at every page of the window, every section of Settings
 and the pet shop; scenes.py adds what these don't show (see SKILL.md).
-publish: puts the pictures in one commit and takes them out in the next, so that the branch's files stay as they were and
+publish: puts the pictures (the named ones, in that order; else all) in one commit and takes them out in the next, so that the branch's files stay as they were and
 links by commit go on working; pushes, and writes the section in the open pull request's description.
 """
 import argparse
@@ -98,6 +98,7 @@ class Look:
         w = self.stage.windows[name][0]
         life = w.life
         life.x, life.facing, life.airborne, life.vx, life.vy = x, facing, False, 0.0, 0.0
+        life.y = life.ground_at(x)  # it may still be dropping in from the top
         posture = {"sit": "sit", "play": "sit", "sleep": "lie"}.get(anim, "stand")
         life.posture, life.step, life.queue = posture, None, [Pose(anim, (frame,), 7, hold=600, posture=posture)]
         self.wait(120)
@@ -123,6 +124,7 @@ class Look:
             w.render(pm, QPoint(), QRegion(), QWidget.DrawChildren)
             qp.drawPixmap(w.pos() - rect.topLeft(), pm)
         qp.end()
+        image.setText("scale", str(scale))  # so that the description shows it at its real size
         return image
 
 
@@ -166,6 +168,13 @@ def usual(name):
     return {"window": f"The window: {what}", "settings": f"Settings: {what}"}.get(where, "The pet shop")
 
 
+def shown_width(path):
+    """How wide the picture is on a screen."""
+    from PIL import Image
+    with Image.open(path) as im:
+        return round(im.width / float(im.info.get("scale", 1)))
+
+
 def default_base():
     try:
         return "origin/" + gh("pr", "view", "--json", "baseRefName", "--jq", ".baseRefName")
@@ -187,6 +196,9 @@ def take(args):
         captions = {n: " ".join((f.__doc__ or n.replace("_", " ")).split()) for n, f in load(scenes).items()}
     if out.exists() and any(out.iterdir()) and not (out / "shots.json").exists():
         sys.exit(f"{out} holds other files: choose another --out")
+    kept = {}
+    if (out / "shots.json").exists():  # taken again: the captions written by hand stay
+        kept = {s["name"]: s["caption"] for s in json.loads((out / "shots.json").read_text(encoding="utf-8"))}
     shutil.rmtree(out, ignore_errors=True)
     failed, wanted = [], []
     with tempfile.TemporaryDirectory(prefix="pr-shots-") as tmp:
@@ -218,8 +230,8 @@ def take(args):
             before.unlink()
             after.unlink()
             continue
-        wanted.append({"name": after.stem, "caption": captions.get(after.stem) or usual(after.stem),
-                       "before": before.exists()})
+        caption = captions.get(after.stem) or kept.get(after.stem) or usual(after.stem)
+        wanted.append({"name": after.stem, "caption": caption, "before": before.exists(), "width": shown_width(after)})
     gone = sorted(p.stem for p in (out / "before").glob("*.png") if not (out / "after" / p.name).exists())
     (out / "shots.json").write_text(json.dumps(wanted, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Base {base[:8]}. {len(wanted)} picture(s) to show, in {out}:")
@@ -240,10 +252,11 @@ def section(shots, link):
     lines = [START, "## Screenshots", ""]
     for s in shots:
         alt = s["caption"].replace('"', "'").replace("<", "").replace(">", "")
-        after = f'<img src="{link}/{s["name"]}.png" alt="{alt}" width="{420 if s["before"] else 640}">'
+        wide = min(s.get("width", 640), 420 if s["before"] else 640)
+        after = f'<img src="{link}/{s["name"]}.png" alt="{alt}" width="{wide}">'
         lines += [f"**{s['caption']}**", ""]
         if s["before"]:
-            before = f'<img src="{link}/{s["name"]}-before.png" alt="Before: {alt}" width="420">'
+            before = f'<img src="{link}/{s["name"]}-before.png" alt="Before: {alt}" width="{wide}">'
             lines += ["| Before | After |", "|---|---|", f"| {before} | {after} |", ""]
         else:
             lines += [after, ""]
@@ -280,6 +293,11 @@ def carry(files, trailer):
 def publish(args):
     out = Path(args.out).resolve()
     shots = json.loads((out / "shots.json").read_text(encoding="utf-8"))
+    if args.names:
+        by_name = {s["name"]: s for s in shots}
+        if unknown := [n for n in args.names if n not in by_name]:
+            sys.exit(f"No such picture: {', '.join(unknown)}. There are: {', '.join(by_name)}")
+        shots = [by_name[n] for n in args.names]
     if not shots:
         sys.exit("No picture to show.")
     repo = json.loads(gh("repo", "view", "--json", "nameWithOwner,visibility"))
@@ -314,6 +332,7 @@ def main():
     t.add_argument("--base", help="what to compare with; else the open pull request's base, else origin/main")
     t.set_defaults(run=take)
     s = sub.add_parser("publish")
+    s.add_argument("names", nargs="*", help="the pictures to show, in this order; else all of them")
     s.add_argument("--trailer", help="a last line for the two commits, such as Co-Authored-By: ...")
     s.set_defaults(run=publish)
     for q in (t, s):
