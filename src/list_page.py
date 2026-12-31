@@ -438,10 +438,16 @@ class ListPage(QWidget):
     def tick(self, i):
         self.hero.set_walkers([self.hub.look(p, "walk", i, 56) for p in self.hub.shop.out()[:6]])
         if not i:
-            self.todo.new_day()
+            self.new_day()
+
+    def new_day(self):
+        """The day that was closed is over: the list is back."""
+        if self.todo.new_day() and self.closing:
+            self.closing = False
+            self.rebuild()
 
     def showEvent(self, e):
-        self.todo.new_day()
+        self.new_day()
         if not e.spontaneous():
             self.rebuild()
         super().showEvent(e)
