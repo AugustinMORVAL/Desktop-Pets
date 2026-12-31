@@ -1614,6 +1614,10 @@ class AddPage(QWidget):
     def load(self, path):
         self.drop_draft()
         self.failure = None
+        self.add_btn.setEnabled(False)  # until this one is cut
+        self.cancel_btn.setEnabled(False)
+        if self.from_file:  # the species was in the file before, not this one's
+            self.species.setEditText("")
         self.say("")
         self.pic.setPixmap(QPixmap())
         self.pic.setText("Cutting the sheet into frames…")
@@ -1720,6 +1724,7 @@ class AddPage(QWidget):
 
     def reset(self):
         self.drop_draft()
+        self.from_file = False
         self.poll.stop()
         self.say("")
         self.pic.setPixmap(QPixmap())
