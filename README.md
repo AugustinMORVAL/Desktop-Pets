@@ -46,7 +46,7 @@ they never steal keyboard focus. They try to make the day a little easier; nothi
 - **Make your own pet:** describe an animal or character (or add a photo), and the app hands a
   ready-made prompt to ChatGPT, Gemini or Copilot. Drop in the image it draws and your new pet
   starts walking.
-- **Easy updates:** the app tells you when a new version is out (one click on Windows).
+- **Easy updates:** the app tells you when a new version is out, and installs it in one click.
 
 ## Install
 

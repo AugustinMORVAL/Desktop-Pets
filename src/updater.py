@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import ssl
 import subprocess
 import sys
@@ -24,6 +25,19 @@ TIMEOUT = 5  # seconds, for the check; a download allows longer between chunks
 ASSETS = {"win": "DesktopPets-Setup.exe", "mac": "DesktopPets-mac.dmg"}
 MAC_CERTS = "/etc/ssl/cert.pem"  # every Mac has it
 SILENT = ("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART")  # Inno Setup: no questions; it closes and relaunches the app
+MAC_APP = "DesktopPets.app"  # its name in the disk image
+# app, new, old, pid: once the app has quit, puts the new one in its place (or the old one back) and opens it.
+# An app that hasn't quit after a minute is left alone.
+MAC_SWAP = """
+app=$1 new=$2 old=$3 pid=$4 tries=0
+while kill -0 "$pid" 2>/dev/null; do
+  tries=$((tries + 1))
+  [ "$tries" -gt 120 ] && exit 1
+  sleep 0.5
+done
+[ -d "$new" ] && mv "$app" "$old" && { mv "$new" "$app" || mv "$old" "$app"; }
+open "$app"
+"""
 
 
 @dataclass(frozen=True)
@@ -101,12 +115,27 @@ def check(current=__version__, repo=REPO, fetch=http_get, platform=sys.platform)
     return release if release and is_newer(release.version, current) else None
 
 
-def can_self_install(release=None, platform=sys.platform, frozen=None):
-    """Whether "Update now" downloads and runs the installer: only the built Windows app, from a release that
-    has its installer. Elsewhere (a Mac, or running from source) it opens the release page instead."""
+def installed_app(executable=None):
+    """The .app this runs from (X.app/Contents/MacOS/x), or None."""
+    parents = Path(executable or sys.executable).parents
+    return parents[2] if len(parents) > 2 and parents[2].suffix == ".app" else None
+
+
+def replaceable(app):
+    """Whether the app can be swapped where it is: not run from the disk image, nor from the read-only copy macOS
+    makes of an app that was never moved out of Downloads."""
+    return bool(app) and "/AppTranslocation/" not in str(app) and os.access(app.parent, os.W_OK) and os.access(app, os.W_OK)
+
+
+def can_self_install(release=None, platform=sys.platform, frozen=None, app=None):
+    """Whether "Update now" downloads and installs: only the built app, from a release that has this platform's
+    installer, and on a Mac only where the app can be replaced. Elsewhere it opens the release page instead."""
     if frozen is None:
         frozen = getattr(sys, "frozen", False)
-    return bool(frozen) and platform_key(platform) == "win" and (release is None or bool(release.asset_url))
+    if not frozen or (release is not None and not release.asset_url):
+        return False
+    key = platform_key(platform)
+    return key == "win" or (key == "mac" and replaceable(app or installed_app()))
 
 
 def open_download(url):
@@ -140,13 +169,48 @@ def download(release, progress=None, opener=open_download, folder=None):
         return None
 
 
-def launch_installer(path, popen=subprocess.Popen):
-    """Starts the installer on its own, so it outlives the app it is about to replace. True if it started."""
-    flags = 0
-    if os.name == "nt":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+def prepare(path, platform=sys.platform, app=None, run=subprocess.run):
+    """Gets a download ready while the app still runs; slow, so not on the Qt thread. On a Mac: copies the new app
+    out of the disk image, next to the installed one, and checks its signature. Returns what launch_installer takes,
+    or None if anything went wrong."""
+    if not path or platform_key(platform) != "mac":
+        return path
+    app = app or installed_app()
+    new = app.with_name(f".{app.stem}-new.app")
+    mount = tempfile.mkdtemp(prefix="desktop-pets-mount-")
+
+    def do(*cmd):
+        run(cmd, check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
     try:
-        popen([str(path), *SILENT], creationflags=flags, close_fds=True)
+        shutil.rmtree(new, ignore_errors=True)  # left by an update that didn't finish
+        do("/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount, str(path))
+        try:
+            do("/usr/bin/ditto", f"{mount}/{MAC_APP}", str(new))
+        finally:
+            run(("/usr/bin/hdiutil", "detach", "-force", mount), capture_output=True)
+        do("/usr/bin/codesign", "--verify", "--deep", "--strict", str(new))
+        return new
+    except Exception:
+        shutil.rmtree(new, ignore_errors=True)
+        return None
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+
+def launch_installer(path, popen=subprocess.Popen, platform=sys.platform, app=None):
+    """Starts the installer on its own, so it outlives the app it is about to replace. True if it started."""
+    options = {}
+    try:
+        if platform_key(platform) == "mac":
+            app = app or installed_app()
+            old = Path(tempfile.mkdtemp(prefix="desktop-pets-old-")) / app.name  # macOS clears its temp folder
+            cmd = ["/bin/sh", "-c", MAC_SWAP, "sh", str(app), str(path), str(old), str(os.getpid())]
+            options["start_new_session"] = True
+        else:
+            cmd = [str(path), *SILENT]
+            if os.name == "nt":
+                options["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        popen(cmd, close_fds=True, **options)
         return True
     except OSError:
         return False

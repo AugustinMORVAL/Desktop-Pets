@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import subprocess
 import sys
 
 import pytest
@@ -85,12 +86,19 @@ def test_digest_is_kept_for_checking_the_download():
     assert updater.check("0.1.0", "o/r", answer(assets=assets), "win32").sha256 == "abc"
 
 
-def test_only_the_built_windows_app_installs_itself():
+def test_only_the_built_app_installs_itself(tmp_path):
     with_exe = Release("1.0.0", "p", "u", "DesktopPets-Setup.exe")
     without = Release("1.0.0", "p", None, None)
     assert updater.can_self_install(with_exe, "win32", frozen=True)
     assert not updater.can_self_install(with_exe, "win32", frozen=False)  # running from source
-    assert not updater.can_self_install(with_exe, "darwin", frozen=True)  # Mac: the release page
+    app = tmp_path / "DesktopPets.app"
+    app.mkdir()
+    assert updater.can_self_install(with_exe, "darwin", frozen=True, app=app)
+    assert not updater.can_self_install(with_exe, "darwin", frozen=False, app=app)
+    assert not updater.can_self_install(without, "darwin", frozen=True, app=app)
+    assert not updater.can_self_install(with_exe, "darwin", frozen=True, app=tmp_path / "AppTranslocation" / "x.app")
+    assert updater.installed_app(app / "Contents" / "MacOS" / "DesktopPets") == app
+    assert updater.installed_app("/usr/bin/python3") is None
     assert not updater.can_self_install(with_exe, "linux", frozen=True)
     assert not updater.can_self_install(without, "win32", frozen=True)
 
@@ -126,14 +134,55 @@ def test_a_broken_download_leaves_nothing(tmp_path):
 
 def test_the_installer_runs_silently_on_its_own(tmp_path):
     calls = []
-    assert updater.launch_installer(tmp_path / "setup.exe", lambda cmd, **kw: calls.append((cmd, kw)))
+    assert updater.launch_installer(tmp_path / "setup.exe", lambda cmd, **kw: calls.append((cmd, kw)), "win32")
     cmd, kw = calls[0]
     assert cmd == [str(tmp_path / "setup.exe"), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
     assert kw["close_fds"]
 
     def refuse(cmd, **kw):
         raise OSError("blocked")
-    assert updater.launch_installer(tmp_path / "setup.exe", refuse) is False
+    assert updater.launch_installer(tmp_path / "setup.exe", refuse, "win32") is False
+    assert updater.prepare(tmp_path / "setup.exe", "win32") == tmp_path / "setup.exe"  # nothing to unpack
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="disk images and .app bundles")
+@pytest.mark.parametrize("signed", [True, False])
+def test_on_a_mac_the_new_app_takes_the_old_ones_place(tmp_path, signed):
+    def bundle(folder, text):
+        exe = folder / "DesktopPets.app" / "Contents" / "MacOS" / "DesktopPets"
+        exe.parent.mkdir(parents=True)
+        exe.write_text(f"#!/bin/sh\necho {text}\n")
+        exe.chmod(0o755)
+        (exe.parents[1] / "Info.plist").write_text(
+            '<?xml version="1.0"?><plist version="1.0"><dict>'
+            "<key>CFBundleExecutable</key><string>DesktopPets</string>"
+            "<key>CFBundleIdentifier</key><string>test.desktoppets</string></dict></plist>")
+        return exe.parents[2]
+    app, new = bundle(tmp_path / "it's installed", "old"), bundle(tmp_path / "image", "new")
+    if signed:
+        subprocess.run(["codesign", "--force", "--sign", "-", new], check=True, capture_output=True)
+    dmg = tmp_path / "DesktopPets-mac.dmg"
+    subprocess.run(["hdiutil", "create", "-srcfolder", new.parent, dmg], check=True, capture_output=True)
+    inside = app / "Contents" / "MacOS" / "DesktopPets"
+
+    def alone():
+        return [p.name for p in app.parent.iterdir()] == [app.name]
+    ready = updater.prepare(dmg, app=app)
+    assert "old" in inside.read_text() and not dmg.exists()  # nothing is replaced while the app runs
+    if not signed:
+        assert ready is None and alone()
+        return
+    calls = []
+    assert updater.launch_installer(ready, lambda cmd, **kw: calls.append((cmd, kw)), app=app)
+    cmd, kw = calls[0]
+    assert kw["start_new_session"]
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    swap = [*cmd[:2], cmd[2].replace('open "$app"', 'echo open "$app"'), *cmd[3:-1], str(gone.pid)]
+    for _ in range(2):  # the second time there is no new app: the installed one stays, and still opens
+        out = subprocess.run(swap, check=True, capture_output=True, text=True)
+        assert out.stdout.strip() == f"open {app}"
+        assert "new" in inside.read_text() and alone()
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the Mac's certificate file")

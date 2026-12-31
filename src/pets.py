@@ -1803,8 +1803,8 @@ class QtStage:
 
 class Updates(QObject):
     """Looks for a newer release in a background thread, a few seconds after launch and then once a day (unless
-    the user turned that off), and installs it when asked: the built Windows app downloads the installer and runs
-    it silently, which closes and reopens the app; elsewhere the release page opens in the browser.
+    the user turned that off), and installs it when asked: the built app downloads the new version and
+    puts it in its place, which closes and reopens the app; from source the release page opens in the browser.
     Its listeners (subscribe) run on the Qt thread whenever what it knows changes; announce(release) runs once
     per new version, for the tray's notification."""
     FIRST, EVERY = 5_000, 24 * 3600 * 1000  # ms
@@ -1912,7 +1912,7 @@ class Updates(QObject):
 
         def progress(done, total):
             self.got = (done, total)
-        self.run(lambda: updater.download(r, progress, self.opener), self.downloaded)
+        self.run(lambda: updater.prepare(updater.download(r, progress, self.opener)), self.downloaded)
         self.changed(f"Downloading version {r.version}…")
 
     def downloaded(self, path):
@@ -1920,7 +1920,7 @@ class Updates(QObject):
             self.changed("Installing… Desktop Pets closes now and reopens by itself in a moment.")
             QTimer.singleShot(500, self, self.quit)
         else:
-            self.changed("Couldn't download the update. Try again later, or get it from the website.")
+            self.changed("Couldn't install the update. Try again later, or get it from the website.")
 
 
 NEWS, WAITS = "#ff5c5c", "#ffc35c"  # the dot on the tray's icon: something new from friends; else a reminder waits, calmly

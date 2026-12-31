@@ -9,15 +9,16 @@ description: Work on or test Desktop Pets' in-app updater: the GitHub release ch
 - **`src/updater.py`** has no Qt and uses only the standard library (ADR 0001; `tests/test_qt_free.py` enforces it).
   - `check()` and `latest_release()` read `https://api.github.com/repos/{REPO}/releases/latest`. They skip drafts, pre-releases and non-`X.Y.Z` tags, and return `None` on any failure. They must never raise.
   - `is_newer()` compares versions. `platform_key()` and `ASSETS` choose `DesktopPets-Setup.exe` or `DesktopPets-mac.dmg`.
-  - `can_self_install()` is true only for a frozen Windows build when the release has the installer.
+  - `can_self_install()` is true only for a frozen build when the release has the installer. On a Mac the `.app` must also be replaceable: not run from the disk image or a translocated copy.
+  - `prepare()` (Mac) copies the new `.app` out of the disk image to `.DesktopPets-new.app` beside the installed one and checks its signature, while the app still runs.
   - `download()` writes to a temp folder with progress, and deletes the file if it is incomplete or its sha256 doesn't match GitHub's digest.
-  - `launch_installer()` runs the installer with `SILENT` (`/SILENT /SUPPRESSMSGBOXES /NORESTART`), detached.
+  - `launch_installer()` runs the installer with `SILENT` (`/SILENT /SUPPRESSMSGBOXES /NORESTART`), detached. On a Mac it runs `MAC_SWAP` instead: wait for the app to quit, swap the bundles (or put the old one back), reopen.
   - Network functions are passed in (`fetch=`, `opener=`, `popen=`), and tests use fakes.
 - **`src/pets.py`, `class Updates(QObject)`**:
   - Checks run in a daemon thread. A 150 ms QTimer moves the results onto the Qt thread. Never touch widgets from the worker thread.
   - It checks 5 s after launch, then every 24 h, while QSettings `updates/auto` is on (the default).
   - It announces each version once (`updates/announced`).
-  - `install()`: on a frozen Windows build it downloads, launches the installer and quits about 500 ms later; the installer relaunches the app. Anywhere else it opens the release page.
+  - `install()`: on a frozen build it downloads, prepares, launches the installer and quits about 500 ms later; the installer relaunches the app. Anywhere else it opens the release page.
 - **UI**:
   - `src/hub.py` Settings → General → "Updates" group (`updates_group()`, `show_update()`): version, status, Check now, Update now and the auto switch.
   - The Windows tray menu gets "Update to vX.Y.Z".
