@@ -1,13 +1,13 @@
-"""The window of the little game a finished focus opens: a room going by, a pet, and what it jumps over.
+"""The window of the little game of the break: a room going by, a pet that strolls or runs, and what is in its way.
 The rules are jump_game.py's; when it may be played is focus.py's."""
 import math
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from catalogue import title_of
-from jump_game import HANGS, PET_X, SLOWEST, WIDTH, JumpGame
+from jump_game import HANGS, PET_X, SLOWEST, WIDTH, JumpGame, first_mode
 from pet_life import SCREEN_FPS, card_frame
 from pixel_art import (BED, BED_DARK, BED_LIGHT, DONE, FLEECE, FLEECE_DARK, HEART, LINE, PAW, PINK, PINK_LIGHT, PX, blow_up,
                        grid_image, outlined, oval, stamp, tag, words)
@@ -17,6 +17,8 @@ WAINSCOT, SKIRTING, FLOOR, FEET = 66, 97, 102, 121  # from the top: where each b
 PET_H = 104
 FAR = 0.35      # how fast the wall goes by, against the floor
 AGAIN = 0.6     # s after a bump before a press starts again: the last jump was often just too late
+HINT = 6        # s the first words of a stroll stay
+KIND = ("That was a lovely run.", "Nicely done.", "That was fun.", "What good company.")  # at the end of a run
 
 WALL, WALL_STRIPE = QColor("#f6dfbd"), QColor("#f1d4ab")
 WOOD, WOOD_LIGHT, WOOD_DARK = QColor("#c58a5a"), QColor("#d59d6c"), QColor("#a56f45")
@@ -185,18 +187,57 @@ def floor(qp):
 
 
 # ---------------------------------------------------------------- the window
+class ModeButton(QAbstractButton):
+    """Stroll or Run, on a shop tag. The arrow keys pick one; Space, Enter or a click starts it."""
+    W, H = 70, 20
+
+    def __init__(self, game, mode, x):
+        super().__init__(game, text=mode.capitalize(), checkable=True, autoExclusive=True)
+        self.mode = mode
+        self.setGeometry(x * PX, 50 * PX, self.W * PX, self.H * PX)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def focusInEvent(self, e):
+        self.setChecked(True)
+        super().focusInEvent(e)
+
+    def enterEvent(self, _):
+        self.update()
+
+    def leaveEvent(self, _):
+        self.update()
+
+    def paintEvent(self, _):
+        im = grid_image(self.W, self.H)
+        art = QPainter(im)
+        tag(art, 0, 0, self.W, self.H)
+        if self.isChecked() or self.underMouse():
+            art.fillRect(2, 2, self.W - 4, self.H - 4, DONE if self.isChecked() else FLEECE_DARK)
+        if self.isChecked():
+            stamp(art, PAW, 7, 7, LINE)
+        art.end()
+        qp = QPainter(self)
+        blow_up(qp, im)
+        words(qp, 0, 0, self.W, self.H, self.text(), 16)
+        qp.end()
+
+
 class GameWindow(QWidget):
     """Shows itself while focus.playing. look(pet, anim, i, height) gives a pixmap; shown(widget) is called once
-    it is up, to bring it in front."""
+    it is up, to bring it in front. The only writer of the key `focus/game`: how they played last, "stroll" or "run"."""
 
-    def __init__(self, focus, look, icon=None, shown=lambda w: None):
+    def __init__(self, focus, look, prefs, icon=None, shown=lambda w: None):
         super().__init__(None, Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
         if icon:
             self.setWindowIcon(icon)
         self.setFixedSize(WIDTH * PX, HEIGHT * PX)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.focus, self.look, self.shown = focus, look, shown
+        self.focus, self.look, self.prefs, self.shown = focus, look, prefs, shown
         self.game = JumpGame()
+        self.modes = [ModeButton(self, "stroll", 88), ModeButton(self, "run", 162)]
+        for b in self.modes:
+            b.toggled.connect(lambda on, mode=b.mode: on and self.choose(mode))
+            b.clicked.connect(self.press)
         self.pet, self.paused, self.record = None, False, False
         self.puff = None  # (how far it had run, how high it was) at its second jump
         self.since = 0.0  # s since the game's state changed
@@ -217,12 +258,18 @@ class GameWindow(QWidget):
         if self.focus.playing and not self.isVisible():
             self.pet = self.focus.pet
             self.setWindowTitle(f"A break with {title_of(self.pet)}")
-            self.game.reset()
+            self.game.slow = self.focus.shop.less_motion
+            mode = first_mode(self.prefs.value("focus/game"), self.focus.best, self.game.slow)
+            self.choose(mode)
+            for b in self.modes:
+                b.setChecked(b.mode == mode)
+                b.show()
             self.since, self.paused = 0.0, False
             self.move(QGuiApplication.primaryScreen().availableGeometry().center() - self.rect().center())
             self.show()
             self.raise_()
             self.activateWindow()
+            next(b for b in self.modes if b.isChecked()).setFocus()
             self.shown(self)
             self.clock.start()
             self.timer.start()
@@ -235,13 +282,18 @@ class GameWindow(QWidget):
         self.focus.leave_game()
 
     # ------------------------------------------------------------ playing
+    def choose(self, mode):
+        self.game.stroll = mode == "stroll"
+        self.game.reset()
+        self.update()
+
     def advance(self, dt):
         if self.paused:
             return
         was = self.game.state
         self.game.advance(dt)
         self.since += dt
-        self.legs += dt * SCREEN_FPS["run"] * self.game.speed / SLOWEST * 0.9
+        self.legs += dt * (self.game.speed / 4 if self.game.stroll else SCREEN_FPS["run"] * self.game.speed / SLOWEST * 0.9)
         if was == "running" and self.game.state == "over":
             self.since = 0.0
             self.record = self.focus.score(self.game.score, self.pet)
@@ -254,6 +306,11 @@ class GameWindow(QWidget):
             return
         if self.game.state == "over" and (self.since < AGAIN or not self.focus.can_play()):
             return
+        if self.game.state == "ready":
+            self.prefs.setValue("focus/game", "stroll" if self.game.stroll else "run")
+            self.setFocus()
+            for b in self.modes:
+                b.hide()
         if self.game.state != "running":
             self.since, self.puff = 0.0, None
         jumps = self.game.jumps
@@ -289,18 +346,23 @@ class GameWindow(QWidget):
             return "sit", card_frame("sit", self.since)
         if g.up:
             return "jump", 2 if g.vy > 60 else 3 if g.up > 16 or g.vy > 0 else 4
-        return "run", int(self.legs) % 6
+        return "walk" if g.stroll else "run", int(self.legs) % 6
 
     def message(self):
-        """(what the big tag says, the line under it), or None while running."""
+        """(what the big tag says, the line under it), or None while on the move."""
         g = self.game
         if self.paused:
             return "Paused", "Click to go on"
         if g.state == "ready":
-            return "Space or click to jump", "Once more in the air to go higher"
+            return "Stroll or run?", ("A quiet walk. No score, no hurry." if g.stroll
+                                      else "Space or click to jump, twice to go higher.")
         if g.state == "over":
-            more = "Space or click to play again" if self.focus.can_play() else "Break's over. Focus again to play!"
-            return (f"New best: {g.score}!" if self.record else f"{g.score}  ·  best {self.focus.best}"), more
+            more = "Space or click to go again" if self.focus.can_play() else "The break is over. No hurry."
+            if self.record:
+                return f"New best: {g.score}!", more
+            return KIND[g.score % len(KIND)], f"{g.score}, best {self.focus.best}.  {more}"
+        if g.stroll and self.since < HINT:
+            return "Take your time", "Space or click to hop. Esc to stop."
         return None
 
     def paintEvent(self, _):
@@ -329,7 +391,7 @@ class GameWindow(QWidget):
             for k in (-2, -1, 0, 1, 2):
                 qp.fillRect(round(PET_X - gone + k * (4 + gone / 12)), round(FEET - self.puff[1] + abs(k) - gone / 20), 3, 2,
                             QColor(255, 241, 216, round(230 * (1 - gone / 70))))
-        if g.state == "running" and not g.up:  # dust behind its feet
+        if g.state == "running" and not g.up and not g.stroll:  # dust behind its feet
             for k in range(3):
                 age = (self.legs / 6 + k / 3) % 1
                 qp.fillRect(round(PET_X - 16 - 14 * age), round(FEET - 1 - 4 * age), 2, 2,
@@ -351,13 +413,13 @@ class GameWindow(QWidget):
         art = QPainter(over)
         says = self.message()
         if says:
-            wide = 150
-            place = (WIDTH // 2 - wide // 2, 34, wide, 32)
+            wide, y = (144, 14) if self.game.state == "ready" else (160, 34)  # over Stroll and Run
+            place = (WIDTH // 2 - wide // 2, y, wide, 32)
             tag(art, *place)
             if self.game.state == "over" and self.record:
                 for k, x in enumerate((place[0] - 12, place[0] + wide + 5)):
                     outlined(art, HEART, x, round(46 + 2 * math.sin(self.since * 5 + k * 2)), PINK, PINK_LIGHT)
-        if self.game.state == "running":
+        if self.game.state == "running" and not self.game.stroll:
             tag(art, WIDTH - 46, 6, 40, 14)
         art.end()
         blow_up(qp, over)
@@ -365,5 +427,5 @@ class GameWindow(QWidget):
             x, y, w, _ = place
             words(qp, x, y + 3, w, 15, says[0], 18)
             words(qp, x, y + 17, w, 11, says[1], 13, WOOD_DARK)
-        if self.game.state == "running":
+        if self.game.state == "running" and not self.game.stroll:
             words(qp, WIDTH - 46, 6, 40, 14, str(self.game.score), 16)

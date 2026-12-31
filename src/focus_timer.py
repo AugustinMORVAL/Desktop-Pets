@@ -79,7 +79,9 @@ def bed_front():
 
 class Cushion(QWidget):
     """Shows itself while there is a session, and once time is up until you play or put it away. Drag it anywhere.
-    look(pet, anim, i, height) gives a pixmap; shown(widget) is called each time it appears."""
+    look(pet, anim, i, height) gives a pixmap; shown(widget) is called each time it appears. In the break, offer() asks
+    in `bubble` what they would like."""
+    bubble, offer = None, staticmethod(lambda: None)  # set by build_tray
 
     def __init__(self, focus, look, prefs, shown=lambda w: None):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
@@ -146,7 +148,7 @@ class Cushion(QWidget):
     def words(self):
         f = self.focus
         if f.state == "done":
-            return "Well done!" if self.cheering() < 3 else "Let's play!"
+            return "Well done!" if self.cheering() < 3 else "Take a break"
         if self.sure.isActive():
             return "Stop?"
         return f"{f.minutes_left()} min"
@@ -163,7 +165,8 @@ class Cushion(QWidget):
 
     def update_if_changed(self):
         """Repaints only when something looks different: most of the time, nothing does."""
-        now = (self.focus.pet, self.sprite(), self.words(), self.zeds(), round(self.focus.progress() * PAWS * len(PAW[0])))
+        now = (self.focus.pet, self.focus.stepped_down, self.sprite(), self.words(), self.zeds(),
+               round(self.focus.progress() * PAWS * len(PAW[0])))
         if now != self.drawn:
             self.drawn = now
             self.update()
@@ -172,7 +175,7 @@ class Cushion(QWidget):
         state = self.focus.state
         qp = QPainter(self)
         blow_up(qp, self.back, PX)
-        if self.focus.pet:
+        if self.focus.pet and not self.focus.stepped_down:
             pm = self.look(self.focus.pet, *self.sprite(), PET_H)
             w, h = pm.width() / pm.devicePixelRatio(), pm.height() / pm.devicePixelRatio()
             k = min(1.0, W / max(1, w))
@@ -185,7 +188,8 @@ class Cushion(QWidget):
         self.paint_paws(art)
         tag(art, *self.tag(), strings=2)
         if state == "done":
-            self.paint_hearts(art)
+            if not self.focus.stepped_down:  # nothing drifting up beside an exercise
+                self.paint_hearts(art)
         elif self.focus.pet:
             for i in range(self.zeds()):
                 outlined(art, ZED, 60 + 8 * i, 22 - 9 * i, FLEECE)
@@ -206,7 +210,7 @@ class Cushion(QWidget):
             stamp(qp, PAW, x, y, DONE, columns=max(0, done - i * wide))
 
     def tag(self):
-        wide = 58 if self.focus.state == "done" else 42
+        wide = 66 if self.focus.state == "done" else 42
         return 46 - wide // 2, 85, wide, 15
 
     def paint_hearts(self, qp):
@@ -227,6 +231,20 @@ class Cushion(QWidget):
         c = CROSS.center()
         for k in (-1, 1):
             qp.drawLine(c + QPointF(-3.5, -3.5 * k), c + QPointF(3.5, 3.5 * k))
+
+    # ------------------------------------------------------------ its bubble
+    def head(self):
+        """Where the bubble goes, as Pet.head."""
+        g = self.geometry()
+        return g.center().x(), g.top() + round(16 * PX), g.bottom()
+
+    def moveEvent(self, _):
+        if self.bubble and self.bubble.over is self:
+            self.bubble.follow()
+
+    def hideEvent(self, _):
+        if self.bubble:
+            self.bubble.leave(self)
 
     # ------------------------------------------------------------ mouse
     def enterEvent(self, _):
@@ -261,4 +279,4 @@ class Cushion(QWidget):
                 self.sure.start()
                 self.update()
         elif self.focus.state == "done":
-            self.focus.play()
+            self.offer()

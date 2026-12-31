@@ -15,13 +15,16 @@ GRAVITY = 2600
 # ---------------------------------------------------------------- steps: what a pet can be doing
 @dataclass(frozen=True)
 class Pose:
-    """Frames of `anim` played once, or looped for `hold` seconds. A firm pose is never cut by curiosity."""
+    """Frames of `anim` played once, or looped for `hold` seconds. A firm pose is never cut by curiosity.
+    says: in the pet's bubble meanwhile. turn: it faces the other way first."""
     anim: str
     frames: tuple[int, ...]
     fps: float
     hold: float | None = None
     posture: Posture | None = None  # set once played
     firm: bool = False
+    says: str = ""
+    turn: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,18 @@ def breath(t):
     if t < BREATH_IN + BREATH_TOP:
         return ease(NEARLY, 1.0, (t - BREATH_IN) / BREATH_TOP), "…a little more"
     return ease(1.0, EMPTY, (t - BREATH_IN - BREATH_TOP) / BREATH_OUT), "…and slowly out"
+
+
+# Stretch with me: a word first, then one long stretch of the pet for each line. Gentle ones, that can all be done sitting.
+STRETCH_FIRST = "Let's stretch. Only what feels good."
+STRETCHES = ("Lift your shoulders, then let them drop.", "Tilt your head a little, one side, then the other.",
+             "Open your hands wide, then let go.", "Reach up as high as you like, sitting or standing.")
+STRETCH_SLOWLY = Pose("stretch", (0, 1) + (2,) * 8 + (3,) * 8 + (4, 5, 5, 5), 2)  # 11 s, most of them held
+
+# Look away: the pet goes to the edge of its screen and is back when the eyes have had their rest
+LOOK_FAR = "Look at something far away, for 20 seconds. I'll tell you when."
+LOOK_AWAY = 20.0  # s, from when it has said so
+TRIP = 7.0        # s it takes at most each way, however wide the screen
 
 
 # How lively pets are: what each thing they may choose weighs, against "balanced"
@@ -266,7 +281,7 @@ class PointerUp:
 
 @dataclass(frozen=True)
 class Command:
-    kind: Literal["call", "treat", "play", "nap", "breathe", "sit"]
+    kind: Literal["call", "treat", "play", "nap", "breathe", "stretch", "look_away", "turn_away", "sit"]
 
 
 @dataclass(frozen=True)
@@ -293,7 +308,7 @@ class Frame:
     window: tuple[int, int, int, int]  # x, y, w, h in logical px
     particles: tuple[Particle, ...]
     swell: float = 1.0                 # the sprite's size, around its feet: breathing
-    says: str = ""                     # when to breathe in and out
+    says: str = ""                     # what goes in its bubble, during an exercise
 
 
 RANGE6 = (0, 1, 2, 3, 4, 5)
@@ -351,7 +366,8 @@ class PetLife:
 
         self.queue = self.land_steps(Routine("stand")).steps
         self.swell = 1.0
-        self.breathed = False  # whether the last Breathe went on to its end
+        self.last = None    # the end of the exercise asked for last (exercise)
+        self.whole = False  # whether it got there
         if pace in RESTFUL:  # no dropping in: already there
             self.y, self.airborne, self.queue, self.cur = self.ground_at(self.x), False, [], ("idle", 0)
 
@@ -399,7 +415,8 @@ class PetLife:
                 self.press_pos = None
             case Command(kind):
                 {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap,
-                 "breathe": self.breathe, "sit": self.sit}[kind]()
+                 "breathe": self.breathe, "stretch": self.stretch, "look_away": self.look_away,
+                 "turn_away": self.turn_away, "sit": self.sit}[kind]()
             case Configure(size, chase, pace):
                 if size is not None:
                     self.set_size(size)
@@ -411,11 +428,12 @@ class PetLife:
 
     def frame(self):
         x, y = self.window_pos()
+        s = self.step
         return Frame(self.override or self.cur, self.facing, (x, y, self.sw, self.sh + self.margin),
                      tuple(Particle(p["text"], p["rgb"], max(0.0, 1 - p["age"] / p["life"]), p["size"],
                                     self.sw / 2 + p["x"], self.margin + self.sh + p["y"])
                            for p in self.particles),
-                     self.swell, breath(self.step_t)[1] if isinstance(self.step, Breathe) else "")
+                     self.swell, breath(self.step_t)[1] if isinstance(s, Breathe) else s.says if isinstance(s, Pose) else "")
 
     def tick_ms(self):
         """How soon the next tick is needed. Drifting particles (a sleeper's z's) look fine at the slow rate;
@@ -429,16 +447,16 @@ class PetLife:
         return SLOW
 
     def chases(self):
-        return self.chase_enabled and self.pace not in ("calm", *RESTFUL) and not self.breathing()
+        return self.chase_enabled and self.pace not in ("calm", *RESTFUL) and not self.exercising()
 
-    def breathing(self):
-        """Breathing with the user, or about to."""
-        return any(isinstance(s, Breathe) for s in (self.step, *self.queue))
+    def exercising(self):
+        """Breathing, stretching or looking away with the user, or about to."""
+        return bool(self.queue) and self.queue[-1] is self.last
 
     def set_pace(self, pace):
         was, self.pace = self.pace, pace
-        if self.held or self.breathing():
-            return  # drop() plans what comes next; a breath is never cut short
+        if self.held or self.exercising():
+            return  # drop() plans what comes next; an exercise is never cut short
         if ASLEEP in (was, pace):
             wake = lambda r: self.idle_steps(self.stretch_steps(r))  # noqa: E731
             self.interrupt(self.land_steps if self.airborne else self.choose() if pace == ASLEEP else wake)
@@ -643,6 +661,8 @@ class PetLife:
         self.frame_t = 0.0
         self.hit_wall = False
         match s:
+            case Pose(turn=True):
+                self.facing = -self.facing
             case Move(face="target", to=to) if to is not None:
                 self.facing = 1 if to > self.x else -1
             case Move(face="random"):
@@ -750,7 +770,6 @@ class PetLife:
 
         if done:
             self.posture = posture_of(s) or self.posture
-            self.breathed = self.breathed or isinstance(s, Breathe)
             self.step = None
 
     def physics(self, dt):
@@ -868,7 +887,7 @@ class PetLife:
         self.queue = self.idle_steps(self.land_steps(Routine("stand"))).steps
 
     def on_click(self):
-        if self.breathing():
+        if self.exercising():
             self.sit()
             return
         now = self.t
@@ -916,15 +935,56 @@ class PetLife:
         if not self.airborne and not self.held:
             self.interrupt(self.chase_steps)
 
-    def breathe(self):
-        """Breathe with the user for about a minute; a pet in the air or in hand lands first."""
-        if self.held:
-            self.drop()
-        self.breathed = False
-        self.sit(Breathe())
-
-    def sit(self, *first):
+    def sit(self):
         """Sit for a moment, whatever it was doing: the quiet way to end anything it was asked."""
         if not self.held:
-            self.interrupt(lambda r: (self.land_steps(r) if self.airborne else r).do(
-                "sit", *first, Pose("sit", (5,), 2, hold=4)))
+            self.interrupt(lambda r: self.sit_a_moment(self.land_steps(r) if self.airborne else r))
+
+    def sit_a_moment(self, r):
+        return r.do("sit", Pose("sit", (5,), 2, hold=4))
+
+    # ------------------------------------------------------------ exercises: something it does with the user
+    def exercise(self, plan):
+        """plan(routine), then its end. Whatever else the pet is asked replaces the queue: cut short, it never gets to the
+        end. In the air or in hand, the pet lands first."""
+        if self.held:
+            self.drop()
+        self.whole = False
+
+        def end(r):
+            self.whole = True
+            return self.sit_a_moment(r)
+        self.interrupt(lambda r: plan(self.land_steps(r) if self.airborne else r).defer(end))
+        self.last = self.queue[-1]
+
+    def breathe(self):
+        self.exercise(lambda r: r.do("sit", Breathe()))
+
+    def stretch(self):
+        self.exercise(lambda r: r.do("stand", Pose("idle", (0,), 2, hold=5, says=STRETCH_FIRST),
+                                     *(replace(STRETCH_SLOWLY, says=line) for line in STRETCHES)))
+
+    def look_away(self):
+        """To the nearest edge of its screen, a rest there, and back; then two hops, for whoever looks elsewhere."""
+        def plan(r):
+            g = next((g for g in self.screens() if g.left <= self.x <= g.right), self.world.primary)
+            half = self.sw * 0.35
+            home, edge = self.x, min(g.left + half, g.right - half, key=lambda e: abs(e - self.x))
+            far = abs(edge - home) / self.scale
+            speed = max(WALK, far / TRIP)
+            gait, usual = ("walk", WALK) if speed < 2 * WALK else ("run", RUN)
+            go = Move(gait, SCREEN_FPS[gait] * speed / usual, speed, to=edge)
+            r.do("stand", Pose("idle", (0,), 2, hold=5, says=LOOK_FAR), go)
+            r.do("sit", Pose("sit", (5,), 2, hold=LOOK_AWAY - 2 * far / speed - 3.5))  # 3.5 s: down, up, hops
+            r.do("stand", replace(go, to=home))
+            for _ in range(2):
+                self.jump_steps(r, 0, -self.k(750))
+            return r
+        self.exercise(plan)
+
+    def turn_away(self):
+        """Look away with less motion: it turns its back, lies down, and stretches when it is time."""
+        turn = Pose("idle", (0,), 2, hold=0.5, turn=True)
+        self.exercise(lambda r: self.stretch_steps(
+            r.do("stand", Pose("idle", (0,), 2, hold=5, says=LOOK_FAR), turn)
+            .do("lie", Pose("sleep", (3, 4, 5, 4), 0.9, hold=LOOK_AWAY - 6.5)).do("stand", turn)))

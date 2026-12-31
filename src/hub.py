@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDi
 from shiboken6 import isValid
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
+from exercises import EXERCISES
 from focus import LENGTHS
 from market import MarketError, origin
 from pet_file import is_pet_file, load as load_pet_file
@@ -1781,6 +1782,35 @@ def segments(page, options, slot):
     return seg, buttons
 
 
+class BreakRow(QFrame):
+    """The row that starts an exercise (exercises.py), or stops the one going on."""
+
+    def __init__(self, exercises):
+        super().__init__(objectName="group")
+        self.exercises = exercises
+        self.starts = {k: button(e.short, "ghost", lambda _=False, k=k: self.clicked(k)) for k, e in EXERCISES.items()}
+        row = setting("Take a break", "-", *self.starts.values())
+        self.line = row.findChild(QLabel, "rowSub")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(row)
+        exercises.subscribe(self.refresh)
+        exercises.shop.subscribe(self.refresh)
+        self.refresh()
+
+    def clicked(self, kind):
+        self.exercises.stop() if self.exercises.pet else self.exercises.start(kind)
+
+    def refresh(self):
+        ex = self.exercises
+        for kind, b in self.starts.items():
+            b.setText("Stop" if kind == ex.kind else EXERCISES[kind].short)
+            b.setEnabled(kind == ex.kind if ex.pet else ex.available())
+        self.line.setText(f"{title_of(ex.pet)} {EXERCISES[ex.kind].doing}" if ex.pet
+                          else "A minute with a pet, or 20 seconds for your eyes. Stop any time." if ex.available()
+                          else "Your pet is asleep on the cushion." if ex.shop.names() else "Add a pet first.")
+
+
 class PlayPage(QWidget):
     # what each tile says, what it asks every pet out to do, and the animation its pet shows
     INTERACTIONS = (("Call", "call", "run"), ("Treat", "treat", "sit"), ("Play", "play", "play"), ("Nap", "nap", "sleep"))
@@ -1812,15 +1842,10 @@ class PlayPage(QWidget):
             hub.focus.subscribe(self.show_focus)
             self.show_focus()
 
-        if hub.breathing:
-            lay.addWidget(label("Take a moment", "section"))
-            box = group()
-            self.breathe_btn = button("Start", "primary", lambda: hub.breathing.toggle())
-            row = setting("Breathe with me", "-", self.breathe_btn)
-            self.breathe_line = row.findChild(QLabel, "rowSub")
-            add_row(box, row)
-            lay.addWidget(box)
-            hub.breathing.subscribe(self.show_breathing)
+        if hub.exercises:
+            lay.addWidget(label("Break", "section"))
+            self.breaks = BreakRow(hub.exercises)
+            lay.addWidget(self.breaks)
 
         lay.addWidget(label("Behaviour", "section"))
         box = group()
@@ -1858,24 +1883,14 @@ class PlayPage(QWidget):
         self.focus_btn.setText("Stop" if on else "Start")
         best = f" Best: {focus.best}, with {title_of(focus.best_pet)}." if focus.best else ""
         self.focus_line.setText(f"{focus.minutes_left()} min left. Your pets are asleep." if on
-                                else "Time's up, well done! Click the cushion to play." if focus.state == "done"
-                                else "Your pets sleep while you focus. Finish, and one of them plays a game with you." + best)
+                                else "Time's up, well done! Click the cushion for a break." if focus.state == "done"
+                                else "Your pets sleep while you focus. Finish, and one of them takes a break with you." + best)
         for b in self.lengths.buttons():
             b.setChecked(b.value == focus.minutes)
             b.setEnabled(not on)
 
-    def show_breathing(self):
-        breathing = self.hub.breathing
-        self.breathe_btn.setText("Stop" if breathing.pet else "Start")
-        self.breathe_btn.setEnabled(breathing.available())
-        self.breathe_line.setText(f"{title_of(breathing.pet)} is breathing with you. Follow along." if breathing.pet
-                                  else "A pet sits down and breathes slowly for about a minute. Breathe along, stop any time."
-                                  if breathing.available() else "Add a pet first.")
-
     def refresh(self):
         shop = self.hub.shop
-        if self.hub.breathing:
-            self.show_breathing()
         self.chase.blockSignals(True)
         self.chase.setChecked(shop.chase)
         self.chase.blockSignals(False)
@@ -2478,10 +2493,10 @@ class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
     def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
-                 desktops=None, focus=None, breathing=None):
+                 desktops=None, focus=None, exercises=None):
         super().__init__(objectName="hub")
         self.focus = focus  # the Focus sessions (focus.py), on the Play page; None: not offered
-        self.breathing = breathing  # Breathe with me (breathing.py), on the Play page too; None: not offered
+        self.exercises = exercises  # what a pet does with you in a break (exercises.py), on the Play page too; None: not offered
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.market = market if market and market.available else None  # None: no marketplace anywhere

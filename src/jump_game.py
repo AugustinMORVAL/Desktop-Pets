@@ -1,4 +1,5 @@
-"""The little game a finished focus opens: a pet runs, you make it jump over what is in the way.
+"""The little game of the break: a pet runs, you make it jump over what is in the way. Or it strolls: nothing speeds up,
+nothing is counted, and it goes on until the user has had enough.
 No Qt here (docs/adr/0001): time comes in through advance(dt). Lengths are squares of the scene's grid."""
 import random
 from dataclasses import dataclass
@@ -24,6 +25,17 @@ UP = {True: 0.9, False: 0.5}     # from the ground to the top of a jump, taken t
 DOWN = {True: 0.65, False: 0.5}  # and back
 SPARE = ((0.5, 1.2), (0.16, 0.55))   # s between landing and the next jump, at the slowest and at the fastest
 
+# a stroll
+STROLL, STROLL_SLOW = 45, 24  # squares a second; slow: with less motion, and no hop of its own
+HOP = 1.2        # s: a slow, round jump, long enough to pass over any of these
+GENTLE = ("yarn", "books", "box", "puddle", "plant")
+APART = (260, 520)  # squares between two things
+
+
+def first_mode(saved, best, less_motion):
+    """"stroll" or "run", as the game opens: what was picked last; else a stroll, unless they already played to run."""
+    return saved if saved in ("stroll", "run") else "run" if best and not less_motion else "stroll"
+
 
 @dataclass
 class Thing:
@@ -42,12 +54,13 @@ class Thing:
 class JumpGame:
     def __init__(self, rng=random):
         self.rng = rng
+        self.stroll = self.slow = False  # set before reset()
         self.reset()
 
     def reset(self):
         self.state = "ready"  # "ready" | "running" | "over"
         self.run = 0.0        # how far the pet has run
-        self.speed = SLOWEST
+        self.speed = SLOWEST if not self.stroll else STROLL_SLOW if self.slow else STROLL
         self.up, self.vy = 0.0, 0.0  # the pet's height and speed upwards
         self.lasts = self.gravity = 0.0  # of the jump going on
         self.jumps = 0        # since it left the ground
@@ -63,7 +76,7 @@ class JumpGame:
 
     def air(self):
         """How long a jump lasts now."""
-        return AIR + (AIR_FAST - AIR) * self.hard
+        return HOP if self.stroll else AIR + (AIR_FAST - AIR) * self.hard
 
     @property
     def score(self):
@@ -93,9 +106,12 @@ class JumpGame:
                 self._step()
 
     def _step(self):
-        self.speed = min(FASTEST, self.speed + RAMP * STEP)
+        if not self.stroll:
+            self.speed = min(FASTEST, self.speed + RAMP * STEP)
         by = self.speed * STEP
         self.run += by
+        if self.stroll and not self.slow and any(0 < t.x + t.width / 2 - PET_X <= self.speed * HOP / 2 for t in self.things):
+            self.asked = EARLY  # it hops over by itself; too late for one, it just brushes past
         if self.asked > 0 and self.up == 0:
             self.lasts = self.air()
             self.gravity = 8 * JUMP_H / self.lasts ** 2
@@ -113,14 +129,19 @@ class JumpGame:
         if self.next_in <= 0:
             kind, self.next = self.next, self._pick()
             self.things.append(Thing(kind, WIDTH))
+            if self.stroll:
+                self.next_in = THINGS[kind][0] + self.rng.uniform(*APART)
+                return
             # always room to land and jump again, whatever the speed; less and less to spare
             low, high = (a + (b - a) * self.hard for a, b in zip(*SPARE))
             self.next_in = THINGS[kind][0] + self.speed * (
                 (DOWN[kind in TWICE] + UP[self.next in TWICE]) * self.air() + self.rng.uniform(low, high))
-        if any(self._bumps(t) for t in self.things):
+        if not self.stroll and any(self._bumps(t) for t in self.things):
             self.state = "over"
 
     def _pick(self):
+        if self.stroll:
+            return self.rng.choice(GENTLE)
         return self.rng.choice([k for k, (_, _, since) in THINGS.items() if self.score >= since])
 
     def _bumps(self, t):

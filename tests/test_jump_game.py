@@ -2,7 +2,8 @@ import random
 
 import pytest
 
-from jump_game import AIR, FASTEST, HANGS, JUMP_H, PET_X, STEP, THINGS, TWICE, UP, JumpGame, Thing
+from jump_game import (AIR, FASTEST, GENTLE, HANGS, JUMP_H, PET_X, STEP, STROLL, STROLL_SLOW, THINGS, TWICE, UP, JumpGame, Thing,
+                       first_mode)
 
 
 def play(seed, seconds, late=0.0):
@@ -130,3 +131,36 @@ def test_a_close_call_is_yours():
     g.press()
     g.things = [Thing("box", PET_X + 9.5)]
     assert not g._bumps(g.things[0])
+
+
+@pytest.mark.parametrize("slow", (False, True))
+def test_a_stroll_never_speeds_up_and_never_ends(slow):
+    g = JumpGame(random.Random(1))
+    g.stroll, g.slow = True, slow
+    g.reset()
+    g.press()
+    seen, over, hopped = set(), 0, 0
+    for _ in range(round(600 / STEP)):
+        g.advance(STEP)
+        seen |= {t.kind for t in g.things}
+        over += any(g._bumps(t) for t in g.things)
+        hopped += g.up > 0
+        assert len(g.things) <= 2
+    assert g.state == "running" and g.speed == (STROLL_SLOW if slow else STROLL) and seen == set(GENTLE)
+    assert (hopped == 0) if slow else (hopped and not over)  # over each thing by itself; with less motion, just past them
+
+
+def test_in_a_stroll_you_may_hop_whenever_you_like():
+    g = JumpGame(random.Random(1))
+    g.stroll = g.slow = True
+    g.reset()
+    g.press()
+    g.press()
+    g.advance(0.1)
+    assert g.up > 0
+
+
+def test_what_is_offered_first():
+    assert first_mode(None, 0, False) == "stroll" and first_mode("nonsense", 0, False) == "stroll"
+    assert first_mode(None, 42, False) == "run" and first_mode(None, 42, True) == "stroll"
+    assert first_mode("run", 0, True) == "run" and first_mode("stroll", 42, False) == "stroll"

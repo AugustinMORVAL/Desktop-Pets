@@ -36,10 +36,12 @@ class Stage(Protocol):
     def bring_home(self, pet: str) -> None: ...
     def configure(self, pet: str, size: float, chase: bool, pace: str) -> None: ...
     def perform(self, pet: str, action: str) -> None: ...  # a pet_life.Command: "call", "treat", "play", "nap", "sit"…
-    def breathe(self, pet: str, ended: Callable[[bool], None]) -> None: ...  # ended(whole) once it is over; see breathing.py
+    def exercise(self, pet: str, kind: str, ended: Callable[[bool], None]) -> None:
+        """kind: a pet_life.Command. ended(whole) is called once it is over; see exercises.py."""
     def say(self, pet: str, text: str, choices=(), lasts: float | None = None) -> None:
         """In a bubble over the pet, instead of any other bubble: one short line, and up to two (label, callback).
-        Ignored, it fades after `lasts` seconds. Nothing is said for a pet that isn't on the screen."""
+        Ignored, it fades after `lasts` seconds; math.inf: once the mouse has moved, so whoever looked elsewhere has seen
+        it. Nothing is said for a pet that isn't on the screen."""
     def tuck(self, pet: str | None) -> None: ...           # off the screen while on the cushion (focus.py); None: nobody
     def rename(self, old: str, new: str) -> None: ...      # a pet that is out keeps its window
     def redraw(self, pet: str) -> None: ...                # its frames changed on disk
@@ -95,7 +97,7 @@ class Shop:
         self.pace = pace
         # over the user's pace, never saved
         self.asleep = False   # while they focus (focus.py)
-        self.hushed = False   # while a pet breathes with them (breathing.py): the others keep their place
+        self.hushed = False   # during an exercise (exercises.py): the other pets keep their place
         self.reduced = reduced  # their system asks for less motion (pets.py tells)
         self.follow_motion = as_bool(store.value("less_motion"), True)  # whether to do as it asks
         self.tucked = None  # the pet on the cushion, off the screen meanwhile

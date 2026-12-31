@@ -29,9 +29,9 @@ import autostart
 import catalogue
 import pet_file
 import updater
-from breathing import Breathing
 from bubble import Bubble
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
+from exercises import EXERCISES, Exercises
 from focus import Focus
 from focus_timer import Cushion
 from game_window import GameWindow
@@ -163,8 +163,8 @@ def ticker():
 class Pet(QWidget):
     """A pet's window on screen: draws what its PetLife decides. Interface used by the shop: Pet(name, size,
     chase, pace, frame) where frame(anim, i) gives a frame's path, set_size, set_chase, set_pace, perform(action)
-    with a pet_life.Command, breathe(ended), redraw(frame), place, dispose. The stage's `bubble` says when to breathe
-    in and out; on_menu(global point) is called for a right-click.
+    with a pet_life.Command, exercise(kind, ended), redraw(frame), place, dispose. The stage's `bubble` says what to do
+    during an exercise; on_menu(global point) is called for a right-click.
     Preferences are saved by the shop, never here."""
     bubble = ended = None
     on_menu = staticmethod(lambda point: None)
@@ -219,12 +219,12 @@ class Pet(QWidget):
         self.life.handle(Configure(pace=pace), ticker().world())
 
     def perform(self, action):
-        """A pet_life.Command: one of the shop's interactions, or "breathe", "sit"."""
+        """A pet_life.Command: one of the shop's interactions, an exercise, or "sit"."""
         self.apply(self.life.handle(Command(action), ticker().world()))
 
-    def breathe(self, ended):
+    def exercise(self, kind, ended):
         """ended(whole) is called once it is over, whatever ended it."""
-        self.perform("breathe")
+        self.perform(kind)
         self.ended = ended
 
     def head(self):
@@ -252,9 +252,9 @@ class Pet(QWidget):
 
     def apply(self, frame):
         old, self.frame = self.frame, frame
-        if self.ended and not self.life.breathing():
+        if self.ended and not self.life.exercising():
             ended, self.ended = self.ended, None
-            ended(self.life.breathed)
+            ended(self.life.whole)
         if frame == old:
             return
         x, y, w, h = frame.window
@@ -981,8 +981,26 @@ def toggle_focus(focus):
     focus.stop() if focus.state == "focus" else focus.start(time.time())
 
 
-def breathe_words(breathing):
-    return "Stop the exercise" if breathing.pet else "Breathe with me"
+STOP_WORDS = "Stop the exercise"
+
+
+def break_choices(panel, pet=None):
+    """[(emoji, short name, name, what it does)]: the exercises, with this pet if any, and in the break the game too."""
+    focus, exercises = panel.focus, panel.exercises
+
+    def play():
+        exercises.stop()
+        focus.play()
+    out = [(e.emoji, e.short, e.name, lambda kind=kind: exercises.start(kind, pet)) for kind, e in EXERCISES.items()]
+    return out + [("🧶", "Play", "Play a game", play)] if focus.offers() else out
+
+
+def offer_break(panel):
+    """The pet on the cushion asks what they would like, once a focus is finished."""
+    focus = panel.focus
+    if focus.offers():
+        panel.shop.stage.bubble.say(panel.cushion, "Time for a break. What would you like?",
+                                    [(f"{emoji} {short}", act) for emoji, short, _, act in break_choices(panel)])
 
 
 MENU_CSS = """
@@ -995,22 +1013,39 @@ QMenu::separator { height: 1px; background: #ecd6b3; margin: 5px 10px; }
 """
 
 
+def dressed(menu):
+    """A menu in the look of the pet shop."""
+    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+    menu.setAttribute(Qt.WA_TranslucentBackground)
+    menu.setStyleSheet(MENU_CSS)
+    return menu
+
+
+def fill_break_menu(menu, panel, pet=None):
+    for _, _, name, act in break_choices(panel, pet):
+        menu.addAction(name, act)
+
+
 def fill_menu(menu, panel, pet=None):
     """What can be asked at any moment, for a right-click on a pet and for the tray's menu (then pet is None: whoever is
     out). What needs the keyboard, such as a window, calls activate_app() first."""
-    shop, focus, breathing = panel.shop, panel.focus, panel.breathing
+    shop, focus, exercises = panel.shop, panel.focus, panel.exercises
     menu.addAction(focus_words(focus), lambda: toggle_focus(focus))
-    menu.addAction(breathe_words(breathing), lambda: breathing.toggle(pet)).setEnabled(breathing.available())
+    if exercises.pet:
+        menu.addAction(STOP_WORDS, exercises.stop)
+    else:
+        breaks = menu.addMenu("Take a break")
+        if pet:
+            dressed(breaks)
+        fill_break_menu(breaks, panel, pet)
+        breaks.setEnabled(exercises.available())
     menu.addAction("Play", lambda: shop.stage.perform(pet, "play") if pet else shop.interact("play")) \
         .setEnabled(bool(shop.on_screen()))
 
 
 def show_pet_menu(panel, pet, point):
     """The menu of a pet on the screen."""
-    menu = panel.on_pet = QMenu()  # kept alive while it is shown
-    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
-    menu.setAttribute(Qt.WA_TranslucentBackground)
-    menu.setStyleSheet(MENU_CSS)
+    menu = panel.on_pet = dressed(QMenu())  # kept alive while it is shown
     fill_menu(menu, panel, pet)
     menu.addSeparator()
     menu.addAction("Open Desktop Pets", lambda: (activate_app(), panel.hub.present()))
@@ -1086,11 +1121,11 @@ class PetsPanel(QWidget):
     """Pet-shop panel under the menu-bar icon. Stays open until Esc or a click outside.
     Shows the Shop; every click is a Shop command, and the shelf re-reads the Shop when it changes."""
 
-    def __init__(self, shop, catalogue, focus, breathing):
+    def __init__(self, shop, catalogue, focus, exercises):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(PANEL_CSS)
-        self.shop, self.catalogue, self.focus, self.breathing = shop, catalogue, focus, breathing
+        self.shop, self.catalogue, self.focus, self.exercises = shop, catalogue, focus, exercises
         self.closed_at = -1e9
         self.clock = QElapsedTimer()
         self.clock.start()
@@ -1172,20 +1207,22 @@ class PetsPanel(QWidget):
         self.focus_btn = QToolButton(objectName="small", toolTip="Your pets sleep while you focus")
         self.focus_btn.setCursor(Qt.PointingHandCursor)
         self.focus_btn.clicked.connect(lambda: toggle_focus(focus))
-        self.breathe_btn = QToolButton(objectName="small", toolTip="A pet breathes slowly with you for about a minute")
-        self.breathe_btn.setCursor(Qt.PointingHandCursor)
-        self.breathe_btn.clicked.connect(lambda: (self.hide(), breathing.toggle()))  # out of the way: see the pet
+        self.break_btn = QToolButton(objectName="small", toolTip="Breathe, stretch or look away with a pet")
+        self.break_btn.setCursor(Qt.PointingHandCursor)
+        self.break_btn.clicked.connect(self.take_break)
+        self.breaks = dressed(QMenu(self))
+        self.breaks.triggered.connect(self.hide)  # out of the way: see the pet
         row = QHBoxLayout()
         row.addStretch()
         row.addWidget(self.focus_btn)
-        row.addWidget(self.breathe_btn)
+        row.addWidget(self.break_btn)
         row.addStretch()
         lay.addLayout(row)
         say_focus = lambda: self.focus_btn.setText(f"🌙 {focus_words(focus)}")  # noqa: E731
         focus.subscribe(say_focus)
         say_focus()
-        breathing.subscribe(self.say_breathe)
-        self.say_breathe()
+        exercises.subscribe(self.say_break)
+        self.say_break()
 
         if IS_WIN:
             auto = QToolButton(objectName="small", text="Start with Windows", checkable=True)
@@ -1198,9 +1235,17 @@ class PetsPanel(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.animate)
 
-    def say_breathe(self):
-        self.breathe_btn.setText(f"🍃 {breathe_words(self.breathing)}")
-        self.breathe_btn.setEnabled(self.breathing.available())
+    def say_break(self):
+        self.break_btn.setText(f"🍃 {STOP_WORDS if self.exercises.pet else 'Take a break'}")
+        self.break_btn.setEnabled(self.exercises.available())
+
+    def take_break(self):
+        if self.exercises.pet:
+            self.exercises.stop()
+            return
+        self.breaks.clear()
+        fill_break_menu(self.breaks, self)
+        self.breaks.popup(self.break_btn.mapToGlobal(QPoint(0, self.break_btn.height() + 2)))
 
     # shelf
     def sprite(self, pet, anim, i, faded=False, height=PET_PX):
@@ -1258,7 +1303,7 @@ class PetsPanel(QWidget):
         self.chase.setToolTip("Your computer asks for less motion. See the window's Settings." if still
                               else "Calm pets don't chase. Change their pace on the window's Play page." if calm
                               else "Pets run after your mouse when you wave it")
-        self.say_breathe()
+        self.say_break()
         self.animate(advance=False)
 
     def rebuild(self, families, sections):
@@ -1438,6 +1483,7 @@ class PetsPanel(QWidget):
 
     def hideEvent(self, e):
         self.timer.stop()
+        self.breaks.close()
         self.closed_at = self.clock.elapsed()
         super().hideEvent(e)
 
@@ -1510,8 +1556,8 @@ class QtStage:
     def perform(self, pet, action):
         self.windows[pet][0].perform(action)
 
-    def breathe(self, pet, ended):
-        self.windows[pet][0].breathe(ended)
+    def exercise(self, pet, kind, ended):
+        self.windows[pet][0].exercise(kind, ended)
 
     def say(self, pet, text, choices=(), lasts=None):
         w = self.windows[pet][0] if pet in self.windows else None
@@ -1521,7 +1567,7 @@ class QtStage:
     def rename(self, old, new):
         w = self.windows[new] = self.windows.pop(old)
         self.listen(new, w[0])
-        if w[0].life.breathing():
+        if w[0].life.exercising():
             w[0].perform("sit")
         self.bubble.leave(w[0])  # it spoke under its old name
 
@@ -1687,8 +1733,8 @@ def build_tray(app, root=None):
     if motion:
         motion[1].motionPreferenceChanged.connect(lambda *_: shop.set_reduced(reduced(motion)))
     focus = Focus(shop, QSettings())
-    breathing = Breathing(shop)
-    panel = PetsPanel(shop, stock, focus, breathing)
+    exercises = Exercises(shop, focus)
+    panel = PetsPanel(shop, stock, focus, exercises)
     stage.on_menu = lambda pet, point: show_pet_menu(panel, pet, point)
 
     icon = QIcon(str(APP_ICON))
@@ -1698,11 +1744,12 @@ def build_tray(app, root=None):
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
               desktops=(stage.every_desktop, stage.set_every_desktop) if sys.platform == "darwin" else None,
               autostart=autostart if autostart.AVAILABLE else None, updates=updates,
-              market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, breathing=breathing)
+              market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, exercises=exercises)
     panel.hub = hub
     app.focusChanged.connect(ring_focus)
     panel.cushion = Cushion(focus, hub.look, QSettings(), lambda w: on_every_desktop(w, stage.every_desktop()))
-    panel.game = GameWindow(focus, hub.look, icon, lambda w: activate_app())
+    panel.cushion.bubble, panel.cushion.offer = stage.bubble, lambda: offer_break(panel)
+    panel.game = GameWindow(focus, hub.look, QSettings(), icon, lambda w: activate_app())
 
     def open_window(page="home"):
         hub.go(page)
@@ -1759,6 +1806,8 @@ def build_tray(app, root=None):
         def list_now():
             for a in now.actions():
                 menu.removeAction(a)
+            for sub in now.findChildren(QMenu):
+                sub.deleteLater()
             now.clear()
             fill_menu(now, panel)
             menu.insertActions(end, now.actions())
@@ -1795,7 +1844,7 @@ def build_tray(app, root=None):
         if said["what"] == "update":
             to_updates()
         elif said["what"] == "focus":
-            focus.play()
+            offer_break(panel)
         elif said["what"] == "friends":
             open_window("friends")
             friends.open_news()
@@ -1803,7 +1852,9 @@ def build_tray(app, root=None):
     def announce_focus(minutes):
         said["what"] = "focus"
         tray.showMessage("Time's up, well done!", f"You focused for {minutes} minutes. "
-                         + (f"{title_of(focus.pet)} wants to play." if focus.pet else ""), icon, 10_000)
+                         + (f"{title_of(focus.pet)} would like a break with you." if focus.pet else ""), icon, 10_000)
+        if not exercises.pet:  # else a click on the cushion asks
+            offer_break(panel)
     focus.announce = announce_focus
     updates.announce = announce_update
     tray.messageClicked.connect(clicked)

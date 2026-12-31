@@ -19,7 +19,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PIL import Image  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, QSettings, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QContextMenuEvent, QFileOpenEvent, QImage, QMouseEvent  # noqa: E402
+from PySide6.QtGui import QContextMenuEvent, QFileOpenEvent, QFocusEvent, QImage, QMouseEvent  # noqa: E402
 from PySide6.QtNetwork import QLocalSocket  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QAbstractButton, QApplication, QPushButton, QScrollArea  # noqa: E402
@@ -177,9 +177,43 @@ def focus_session():
     check(focus.state == "done" and len(notices) == told + 1 and paces() == {"balanced"}, "focus: time is up, once")
     cushion.grab()
     game = panel.game
+    bubble, exercises, pet = shop.stage.bubble, panel.exercises, focus.pet
+    offered = lambda: [b for b in bubble.findChildren(QPushButton) if b.isVisible()]  # noqa: E731
+    pick = lambda name: next(b for b in offered() if name in b.text()).click()  # noqa: E731
+    check(bubble.over is cushion and [b.text().split(" ", 1)[1] for b in offered()] == ["Breathe", "Stretch", "Look away", "Play"]
+          and all(bubble.rect().contains(b.geometry()) for b in offered()), "break: the cushion offers what to do")
+    pick("Stretch")
+    check((exercises.pet, exercises.kind) == (pet, "stretch") and not hidden() and cushion.isVisible(),
+          "break: the pet steps down from the cushion to stretch")
+    cushion.grab()
+    exercises.stop()
+    check(focus.offers() and not hidden() and bubble.over is shop.stage.windows[pet][0], "break: it goes on after that")
     QTest.mouseClick(cushion, Qt.LeftButton, pos=cushion.rect().center())
-    check(game.isVisible() and not cushion.isVisible() and hidden() == [focus.pet], "focus: a click opens the game")
+    pick("Play")
+    check(game.isVisible() and not cushion.isVisible() and hidden() == [focus.pet], "break: the game opens from there")
     game.timer.stop()  # time goes by here only
+    stroll, run = game.modes
+    check(stroll.isChecked() and stroll.isVisible() and game.game.stroll, "game: someone new is offered a stroll first")
+    game.grab()
+    app.sendEvent(run, QFocusEvent(QEvent.FocusIn))  # as the arrow keys do, in an active window
+    check(run.isChecked() and not game.game.stroll, "game: the arrow keys pick")
+    stroll.click()
+    game.paused = False
+    for _ in range(400):
+        game.paused = False
+        game.advance(0.05)
+    game.grab()
+    check(game.game.state == "running" and not run.isVisible() and focus.best == 0, "game: a stroll has no end and no score")
+    focus.until, was_until = focus.now, focus.until
+    focus.tick(focus.now)
+    check(game.isVisible() and focus.playing, "game: the end of the break doesn't cut it short")
+    focus.until = was_until
+    QTest.keyClick(game, Qt.Key_Escape)
+    QTest.mouseClick(cushion, Qt.LeftButton, pos=cushion.rect().center())
+    pick("Play")
+    game.timer.stop()
+    check(stroll.isChecked(), "game: how they played is remembered")
+    run.setChecked(True)
     QTest.keyClick(game, Qt.Key_Space)
     game.paused = False  # a runner's desktop may never make the window active
     QTest.keyClick(game, Qt.Key_Space)
@@ -203,34 +237,52 @@ def focus_session():
     check(str(focus.best) in play.focus_line.text(), "game: the best score is on the Play page")
 
 
-def breathe_together():
-    """A pet's menu, its bubble, and breathing with it from there, the pop-up and the Play page."""
-    shop, stage, breathing, play = panel.shop, panel.shop.stage, panel.breathing, panel.hub.page["play"]
+def exercise_together():
+    """A pet's menu, its bubble, and exercises with it from there, the pop-up and the Play page."""
+    shop, stage, exercises, play = panel.shop, panel.shop.stage, panel.exercises, panel.hub.page["play"]
     pet, other = shop.out()[:2]
     w, bubble = stage.windows[pet][0], stage.bubble
     doing = w.life.step
     app.sendEvent(w, QContextMenuEvent(QContextMenuEvent.Mouse, QPoint(5, 5), w.mapToGlobal(QPoint(5, 5))))
     menu = panel.on_pet
     entry = lambda text: next(a for a in menu.actions() if a.text() == text)  # noqa: E731
-    check(menu.isVisible() and [a.text() for a in menu.actions()] == ["Focus for 25 min", "Breathe with me", "Play", "",
+    check(menu.isVisible() and [a.text() for a in menu.actions()] == ["Focus for 25 min", "Take a break", "Play", "",
           "Open Desktop Pets", f"{pets.title_of(pet)} goes home"], "menu: a right-click on a pet opens it")
     check(w.life.step is doing and not w.life.press_pos and not w.life.clicks, "menu: a right-click isn't a click on the pet")
-    entry("Breathe with me").trigger()
+    breaks = entry("Take a break").menu()
+    check([a.text() for a in breaks.actions()] == ["Breathe with me", "Stretch with me", "Look away"], "menu: the exercises")
+    breaks.actions()[0].trigger()
     menu.close()
-    check(breathing.pet == pet and w.life.breathing() and stage.windows[other][0].life.pace == "still",
+    check(exercises.pet == pet and w.life.exercising() and stage.windows[other][0].life.pace == "still",
           "breathing: the pet clicked breathes, the others keep their place")
-    for _ in range(200):
-        w.apply(w.life.advance(0.05, pets.ticker().world()))
+    go_on = lambda seconds: [w.apply(w.life.advance(0.05, pets.ticker().world())) for _ in range(round(seconds * 20))]  # noqa: E731
+    go_on(10)
     check(bubble.isVisible() and bubble.over is w and bubble.text.text() == w.frame.says != "", "breathing: the bubble says when")
-    check("Stop" in panel.breathe_btn.text() and play.breathe_btn.text() == "Stop", "breathing: it can be stopped elsewhere")
+    starts = play.breaks.starts
+    check("Stop" in panel.break_btn.text() and starts["breathe"].text() == "Stop" and not starts["stretch"].isEnabled(),
+          "breathing: it can be stopped elsewhere")
     w.grab()
     QTest.mouseClick(w, Qt.LeftButton, pos=w.rect().center())
-    check(breathing.pet is None and bubble.over is w and "good" in bubble.text.text()
+    check(exercises.pet is None and bubble.over is w and "good" in bubble.text.text()
           and stage.windows[other][0].life.pace == "balanced", "breathing: a click ends it, with a kind word")
-    play.breathe_btn.click()
-    check(breathing.pet in shop.out(), "breathing: from the Play page, with one that is out")
-    panel.breathe_btn.click()
-    check(breathing.pet is None, "breathing: stopped from the pop-up")
+    starts["stretch"].click()
+    check(exercises.pet in shop.out() and exercises.kind == "stretch", "stretching: from the Play page, with one that is out")
+    panel.break_btn.click()
+    check(exercises.pet is None, "stretching: stopped from the pop-up")
+    panel.break_btn.click()
+    check(panel.breaks.isVisible() and len(panel.breaks.actions()) == 3, "pop-up: a menu of the exercises")
+    panel.breaks.actions()[1].trigger()
+    check(exercises.kind == "stretch" and not panel.isVisible(), "pop-up: out of the way of the pet")
+    finished = []
+    exercises.done = lambda *done: finished.append(done)
+    exercises.start("look_away", pet)
+    go_on(27)
+    check(finished == [(pet, "look_away")] and bubble.over is w and "back" in bubble.text.text(), "look away: it says when")
+    bubble.fade()
+    check(bubble.unseen is not None and bubble.wait.isActive(), "look away: its bubble waits for whoever looks elsewhere")
+    bubble.unseen += QPoint(9, 9)  # as if the mouse had moved
+    bubble.fade()
+    check(bubble.unseen is None and bubble.wait.interval() == 12_000, "look away: then it fades like any other")
     # a bubble with choices: one at a time, whole on the screen, gone with its pet
     picked = []
     stage.say(pet, "Tea?", (("Yes", lambda: picked.append("yes")), ("Later", lambda: picked.append("later"))))
@@ -259,12 +311,12 @@ def breathe_together():
     shop.toggle(pet)
     if pets.IS_WIN:
         tray_menu = panel.hub.tray_menu
-        panel.breathing.start()
+        panel.exercises.start("breathe")
         tray_menu.aboutToShow.emit()
         words = [a.text() for a in tray_menu.actions()]
         check(words.count("Stop the exercise") == words.count("Play") == 1 and words[-1] == "Quit",
               "tray menu: the same entries, as things are now")
-        panel.breathing.stop()
+        panel.exercises.stop()
     # less motion
     shop.set_reduced(True)
     check({x[0].life.pace for x in stage.windows.values()} == {"still"} and not play.chase.isEnabled(),
@@ -342,7 +394,7 @@ def window():
           and shop.chase == chase, "play: no Chase while calm, but it is remembered")
     pace("balanced")
     focus_session()
-    breathe_together()
+    exercise_together()
     keyboard_focus()
     check(play.chase.isEnabled() and panel.chase.isEnabled(), "play: Chase is back")
     play.chase.click()
