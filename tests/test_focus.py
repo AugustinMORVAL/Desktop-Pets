@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from focus import AWAY, BREAK, Focus
+from focus import AWAY, BREAK, CHEER, Focus
 from test_shop import DictStore, shop
 
 
@@ -135,3 +135,54 @@ def test_focusing_again_closes_the_game():
     f.play()
     f.start(now)
     assert f.state == "focus" and not f.playing
+
+
+def test_just_five_minutes_leaves_the_usual_length_alone():
+    f, _, _ = make(store=(store := DictStore()))
+    f.set_minutes(50)
+    f.start(0, 5, "  Open the\nletter ")
+    assert f.minutes_left() == 5 and f.thing == "Open the letter"
+    now = run(f, 0, 150)
+    assert f.progress() == pytest.approx(0.5)
+    now, pet = run(f, now, 150), f.pet
+    assert f.state == "done" and f.done == [5]
+    f.go_on(now)  # a little more: the same pet, the same one thing
+    assert f.state == "focus" and f.minutes_left() == 15 and (f.pet, f.thing) == (pet, "Open the letter")
+    assert f.minutes == 50 and make(store=store)[0].minutes == 50
+    f.stop()
+    assert f.thing == "" and "letter" not in str(store)
+    f.go_on(now)
+    assert f.state is None  # only once time is up
+
+
+def test_the_last_word_comes_after_the_hearts():
+    def heard(f):
+        f.words = []
+        f.over = lambda pet, early: f.words.append((pet, early))
+        f.start(0)
+        return f, f.pet
+    f, pet = heard(make()[0])
+    f.stop()
+    assert f.words == [(pet, True)]
+    f, pet = heard(make()[0])
+    now = run(f, 0, 25 * 60 + CHEER - 1)
+    assert not f.words  # hearts first
+    now = run(f, now, BREAK - CHEER)
+    assert f.words == [(pet, False)]
+    f, pet = heard(make()[0])  # straight to the game: afterwards
+    now = run(f, 0, 25 * 60)
+    f.play()
+    now = run(f, now, 60)
+    assert not f.words
+    f.leave_game()
+    run(f, now, 1)
+    assert f.words == [(pet, False)]
+    f, pet = heard(make()[0])  # typing a thought: once it is kept
+    f.busy = lambda: True
+    now = run(f, 0, 25 * 60 + 30)
+    assert not f.words
+    f.busy = lambda: False
+    run(f, now, 1)
+    assert f.words == [(pet, False)]
+    f.stop()  # and once more when the cushion goes, for what still waits
+    assert f.words == [(pet, False)] * 2 and not f.speak()

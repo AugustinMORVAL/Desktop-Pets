@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
-from pet_life import ASLEEP, PACES, STILL
+from pet_life import ASLEEP, PACES, STILL, PetLife
 
 DEFAULT_SIZE = 0.45  # Small
 
@@ -35,13 +35,15 @@ class Stage(Protocol):
     def let_out(self, pet: str, size: float, chase: bool, pace: str) -> None: ...
     def bring_home(self, pet: str) -> None: ...
     def configure(self, pet: str, size: float, chase: bool, pace: str) -> None: ...
-    def perform(self, pet: str, action: str) -> None: ...  # a pet_life.Command: "call", "treat", "play", "nap", "sit"…
+    def perform(self, pet: str, action: str, to: float | None = None) -> None: ...  # a pet_life.Command: "call", "nap", "sit"…
+    def life(self, pet: str) -> PetLife: ...               # of a pet that is out: where it is, how big
     def exercise(self, pet: str, kind: str, ended: Callable[[bool], None]) -> None:
         """kind: a pet_life.Command. ended(whole) is called once it is over; see exercises.py."""
-    def say(self, pet: str, text: str, choices=(), lasts: float | None = None) -> None:
+    def say(self, pet: str, text: str, choices=(), lasts: float | None = None, show: str | None = None) -> None:
         """In a bubble over the pet, instead of any other bubble: one short line, and up to two (label, callback).
         Ignored, it fades after `lasts` seconds; math.inf: once the mouse has moved, so whoever looked elsewhere has seen
-        it. Nothing is said for a pet that isn't on the screen."""
+        it. show: a treasure (treasures.py) to draw beside the words. The pet on the cushion speaks from there; nothing is
+        said for one that is nowhere to be seen."""
     def tuck(self, pet: str | None) -> None: ...           # off the screen while on the cushion (focus.py); None: nobody
     def rename(self, old: str, new: str) -> None: ...      # a pet that is out keeps its window
     def redraw(self, pet: str) -> None: ...                # its frames changed on disk
@@ -98,6 +100,7 @@ class Shop:
         # over the user's pace, never saved
         self.asleep = False   # while they focus (focus.py)
         self.hushed = False   # during an exercise (exercises.py): the other pets keep their place
+        self.resting = False  # on a rough day (rough_day.py): they lie down and stay quiet
         self.reduced = reduced  # their system asks for less motion (pets.py tells)
         self.follow_motion = as_bool(store.value("less_motion"), True)  # whether to do as it asks
         self.tucked = None  # the pet on the cushion, off the screen meanwhile
@@ -152,6 +155,11 @@ class Shop:
         """Pets keep their place: the system asks for less motion, and the user lets the app follow it."""
         return self.reduced and self.follow_motion
 
+    @property
+    def quiet(self) -> bool:
+        """Pets are asked not to play for now, by a focus, a rough day or an exercise."""
+        return self.asleep or self.resting or self.hushed
+
     def subscribe(self, fn: Callable[[], None]) -> Callable[[], None]:
         self.subscribers.append(fn)
         return lambda: fn in self.subscribers and self.subscribers.remove(fn)
@@ -194,6 +202,11 @@ class Shop:
 
     def set_hushed(self, on):
         self.hushed = on
+        self._configure()
+
+    def set_resting(self, on):
+        """Apart from asleep and hushed: a focus or an exercise that ends in the middle doesn't end it."""
+        self.resting = on
         self._configure()
 
     def set_reduced(self, on):
@@ -314,7 +327,7 @@ class Shop:
 
     def _pace(self):
         """What pets go by right now."""
-        return ASLEEP if self.asleep else STILL if self.hushed or self.less_motion else self.pace
+        return ASLEEP if self.asleep or self.resting else STILL if self.hushed or self.less_motion else self.pace
 
     def _let_out(self, pet):
         if pet not in self.pets_out:

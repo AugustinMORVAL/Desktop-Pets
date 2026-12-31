@@ -5,8 +5,12 @@ import random
 
 LENGTHS = (15, 25, 50)  # minutes offered
 DEFAULT = 25
+FIVE = 5        # "Just 5 minutes", for when starting is the hard part: never kept as the usual length
+MORE = 15       # what it offers next
+THING = 80      # letters in the one thing: a short line
 AWAY = 60       # s without a tick: the computer slept, and that time doesn't count
 BREAK = 5 * 60  # s to play once time is up; then the cushion leaves by itself
+CHEER = 3       # s of hearts on the cushion before anything else is said
 
 
 class Focus:
@@ -16,7 +20,9 @@ class Focus:
     def __init__(self, shop, store, rng=random):
         self.shop, self.store, self.rng = shop, store, rng
         saved = str(store.value("focus/minutes"))  # some stores only give strings back
-        self.minutes = next((n for n in LENGTHS if str(n) == saved), DEFAULT)
+        self.minutes = next((n for n in LENGTHS if str(n) == saved), DEFAULT)  # the usual length
+        self.length = self.minutes  # of the session going on, or just finished
+        self.thing = ""     # the one thing it is for, if they said; forgotten afterwards
         self.state = None   # None | "focus" | "done"
         self.pet = None     # the one on the cushion; None if the shop is empty
         self.playing = False  # the game is open: the pet is in it, not on the cushion
@@ -26,6 +32,9 @@ class Focus:
         self.best_pet = str(store.value("focus/best_pet") or "")
         self.now = self.until = 0.0
         self.announce = lambda minutes: None  # called once when time is up
+        self.over = lambda pet, early: None  # for the last word: finished and the hearts are gone; then, or early, at stop()
+        self.busy = lambda: False  # they are in the middle of something: the last word waits
+        self.owed = False  # the last word of a finished one is still to come
         self.subscribers = []
         shop.subscribe(self._shop_changed)
 
@@ -40,7 +49,7 @@ class Focus:
         """How much of the session is behind you, 0 to 1."""
         if self.state != "focus":
             return float(self.state == "done")
-        return min(1.0, max(0.0, 1 - (self.until - self.now) / (self.minutes * 60)))
+        return min(1.0, max(0.0, 1 - (self.until - self.now) / (self.length * 60)))
 
     def can_play(self) -> bool:
         """A game may start: a focus was finished, and the break isn't over."""
@@ -58,22 +67,34 @@ class Focus:
             self.store.setValue("focus/minutes", minutes)
         self._changed()
 
-    def start(self, now):
-        if self.state == "focus":
-            return
-        self.state, self.now, self.until = "focus", now, now + self.minutes * 60
-        self.pet, self.playing, self.stepped_down = None, False, False
-        self._pick()
-        self.shop.set_asleep(True)
-        self._changed()
+    def start(self, now, minutes=None, thing=""):
+        """For the usual length, unless told another. thing: the one thing it is for."""
+        if self.state != "focus":
+            self.pet, self.thing = None, " ".join(thing.split())[:THING]
+            self._begin(now, minutes or self.minutes)
+
+    def go_on(self, now):
+        """A little more of the same, once time is up: the same pet, the same one thing."""
+        if self.state == "done":
+            self._begin(now, MORE)
 
     def stop(self):
-        """Give up, or put the cushion away once time is up: everyone is awake and back on the screen."""
+        """Stop early, or put the cushion away once time is up: everyone is awake and back on the screen."""
+        pet, early = self.pet, self.state == "focus"
         self.state = self.pet = None
-        self.playing = self.stepped_down = False
+        self.thing, self.playing, self.stepped_down, self.owed = "", False, False, False
         self.shop.tuck(None)
         self.shop.set_asleep(False)
         self._changed()
+        self.over(pet, early)
+
+    def speak(self) -> bool:
+        """The last word of a finished focus, if it is still to come and they aren't in the middle of something."""
+        if not self.owed or self.busy():
+            return False
+        self.owed = False
+        self.over(self.pet, False)
+        return True
 
     def play(self):
         """Open the game, if there is someone to play with."""
@@ -111,15 +132,24 @@ class Focus:
             self.until += gap
         if self.state and now >= self.until:
             if self.state == "focus":
-                self.state, self.until = "done", now + BREAK
+                self.state, self.until, self.owed = "done", now + BREAK, True
                 self.shop.set_asleep(False)
-                self.announce(self.minutes)
+                self.announce(self.length)
             elif not self.playing:  # a game going on is never cut short
                 self.stop()
                 return
+        if not self.playing and now >= self.until - BREAK + CHEER:
+            self.speak()
         self._changed()
 
     # inside
+    def _begin(self, now, minutes):
+        self.state, self.now, self.length, self.until = "focus", now, minutes, now + minutes * 60
+        self.playing = self.stepped_down = self.owed = False
+        self._pick()
+        self.shop.set_asleep(True)
+        self._changed()
+
     def _pick(self):
         """Someone for the cushion, off the screen meanwhile: a pet that is out, else any."""
         if self.pet not in self.shop.names():

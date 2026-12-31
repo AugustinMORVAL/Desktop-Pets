@@ -1,0 +1,165 @@
+"""The window's small widgets around a focus: the one thing, Just 5 minutes, the thoughts that were kept, the shelf of
+treasures. Each stands on its own, so a page can put it where it likes."""
+import re
+import time
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QGuiApplication, QPainter
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+
+from focus import FIVE, THING
+from hub import add_row, button, group, label, plain, setting, show
+from pixel_art import treasure
+from treasures import KINDS
+
+
+class OneThing(QLineEdit):
+    """What the next focus is for, if they want to say; Enter starts it."""
+
+    def __init__(self, focus):
+        super().__init__(maxLength=THING, placeholderText="Answer one e-mail…")
+        self.focus = focus
+        self.setAccessibleName("One thing (optional)")
+        self.setMinimumWidth(240)
+        self.returnPressed.connect(self.start)
+        focus.subscribe(lambda: self.setEnabled(focus.state != "focus"))
+
+    def start(self, minutes=None):
+        """The usual length, or this one."""
+        self.focus.start(time.time(), minutes, self.text())
+        self.clear()
+
+
+def just_five(focus, thing):
+    """The row that starts 5 minutes, for the one thing typed in `thing` if there is one."""
+    b = button("Start", "ghost", lambda: thing.start(FIVE))
+    b.setAccessibleName("Start just 5 minutes")
+    focus.subscribe(lambda: b.setEnabled(focus.state != "focus"))
+    row = setting("Just 5 minutes", "For when starting is the hard part. See how you feel after that.", b)
+    row.start = b
+    return row
+
+
+class KeptThoughts(QWidget):
+    """What was handed over during a focus: to read, copy and tick away. Hidden while there is nothing to show."""
+
+    def __init__(self, thoughts, focus, hold):
+        super().__init__()
+        self.thoughts, self.focus, self.shown = thoughts, focus, None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+        head = QHBoxLayout()
+        head.setSpacing(6)
+        head.addWidget(label("Your thoughts", "section"))
+        head.addStretch()
+        self.undo = button("Undo", "ghost", lambda: thoughts.undo())
+        self.copy_all = button("Copy all", "ghost", lambda: self.copy("\n".join(thoughts.kept)))
+        self.tick_all = button("All done", "ghost", lambda: thoughts.tick())
+        self.hold = button("Hold a thought", "ghost", lambda: hold())
+        for b in (self.undo, self.copy_all, self.tick_all, self.hold):
+            head.addWidget(b)
+        lay.addLayout(head)
+        self.rows = QVBoxLayout()
+        lay.addLayout(self.rows)
+        thoughts.subscribe(self.refresh)
+        focus.subscribe(self.refresh)
+        self.refresh()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        if self.thoughts.ticked and not e.spontaneous():  # they left the page: what was ticked is gone
+            self.thoughts.forget()
+
+    def copy(self, text):
+        QGuiApplication.clipboard().setText(text)
+
+    def refresh(self):
+        kept, on = self.thoughts.kept, self.focus.state == "focus"
+        self.setVisible(bool(kept or on or self.thoughts.ticked))
+        self.hold.setVisible(on)
+        self.undo.setVisible(bool(self.thoughts.ticked))
+        self.copy_all.setVisible(len(kept) > 1)
+        self.tick_all.setVisible(len(kept) > 1)
+        if kept == self.shown:
+            return  # a focus tells once a second
+        self.shown = list(kept)
+        while self.rows.count():
+            old = self.rows.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()  # later: one of its buttons may be the one just clicked
+        box = group()
+        for text in kept:
+            add_row(box, self.row(text))
+        if not kept:
+            add_row(box, setting("Nothing to hold on to", "Something comes up during a focus? Click the cushion, type it, "
+                                 "and get back to it later."))
+        self.rows.addWidget(box)
+
+    def row(self, text):
+        row = QFrame(objectName="row")
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(16, 10, 16, 10)
+        lay.setSpacing(6)
+        # places to break a long link, or it would push the page wider
+        words = plain(re.sub(r"(\S{24})(?=\S)", "\\1\u200b", text), "rowTitle", wordWrap=True)
+        lay.addWidget(words, 1)
+        copy = button("", "icon", lambda: self.copy(text), QToolButton)
+        show(copy, "copy", "Copy")
+        copy.setAccessibleName(f"Copy: {text}")
+        done = button("Done", "icon", lambda: self.thoughts.tick(text), QToolButton)
+        done.setAccessibleName(f"Done: {text}")
+        for b in (copy, done):
+            lay.addWidget(b)
+        return row
+
+
+class Spot(QWidget):
+    """One treasure's place on the shelf."""
+    SQUARE = 3
+
+    def __init__(self, kind):
+        super().__init__()
+        self.kind, self.n = kind, None
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(84)
+
+    def set_count(self, n):
+        if n != self.n:
+            self.n, self.art = n, treasure(self.kind, bool(n))
+            self.setAccessibleName(f"{self.kind.capitalize()}: {n}" if n else "An empty spot")
+            self.setToolTip(self.accessibleName() if n else "")
+            self.update()
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        w, h = self.art.width() * self.SQUARE, self.art.height() * self.SQUARE
+        qp.drawImage(QRectF((self.width() - w) // 2, (56 - h) // 2 + 4, w, h), self.art, QRectF(self.art.rect()))
+        if self.n:
+            qp.setPen(QColor("#ffffff"))
+            qp.drawText(QRectF(0, 60, self.width(), 20), Qt.AlignCenter, f"× {self.n}")
+
+
+class TreasureShelf(QFrame):
+    """Everything the pets brought back, and how many of each."""
+    PER_ROW = 6
+
+    def __init__(self, treasures):
+        super().__init__(objectName="group")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(12, 10, 12, 8)
+        lay.setSpacing(2)
+        lay.addWidget(label("What your pets bring you now and then. Yours to keep.", "rowSub", alignment=Qt.AlignCenter))
+        self.spots = [Spot(k) for k in KINDS]
+        for i in range(0, len(self.spots), self.PER_ROW):
+            row = QHBoxLayout()
+            for s in self.spots[i:i + self.PER_ROW]:
+                row.addWidget(s)
+            lay.addLayout(row)
+        self.treasures = treasures
+        treasures.subscribe(self.refresh)
+        self.refresh()
+
+    def refresh(self):
+        for s in self.spots:
+            s.set_count(self.treasures.count(s.kind))

@@ -2,8 +2,10 @@
 import math
 
 from PySide6.QtCore import QPoint, QPointF, QPropertyAnimation, QRect, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+
+from pixel_art import treasure
 
 LASTS, LASTS_ASKING = 12, 30  # s before it fades, without and with choices
 MAX_W = 260  # a longer line wraps
@@ -35,16 +37,23 @@ class Bubble(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(13, 9, 13, 9 + TAIL)
         lay.setSpacing(8)
-        lay.addWidget(self.text, 0, Qt.AlignHCenter)
+        self.art = QLabel()
+        line = QHBoxLayout()
+        line.setSpacing(10)
+        line.addWidget(self.art)
+        line.addWidget(self.text)
+        lay.addLayout(line)
+        lay.setAlignment(line, Qt.AlignHCenter)
         lay.addLayout(self.row)
         self.wait = QTimer(self, singleShot=True)
         self.wait.timeout.connect(self.fade)
         self.fading = QPropertyAnimation(self, b"windowOpacity", self, duration=600, endValue=0.0)
         self.fading.finished.connect(self.leave)
 
-    def say(self, pet, text, choices=(), lasts=None):
+    def say(self, pet, text, choices=(), lasts=None, show=None):
         """pet: its window. choices: (label, callback)s; clicking one closes the bubble, then calls back.
-        lasts: seconds; math.inf: until the mouse has moved, and then as long as usual."""
+        lasts: seconds; math.inf: until the mouse has moved, and then as long as usual. show: a treasure to draw beside
+        the words."""
         self.fading.stop()
         self.setWindowOpacity(1.0)
         self.over = pet
@@ -56,6 +65,12 @@ class Bubble(QWidget):
         self.text.ensurePolished()  # the style sheet's font, to measure with
         size = self.text.fontMetrics().boundingRect(QRect(0, 0, MAX_W, 1000), Qt.TextWordWrap, text).size()
         self.text.setFixedSize(size.width() + 2, size.height())
+        if show:
+            im = treasure(show)
+            pm = QPixmap.fromImage(im.scaled(im.size() * 6))  # squares of 3, sharp on dense screens too
+            pm.setDevicePixelRatio(2)
+            self.art.setPixmap(pm)
+        self.art.setVisible(bool(show))
         self.setAccessibleName(text)
         for i, (label, act) in enumerate(choices):
             b = QPushButton(label)

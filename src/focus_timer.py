@@ -1,21 +1,24 @@
 """The cushion that keeps the time while you focus: a small window where one of your pets sleeps.
 What happens and when is focus.py's; this draws it and passes clicks on."""
+import html
 import math
 import time
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
+from focus import CHEER
 from pet_life import RESTS, card_frame
 from pixel_art import (BED, BED_DARK, BED_LIGHT, DONE, FLEECE, FLEECE_DARK, FLEECE_DEEP, HEART, LINE, PAW, PINK,
-                       PINK_LIGHT, TODO, blow_up, grid_image, outlined, oval, stamp, tag, words)
+                       PINK_LIGHT, TODO, blow_up, grid_image, outlined, oval, stamp, tag, words, words_font)
 
 PX = 1.5  # squares smaller than the game's: it stays in a corner while you work
 GW, GH = 92, 100
 W, H = round(GW * PX), round(GH * PX)
 PET_H = round(62 * PX)
 PET_FEET = 65 * PX  # inside the bed: its front hides the pet's paws
+UNDER = (0, 102, GW, 15)  # a second tag, hanging from the time's; the window is that much taller then
 CROSS = QRectF(W - 27, 22, 22, 22)
 
 ZED = ("XXXXXX",
@@ -79,17 +82,19 @@ def bed_front():
 
 class Cushion(QWidget):
     """Shows itself while there is a session, and once time is up until you play or put it away. Drag it anywhere.
-    look(pet, anim, i, height) gives a pixmap; shown(widget) is called each time it appears. In the break, offer() asks
-    in `bubble` what they would like."""
-    bubble, offer = None, staticmethod(lambda: None)  # set by build_tray
+    look(pet, anim, i, height) gives a pixmap; shown(widget) is called each time it appears. During a focus, hold() takes
+    a thought; in the break, offer() asks in `bubble` what they would like, and a tag says how many notes() there are,
+    which show_notes() opens."""
+    bubble, hold, offer = None, staticmethod(lambda: None), staticmethod(lambda: None)  # set by build_tray, as are
+    notes, show_notes = staticmethod(lambda: 0), staticmethod(lambda: None)
 
     def __init__(self, focus, look, prefs, shown=lambda w: None):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
                          | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
-        for a in (Qt.WA_TranslucentBackground, Qt.WA_ShowWithoutActivating, Qt.WA_MacAlwaysShowToolWindow):
+        for a in (Qt.WA_TranslucentBackground, Qt.WA_ShowWithoutActivating, Qt.WA_MacAlwaysShowToolWindow,
+                  Qt.WA_AlwaysShowToolTips):
             self.setAttribute(a)
         self.setWindowTitle("Focus")
-        self.setFixedSize(W, H)
         self.focus, self.look, self.prefs, self.shown = focus, look, prefs, shown
         self.press = None  # (where the mouse went down, where the window was); a drag once it moved
         self.dragged = self.hover = False
@@ -97,6 +102,7 @@ class Cushion(QWidget):
         self.back, self.front = bed_back(), bed_front()
         self.sure = QTimer(self, singleShot=True, interval=4000)  # the cross asks once before it stops
         self.sure.timeout.connect(self.update)
+        self.got = QTimer(self, singleShot=True, interval=2500)  # "Got it.", once it holds a thought
         self.seconds = QTimer(self, interval=1000)
         self.seconds.timeout.connect(lambda: focus.tick(time.time()))
         self.frames = QTimer(self, interval=100)
@@ -106,7 +112,7 @@ class Cushion(QWidget):
     def refresh(self):
         state = self.focus.state
         if not state or self.focus.playing:  # the pet is in the game meanwhile
-            for t in (self.frames, self.sure):
+            for t in (self.frames, self.sure, self.got):
                 t.stop()
             if not state:
                 self.seconds.stop()
@@ -118,6 +124,7 @@ class Cushion(QWidget):
             self.sure.stop()
         if state == "focus":
             self.cheer_from = None
+        self.fit()
         if not self.isVisible():
             self.place()
             self.show()
@@ -126,12 +133,36 @@ class Cushion(QWidget):
             self.frames.start()
         self.update_if_changed()
 
-    def place(self):
-        """Where it was left, if that is still on a screen; else the bottom right corner."""
-        at = self.prefs.value("focus/pos")
+    def under(self):
+        """What the tag under the time's says: the one thing and, in the break, the thoughts that were kept."""
+        if self.focus.state == "focus":
+            return self.focus.thing
+        n = self.notes()
+        return f"{n} thought{'s' * (n != 1)}" if n else ""
+
+    def fit(self):
+        """Taller while it has that tag. The tooltip has the one thing whole."""
+        tall = round(sum(UNDER[1::2]) * PX) + 1 if self.under() else H
+        if tall != self.height():
+            self.setFixedSize(W, tall)
+            if self.isVisible():
+                self.place(self.pos())
+        focusing = self.focus.state == "focus"
+        tip = [html.escape(self.under())] * bool(focusing and self.under())
+        if focusing or self.under():
+            tip.append("Something on your mind? Click, and I'll hold it for you." if focusing
+                       else "What I kept for you is on the tag. Click it to see.")
+        self.setToolTip("<br>".join(f"<span>{t}</span>" for t in tip))  # tags: the thing is shown as it was typed
+
+    def place(self, at=None):
+        """Where it was left, if that is still on a screen; else the bottom right corner. The second tag stays in sight."""
+        at = self.prefs.value("focus/pos") if at is None else at
         if not isinstance(at, QPoint) or not QGuiApplication.screenAt(at + self.rect().center()):
             g = QGuiApplication.primaryScreen().availableGeometry()
-            at = QPoint(g.right() - W - 24, g.bottom() - H - 24)
+            at = QPoint(g.right() - W - 24, g.bottom() - self.height() - 24)
+        if self.under():
+            g = QGuiApplication.screenAt(at + self.rect().center()).availableGeometry()
+            at = QPoint(at.x(), min(at.y(), g.bottom() - self.height()))
         self.move(at)
 
     # ------------------------------------------------------------ what it shows
@@ -148,9 +179,12 @@ class Cushion(QWidget):
     def words(self):
         f = self.focus
         if f.state == "done":
-            return "Well done!" if self.cheering() < 3 else "Take a break"
+            talking = self.bubble and self.bubble.over is self  # one thing at a time
+            return "Well done!" if self.cheering() < CHEER or talking else "Take a break"
         if self.sure.isActive():
             return "Stop?"
+        if self.got.isActive():
+            return "Got it."
         return f"{f.minutes_left()} min"
 
     def zeds(self):
@@ -165,7 +199,7 @@ class Cushion(QWidget):
 
     def update_if_changed(self):
         """Repaints only when something looks different: most of the time, nothing does."""
-        now = (self.focus.pet, self.focus.stepped_down, self.sprite(), self.words(), self.zeds(),
+        now = (self.focus.pet, self.focus.stepped_down, self.sprite(), self.words(), self.under(), self.zeds(),
                round(self.focus.progress() * PAWS * len(PAW[0])))
         if now != self.drawn:
             self.drawn = now
@@ -183,10 +217,14 @@ class Cushion(QWidget):
             qp.drawPixmap(QRectF(W / 2 - w * k / 2, PET_FEET - h * k, w * k, h * k), pm, QRectF(pm.rect()))
             qp.setRenderHint(QPainter.SmoothPixmapTransform, False)
         blow_up(qp, self.front, PX)
-        over = grid_image(GW, GH)
+        over = grid_image(GW, sum(UNDER[1::2]))
         art = QPainter(over)
         self.paint_paws(art)
         tag(art, *self.tag(), strings=2)
+        if self.under():
+            tag(art, *UNDER)
+            for x in (31, 60):  # it hangs from the time's
+                art.fillRect(x, UNDER[1] - 2, 1, 2, LINE)
         if state == "done":
             if not self.focus.stepped_down:  # nothing drifting up beside an exercise
                 self.paint_hearts(art)
@@ -196,6 +234,9 @@ class Cushion(QWidget):
         art.end()
         blow_up(qp, over, PX)
         words(qp, *self.tag(), self.words(), 13, size=PX)
+        if self.under():
+            letters = QFontMetrics(words_font(11))
+            words(qp, *UNDER, letters.elidedText(self.under(), Qt.ElideRight, W - 12), 11, size=PX)
         if self.hover:
             self.paint_cross(qp)
         qp.end()
@@ -235,8 +276,7 @@ class Cushion(QWidget):
     # ------------------------------------------------------------ its bubble
     def head(self):
         """Where the bubble goes, as Pet.head."""
-        g = self.geometry()
-        return g.center().x(), g.top() + round(16 * PX), g.bottom()
+        return self.x() + W // 2, self.y() + round(PET_FEET - PET_H * 0.92), self.y() + H
 
     def moveEvent(self, _):
         if self.bubble and self.bubble.over is self:
@@ -279,4 +319,6 @@ class Cushion(QWidget):
                 self.sure.start()
                 self.update()
         elif self.focus.state == "done":
-            self.offer()
+            self.show_notes() if self.under() and e.position().y() >= UNDER[1] * PX else self.offer()
+        else:
+            self.hold()
