@@ -1175,8 +1175,10 @@ def window():
     box.remove_btn.click()
     box.remove_btn.click()
     check(shop.family("Owls") is None and "Owls" not in fam_page.boxes, "window: delete a family")
+    done.append("window")
 
 
+done = []  # "window" once window() is over
 QTimer.singleShot(500, poke)
 QTimer.singleShot(3000, adopt)
 QTimer.singleShot(4000, window)
@@ -1755,8 +1757,9 @@ def opened_again():
 
 # a check that raises inside a timer breaks the chain and would leave the app running: give up instead
 QTimer.singleShot(90_000, lambda: (errors.append("failed: gave up after 90 s"), app.quit()))
-# after the app's own first look (Updates.FIRST), so the two can't overlap
-QTimer.singleShot(pets.Updates.FIRST + 600, lambda: when_idle(look_for_update))
+# after the app's own first look (Updates.FIRST), so the two can't overlap; and after window(), which lets timers run: on a
+# slow machine the marketplace's part would start in the middle of it and change the page
+QTimer.singleShot(pets.Updates.FIRST + 600, lambda: when(lambda: done, lambda: when_idle(look_for_update)))
 app.exec()
 print(f"pets out: {panel.shop.out()}")
 shutil.rmtree(work, ignore_errors=True)
