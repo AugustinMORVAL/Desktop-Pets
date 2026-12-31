@@ -128,7 +128,8 @@ class RemindBox(ThoughtBox):
         next(b for b in self.every.buttons() if b.key == (change.every if change else "")).setChecked(True)
         self.anyway.setChecked(bool(change and change.anyway))
         start = datetime.now() + timedelta(hours=1)
-        start = datetime.fromtimestamp(change.due()) if change and change.due() < float("inf") else start.replace(minute=0)
+        due = instant(change.at) if change and change.every else change.due() if change else float("inf")  # its usual time
+        start = datetime.fromtimestamp(due) if due < float("inf") else start.replace(minute=0)
         self.day.setMinimumDate(QDate.currentDate())
         self.day.setDate(QDate(start.year, start.month, start.day))
         self.hour.setTime(QTime(start.hour, start.minute))
