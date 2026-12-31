@@ -7,6 +7,7 @@ its maker's friends.
 The network is reached only through `opener`, so tests pass their own.
 """
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -317,7 +318,7 @@ class Market:
             error = MarketError(message)
             error.status = e.code
             raise error from e
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:  # HTTPException: an answer that isn't even HTTP
             raise MarketError("Couldn't reach the marketplace. Check your connection, then try again.") from e
 
     def _json(self, method, path, **kw):
@@ -503,6 +504,8 @@ class Market:
 
     def share_family(self, name, members):
         """members: [(folder, pet name, species)]. Yours are shared with it; others' are listed as theirs."""
+        if len(name.encode("utf-16-le")) > 60:  # the server's limit, counted as it does; before anything is sent
+            raise MarketError("Give your family a name of 1 to 30 characters.")
         for folder, pet, _ in members:  # before anything is sent
             found = origin(folder)
             if found and not found["id"]:
@@ -525,7 +528,14 @@ class Market:
         self._json("POST", "/families", body=body, content_type="application/json", auth=True)
 
     def unshare_pet(self, listing_id):
-        self.request("DELETE", f"/pets/{listing_id}", auth=True)
+        self._unshare(f"/pets/{listing_id}")
 
     def unshare_family(self, listing_id):
-        self.request("DELETE", f"/families/{listing_id}", auth=True)
+        self._unshare(f"/families/{listing_id}")
+
+    def _unshare(self, path):
+        try:
+            self.request("DELETE", path, auth=True)
+        except MarketError as e:
+            if e.status != 404:  # 404: gone already, from another computer or by the marketplace's owner
+                raise
