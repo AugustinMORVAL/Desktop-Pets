@@ -35,6 +35,9 @@ class Tick(QAbstractButton):
     def sizeHint(self):
         return QSize(26, 26)
 
+    def mouseDoubleClickEvent(self, e):
+        """Once is enough: the second click would be for the next row, which has just slid under the mouse."""
+
     def enterEvent(self, e):
         self.update()
         super().enterEvent(e)
@@ -56,6 +59,10 @@ class Tick(QAbstractButton):
             qp.drawPolyline([c + QPointF(x, y) for x, y in ((-4.5, 0), (-1.5, 3.5), (4.5, -3.5))])
 
 
+class Small(QToolButton):
+    mouseDoubleClickEvent = Tick.mouseDoubleClickEvent
+
+
 def field(name, placeholder, enter, text=""):
     """A line to type in; Enter runs enter()."""
     line = QLineEdit(text, maxLength=LONGEST, placeholderText=placeholder)
@@ -66,7 +73,7 @@ def field(name, placeholder, enter, text=""):
 
 def small(text, slot, name):
     """A quiet button in a row; name says what it is about, for a screen reader."""
-    b = button(text, "icon", lambda: slot(), QToolButton)
+    b = button(text, "icon", lambda: slot(), Small)
     b.setAccessibleName(name)
     return b
 
