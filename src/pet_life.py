@@ -986,12 +986,13 @@ class PetLife:
             return
         now = self.t
         self.clicks = [t for t in self.clicks if now - t < 1.6] + [now]
-        if self.airborne:
+        if self.airborne and len(self.clicks) < 4:
             return
-        if len(self.clicks) >= 4:
+        if len(self.clicks) >= 4:  # also in the middle of the hop that the first ones gave it
             self.clicks = []
             self.emit("!", RED, size=0.16)
-            self.interrupt(self.idle_steps if self.pace in RESTFUL else self.run_away_steps)
+            off = self.idle_steps if self.pace in RESTFUL else self.run_away_steps
+            self.interrupt(lambda r: off(self.land_steps(r) if self.airborne else r))
         elif self.cur[0] == "sleep":
             self.emit("!", RED, size=0.16)
             self.energy = max(self.energy, 45)
