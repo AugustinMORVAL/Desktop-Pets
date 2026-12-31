@@ -188,6 +188,9 @@ def test_the_thing_a_focus_is_for():
     t = make("buy milk", long)
     assert t.find("buy  milk").text == "buy milk" and t.find("") is None and t.find("else") is None
     assert t.find(long[:80]) is t.today[1]
+    paws = t.add("🐾" + "a" * 100)
+    assert t.find("🐾" + "a" * 78) is paws  # as Qt cuts it: an emoji is two letters there
+    t.remove(paws.id)
     milk = t.today[0].id
     t.tick(milk)
     assert t.find("buy milk").id == milk and t.place_of(milk) == "done"  # still found, to take it back
