@@ -356,6 +356,15 @@ def window():
         fm.grab().save(os.environ["SHOT"])
     fm.crop_btn.click()
     check(frame("walk", 0) == walk, "frames: Reset crop")
+    fm.select(("walk", None))
+    was = {i: fm.edits.box(("walk", i)) for i in range(6)}
+    r = fm.crop.box_rect()
+    drag(fm.crop, r.center().toPoint(), (r.center() + QPointF(0, -20)).toPoint())
+    now = {i: fm.edits.box(("walk", i)) for i in range(6)}
+    up = {(was[i][1] - now[i][1], was[i][3] - now[i][3]) for i in range(6)}
+    check(len(up) == 1 and min(up)[0] == min(up)[1] > 0, "frames: dragging the crop moves it, for every picked frame")
+    fm.crop_btn.click()
+    check(not fm.edits.boxes, "frames: Reset crop resets every picked frame")
     fm.accept()
     card.name.setText("Honey")
     card.save_btn.click()

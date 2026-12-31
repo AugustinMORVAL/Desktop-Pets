@@ -44,7 +44,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   or **Remove…** (click twice). **Edit frames…** opens every frame of the pet in one grid:
   - drag a frame onto another to swap them, also across animations; hold **Option/Alt** to copy it;
   - drag an animation's name onto another to swap the two;
-  - drag the sides or corners of the blue crop box when a drawing is clipped or shows its neighbour;
+  - drag the blue crop box to move it, or its sides or corners to resize it, when a drawing is clipped or shows its
+    neighbour. Pick several frames first (click an animation's name for its whole line) to crop them all alike;
   - click a frame to pick it, or an animation's name to pick its whole line; **Cmd/Ctrl** + click adds or takes
     away, **Shift** + click picks everything up to there, **Select all** picks every frame;
   - **Mirror** and **Reset frame** change everything picked, and one **Undo** takes it back. A frame already

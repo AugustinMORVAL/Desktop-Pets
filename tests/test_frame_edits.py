@@ -72,7 +72,7 @@ def test_a_crop_changes_its_drawing_only_and_resets(pet):
     assert frames(pet, "idle")[0] != before[0][0] and frames(pet, "idle")[1:] == before[0][1:]
     assert everything(pet)[1:] == before[1:]
     assert FrameEdits(pet).boxes == {("idle", 0): (x0, y0, x1 - 10, y1)}
-    e.reset_box(("idle", 0))
+    e.reset_boxes([("idle", 0)])
     assert everything(pet) == before
 
 
@@ -83,7 +83,24 @@ def test_a_crop_follows_a_drawing_shown_twice(tmp_path, sheet):
     e.set_box(("idle", 1), (x0, y0, x1 - 10, y1))
     first, second, third = frames(tmp_path, "idle")[:3]
     assert first == second != third and set(e.boxes) == {("idle", 0), ("idle", 1)}
-    e.reset_box(("idle", 0))
+    e.shift_boxes({("idle", 0), ("idle", 1)}, (0, 0, -2, 0))  # both picked: still moved once
+    assert e.box(("idle", 0)) == e.box(("idle", 1)) == (x0, y0, x1 - 12, y1)
+    e.reset_boxes([("idle", 0)])
+    assert e.boxes == {}
+
+
+def test_many_crops_change_alike_as_one_change(pet):
+    e = FrameEdits(pet)
+    line = [("walk", i) for i in range(FRAMES)]
+    auto = {c: e.box(c) for c in line}
+    e.shift_boxes(line, (0, 3, 0, 0))
+    assert all(e.box(c) == (x0, y0 + 3, x1, y1) for c, (x0, y0, x1, y1) in auto.items()) and set(e.boxes) == set(line)
+    e.undo()
+    assert e.boxes == {}
+    e.shift_boxes(line, (-5, 0, -5, 0))  # moved: the first stops at the sheet's edge, no crop changes size
+    assert e.box(line[0]) == auto[line[0]]
+    assert all(e.box(c) == (x0 - 5, y0, x1 - 5, y1) for c, (x0, y0, x1, y1) in list(auto.items())[1:])
+    e.reset_boxes(line)
     assert e.boxes == {}
 
 
