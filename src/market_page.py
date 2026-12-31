@@ -1080,6 +1080,8 @@ def profile_settings(hub, lay):
             paste.clear()
             other.hide()
             tell(done, "Done: this computer now shares as that profile.")
+            hub.page["market"].age.invalidate()  # which pets are yours changed
+            hub.page["friends"].load()  # and so did your friends: from now on, the app looks for their news
             hub.refresh()
         else:
             tell(done, "That isn't a key: it is 64 letters and digits.", error=True)
