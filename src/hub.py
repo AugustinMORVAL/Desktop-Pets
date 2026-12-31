@@ -9,7 +9,6 @@ import random
 import re
 import sys
 import threading
-import time
 from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF, QSettings, QSize, Qt, QTime, QTimer, QUrl
@@ -1829,15 +1828,24 @@ class PlayPage(QWidget):
             grid.addWidget(t, 0, i)
         lay.addLayout(grid)
 
+        self.thoughts = None
+        if hub.thoughts:
+            from focus_help import KeptThoughts, OneThing, TreasureShelf, just_five  # here: it builds on this module
+            self.thoughts = KeptThoughts(hub.thoughts, hub.focus, hub.hold)
+            lay.insertWidget(1, self.thoughts)
         if hub.focus:
             lay.addWidget(label("Focus", "section"))
             box = group()
             seg, self.lengths = segments(self, {f"{n} min": n for n in LENGTHS}, hub.focus.set_minutes)
+            self.thing = OneThing(hub.focus)
+            add_row(box, setting("One thing", "What would you like to do? You can leave this empty.", self.thing))
             add_row(box, setting("How long", "", seg))
             self.focus_btn = button("Start", "primary", self.focus_clicked)
             row = setting("Work while they nap", "-", self.focus_btn)
             self.focus_line = row.findChild(QLabel, "rowSub")
             add_row(box, row)
+            self.five = just_five(hub.focus, self.thing)
+            add_row(box, self.five)
             lay.addWidget(box)
             hub.focus.subscribe(self.show_focus)
             self.show_focus()
@@ -1846,6 +1854,11 @@ class PlayPage(QWidget):
             lay.addWidget(label("Break", "section"))
             self.breaks = BreakRow(hub.exercises)
             lay.addWidget(self.breaks)
+
+        if hub.treasures:
+            lay.addWidget(label("Little treasures", "section"))
+            self.shelf = TreasureShelf(hub.treasures)
+            lay.addWidget(self.shelf)
 
         lay.addWidget(label("Behaviour", "section"))
         box = group()
@@ -1871,11 +1884,12 @@ class PlayPage(QWidget):
         lay.addStretch()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scrolling(body))
+        self.scroll = scrolling(body)
+        outer.addWidget(self.scroll)
 
     def focus_clicked(self):
         focus = self.hub.focus
-        focus.stop() if focus.state == "focus" else focus.start(time.time())
+        focus.stop() if focus.state == "focus" else self.thing.start()
 
     def show_focus(self):
         focus = self.hub.focus
@@ -2493,10 +2507,12 @@ class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
     def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
-                 desktops=None, focus=None, exercises=None):
+                 desktops=None, focus=None, exercises=None, thoughts=None, treasures=None, hold=lambda: None):
         super().__init__(objectName="hub")
         self.focus = focus  # the Focus sessions (focus.py), on the Play page; None: not offered
         self.exercises = exercises  # what a pet does with you in a break (exercises.py), on the Play page too; None: not offered
+        self.thoughts, self.treasures = thoughts, treasures  # what a focus leaves behind (thoughts.py, treasures.py), same
+        self.hold = hold  # opens the thought box
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.market = market if market and market.available else None  # None: no marketplace anywhere
@@ -2602,6 +2618,13 @@ class Hub(QWidget):
         for b in self.nav.buttons():
             b.setChecked(b.key == key)
         self.tick(advance=False)
+
+    def show_thoughts(self):
+        """Where the thoughts kept during a focus are read and ticked away."""
+        self.go("play")
+        self.present()
+        self.thoughts.given()
+        self.page["play"].scroll.verticalScrollBar().setValue(0)  # they are on top
 
     def nav_button(self, key):
         return next(b for b in self.nav.buttons() if b.key == key)

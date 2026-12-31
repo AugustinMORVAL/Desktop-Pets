@@ -47,7 +47,7 @@ An ordinary window with a sidebar of pages (Home, Pets, Families, Add a pet, Mar
 _Avoid_: hub, dashboard, settings window
 
 **Pet menu**:
-What a right-click on a pet on the screen opens: focus, take a break, play, open the window, send that pet home. The tray's menu on Windows has the same entries.
+What a right-click on a pet on the screen opens: focus, hold a thought, take a break, play, open the window, send that pet home. The tray's menu on Windows has the same entries.
 _Avoid_: context menu, pop-up (that is the pet shop)
 
 **Shelf**:
@@ -67,8 +67,26 @@ How lively pets are: Calm, Balanced or Playful. One choice, for every pet. Someo
 _Avoid_: mode, speed, mood
 
 **Focus**:
-A stretch of work, 15, 25 or 50 minutes, during which every pet sleeps; once time is up they wake. Stopped early, it doesn't count.
+A stretch of work, 15, 25 or 50 minutes (or just 5), during which every pet sleeps; once time is up they wake. Stopped early, it doesn't count.
 _Avoid_: pomodoro, session (in user-facing talk), work mode
+
+**Just 5 minutes**:
+A focus of 5 minutes, for when starting is the hard part. When time is up, the pet asks whether to keep going. It never
+changes the usual length.
+_Avoid_: mini focus, short session, trial
+
+**One thing**:
+What a focus is for, in the user's words, if they want to say. It hangs under the cushion and is forgotten afterwards.
+_Avoid_: task, goal, to-do
+
+**Thought**:
+An idea that comes up during a focus, handed to the pet, which holds it and gives it back afterwards. The user ticks it away.
+_Avoid_: note, task, reminder, distraction (in user-facing talk)
+
+**Treasure**:
+A small thing a pet brings back after a finished focus or a moment of rest: a leaf, a shell, a button… Kept for good on
+the shelf in the window.
+_Avoid_: reward, prize, badge, collectible, achievement
 
 **Cushion**:
 The small pet bed that keeps the time during a focus, with one pet asleep in it instead of on the screen.

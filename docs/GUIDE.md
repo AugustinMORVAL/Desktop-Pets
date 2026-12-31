@@ -31,7 +31,7 @@ behind, and they stay on top of other apps.
 
 On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
 stays until you close it. Right-click the icon for **Everyone out**, **All home**, **Let a family
-out**, **Focus**, **Take a break**, **Play** and **Quit**.
+out**, **Focus**, **Just 5 minutes**, **Take a break**, **Play** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
 - **Home:** where the window opens. A greeting with the pets that are out walking by;
@@ -159,7 +159,7 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 - **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
   **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse; not while their pace is Calm).
 - **Size:** from one paw (Tiny) to four paws (Large).
-- **Focus** and **Take a break:** the buttons at the bottom start or stop them: see
+- **Focus**, **Just 5 minutes** and **Take a break:** the buttons at the bottom start or stop them: see
   [Focus with your pets](#focus-with-your-pets) and [Take a break](#take-a-break).
 
 In the window and in the shop, **Tab** moves from button to button, with a ring around the one you are on. On a Mac, turn on
@@ -174,12 +174,14 @@ or in the tray icon's right-click menu (Windows) starts one of the length you pi
 - One of them, picked at random among those that are out, sleeps in a small pet bed, the **cushion**, that keeps the time: five
   paws fill up as you go. Drag it wherever you like; it comes back there next time.
 - To stop early, use the cushion's **✕** (click twice), or **Stop** where you started it.
-- When time is up the pets wake and stretch, and a notification tells you. Then you have a 5-minute break, and the pet
-  asks what you would like: **Breathe**, **Stretch**, **Look away** (see [Take a break](#take-a-break)) or **Play** its game.
+- Stopping early is fine: a pet has a kind word for you.
+- When time is up the pets wake and stretch, and a notification tells you. A moment later the pet on the cushion shows you
+  the [little treasure](#little-treasures) it brought. Then you have a 5-minute break, and it asks what you would like:
+  **Breathe**, **Stretch**, **Look away** (see [Take a break](#take-a-break)) or **Play** its game.
   Leave the question and it fades; a click on the cushion asks again, as often as you like. The **✕** puts the cushion away.
   It leaves by itself after the break, without cutting short what you are doing.
 
-![The pet on the cushion asks what you would like in your break](img/break-choice.png)
+![The pet on the cushion brought a button, and asks what you would like in your break](img/break-choice.png)
 
 **The game:** walk or run through the house with your pet. Pick with the mouse, or with **←** **→** and **Space**; your choice is
 remembered.
@@ -196,6 +198,44 @@ Play as often as you like during the break; a game already started is never cut 
 to finish another focus. The game waits if you switch to another window; **Esc** closes it.
 
 While the computer sleeps, the time stands still. Quitting the app ends the session.
+
+### Just 5 minutes
+
+For when starting is the hard part. It is in a pet's menu, on the **Play** page, in the pet shop (Mac) and in the tray icon's
+menu (Windows). After 5 minutes the pet asks whether you want **15 more** or **Break time**, which leads to the usual
+choice. Leave the question, and it fades: you finished a focus like any other. Your usual length stays as it was.
+
+![After 5 minutes, the pet on the cushion shows a marble and asks: Keep going?](img/just-five.png)
+
+### One thing
+
+On the **Play** page you can say what the one thing is before you start. It hangs under the cushion while you focus; rest
+the mouse on it to read a long one whole. You can always leave it empty. It is forgotten when the focus is over.
+
+### Hold this thought
+
+Something comes to mind while you focus? Click the cushion, type it, press **Enter**: the pet holds it, and you go on. **Esc**
+closes the box. **Hold this thought** is also in a pet's menu, in the pet shop (Mac), in the tray icon's menu (Windows),
+and on the **Play** page.
+
+![The box for a thought, over the cushion with its one thing](img/hold-thought.png)
+
+When time is up, a tag under the cushion says how many thoughts it has for you: click it when you are ready. If you don't, or
+if you stopped early, a pet tells you once the cushion is gone, and **Show me** opens them. They are on the **Play** page, to
+copy, or to tick away with **Done**, one by one or all at once. **Undo** brings back what you ticked last, until you leave
+the page. **Your thoughts** in the same menus opens them later.
+
+![Three thoughts, each with Copy and Done](img/your-thoughts.png)
+
+Thoughts stay on this computer, in the app's settings, until you tick them away, even if the app quits in the middle of a
+focus. A pet can hold 50 of them, up to 200 letters each, and says so when it can't take one more.
+
+## Little treasures
+
+After a finished focus, and now and then after a whole [exercise](#take-a-break), a pet brings you something small it found: a leaf,
+a button, an old key… They are all on a shelf on the **Play** page, and they are yours to keep.
+
+![The shelf of treasures, with outlines for the others](img/treasures.png)
 
 ## Take a break
 

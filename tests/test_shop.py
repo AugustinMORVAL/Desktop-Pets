@@ -16,11 +16,14 @@ class DictStore(dict):
     def remove(self, key):
         self.pop(key, None)
 
+    def sync(self):
+        pass
+
 
 class FakeStage:
     def __init__(self):
         self.out, self.calls = set(), []
-        self.exercises = self.ended = self.said = self.lasts = None
+        self.exercises = self.ended = self.said = self.lasts = self.shown = None
 
     def let_out(self, pet, size, chase, pace):
         self.out.add(pet)
@@ -42,8 +45,8 @@ class FakeStage:
     def exercise(self, pet, kind, ended):
         self.exercises, self.ended = (pet, kind), ended
 
-    def say(self, pet, text, choices=(), lasts=None):
-        self.said, self.lasts = (pet, text), lasts
+    def say(self, pet, text, choices=(), lasts=None, show=None):
+        self.said, self.lasts, self.choices, self.shown = (pet, text), lasts, dict(choices), show
 
     def tuck(self, pet):
         self.tucked = pet

@@ -38,10 +38,11 @@ class Stage(Protocol):
     def perform(self, pet: str, action: str) -> None: ...  # a pet_life.Command: "call", "treat", "play", "nap", "sit"…
     def exercise(self, pet: str, kind: str, ended: Callable[[bool], None]) -> None:
         """kind: a pet_life.Command. ended(whole) is called once it is over; see exercises.py."""
-    def say(self, pet: str, text: str, choices=(), lasts: float | None = None) -> None:
+    def say(self, pet: str, text: str, choices=(), lasts: float | None = None, show: str | None = None) -> None:
         """In a bubble over the pet, instead of any other bubble: one short line, and up to two (label, callback).
         Ignored, it fades after `lasts` seconds; math.inf: once the mouse has moved, so whoever looked elsewhere has seen
-        it. Nothing is said for a pet that isn't on the screen."""
+        it. show: a treasure (treasures.py) to draw beside the words. The pet on the cushion speaks from there; nothing is
+        said for one that is nowhere to be seen."""
     def tuck(self, pet: str | None) -> None: ...           # off the screen while on the cushion (focus.py); None: nobody
     def rename(self, old: str, new: str) -> None: ...      # a pet that is out keeps its window
     def redraw(self, pet: str) -> None: ...                # its frames changed on disk

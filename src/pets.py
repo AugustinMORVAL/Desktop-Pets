@@ -9,6 +9,7 @@ To add a pet by hand, put a 6x8 sprite sheet at <pets folder>/<species>/<name>/s
 Run:  pythonw src/pets.py      (Windows, no console)
       python  src/pets.py      (any OS)
 """
+import math
 import os
 import random
 import sys
@@ -32,13 +33,17 @@ import updater
 from bubble import Bubble
 from catalogue import BadSheet, Catalogue, CatalogueError, clean_name, say, title_of
 from exercises import EXERCISES, Exercises
-from focus import Focus
+from focus import FIVE, Focus
 from focus_timer import Cushion
 from game_window import GameWindow
 from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, ring_focus, unpack_any, why_not
+from last_word import LastWord
 from market import Market, MarketError, origin
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from shop import Shop
+from thought_box import ThoughtBox
+from thoughts import Thoughts, n_thoughts
+from treasures import Treasures
 
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))  # repo root, or bundled files (read-only when frozen)
 ASSETS = BASE / "assets"
@@ -677,12 +682,24 @@ def activate_app():
     nsapp_send(b"activateIgnoringOtherApps:", True, ctypes.c_bool)
 
 
-BORROWED = []  # the process id of the app that was in front when a pet's menu opened (macOS)
+BORROWED = []  # (the process id of the app that was in front, what opened over it) (macOS)
 
 
-def borrow_keyboard(menu):
+def app_in_front():
+    """The process id of the app the user is in, or None if it is this one (macOS)."""
+    if QGuiApplication.platformName() != "cocoa":
+        return None
+    import ctypes
+    ptr = ctypes.c_void_p
+    front = objc_send(objc_send(b"NSWorkspace", b"sharedWorkspace", restype=ptr), b"frontmostApplication", restype=ptr)
+    pid = front and objc_send(front, b"processIdentifier", restype=ctypes.c_int)
+    return pid if pid and pid != os.getpid() else None
+
+
+def borrow_keyboard(menu, pid=None):
     """For the arrow keys and Esc, and so that a click elsewhere closes the menu, the app must be in front. Once the menu
-    is closed, the keyboard goes back to the app the user was in, unless what they picked called activate_app()."""
+    is closed, the keyboard goes back to the app the user was in, unless what they picked called activate_app(). What
+    they picked may borrow it in turn, as the thought box does. pid: the app they were in, if this one is in front."""
     if QGuiApplication.platformName() == "windows":  # it gives the keyboard back by itself
         import ctypes
         front = lambda: ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(int(menu.winId())))  # noqa: E731
@@ -690,20 +707,22 @@ def borrow_keyboard(menu):
     if QGuiApplication.platformName() != "cocoa":
         return
     import ctypes
-    ptr = ctypes.c_void_p
-    front = objc_send(objc_send(b"NSWorkspace", b"sharedWorkspace", restype=ptr), b"frontmostApplication", restype=ptr)
-    pid = front and objc_send(front, b"processIdentifier", restype=ctypes.c_int)
+    pid = app_in_front() or pid or (BORROWED[0][0] if BORROWED else None)
     activate_app()
-    if pid and pid != os.getpid():
-        BORROWED.append(pid)
+    if pid:
+        BORROWED.append((pid, menu))
 
     def give_back():
-        if BORROWED and QGuiApplication.applicationState() == Qt.ApplicationActive:  # else they went to another app
-            app = objc_send(b"NSRunningApplication", b"runningApplicationWithProcessIdentifier:", BORROWED.pop(),
-                            argtypes=[ctypes.c_int], restype=ptr)
+        if not BORROWED or BORROWED[0][1] is not menu:  # ours now, or what they picked still needs it
+            return
+        pid, _ = BORROWED.pop()
+        if QGuiApplication.applicationState() == Qt.ApplicationActive:  # else they went to another app
+            app = objc_send(b"NSRunningApplication", b"runningApplicationWithProcessIdentifier:", pid,
+                            argtypes=[ctypes.c_int], restype=ctypes.c_void_p)
             if app:  # not quit meanwhile
                 objc_send(app, b"activateWithOptions:", 0, argtypes=[ctypes.c_ulong], restype=ctypes.c_bool)
-    menu.aboutToHide.connect(lambda: QTimer.singleShot(150, give_back))  # after the picked action has run
+    # after what they picked has run; once: the thought box opens again
+    menu.aboutToHide.connect(lambda: QTimer.singleShot(150, give_back), Qt.SingleShotConnection)
 
 
 def hide_dock_icon():
@@ -977,6 +996,22 @@ def focus_words(focus):
     return f"Focus for {focus.minutes} min"
 
 
+def aside_words(focus):
+    """Beside it: a smaller start or, during a focus, something for what comes to mind."""
+    return "Hold this thought" if focus.state == "focus" else f"Just {FIVE} minutes"
+
+
+def aside(panel, pid=None):
+    """What that one does; pid as in borrow_keyboard."""
+    panel.hold(pid) if panel.focus.state == "focus" else panel.focus.start(time.time(), FIVE)
+
+
+def thoughts_words(panel):
+    """The way back to the thoughts that were kept; None during a focus, or if there are none."""
+    n = len(panel.thoughts.kept)
+    return f"Your thoughts ({n})" if n and panel.focus.state != "focus" else None
+
+
 def toggle_focus(focus):
     focus.stop() if focus.state == "focus" else focus.start(time.time())
 
@@ -995,12 +1030,12 @@ def break_choices(panel, pet=None):
     return out + [("🧶", "Play", "Play a game", play)] if focus.offers() else out
 
 
-def offer_break(panel):
-    """The pet on the cushion asks what they would like, once a focus is finished."""
+def offer_break(panel, words="Time for a break. What would you like?", show=None):
+    """The pet on the cushion asks what they would like, once a focus is finished. show: a treasure, as in Bubble.say."""
     focus = panel.focus
     if focus.offers():
-        panel.shop.stage.bubble.say(panel.cushion, "Time for a break. What would you like?",
-                                    [(f"{emoji} {short}", act) for emoji, short, _, act in break_choices(panel)])
+        panel.shop.stage.bubble.say(panel.cushion, words, show=show, choices=[
+            (f"{emoji} {short}", act) for emoji, short, _, act in break_choices(panel)])
 
 
 MENU_CSS = """
@@ -1031,6 +1066,9 @@ def fill_menu(menu, panel, pet=None):
     out). What needs the keyboard, such as a window, calls activate_app() first."""
     shop, focus, exercises = panel.shop, panel.focus, panel.exercises
     menu.addAction(focus_words(focus), lambda: toggle_focus(focus))
+    menu.addAction(aside_words(focus), lambda: aside(panel))
+    if words := thoughts_words(panel):
+        menu.addAction(words, lambda: (activate_app(), panel.hub.show_thoughts()))
     if exercises.pet:
         menu.addAction(STOP_WORDS, exercises.stop)
     else:
@@ -1121,11 +1159,13 @@ class PetsPanel(QWidget):
     """Pet-shop panel under the menu-bar icon. Stays open until Esc or a click outside.
     Shows the Shop; every click is a Shop command, and the shelf re-reads the Shop when it changes."""
 
-    def __init__(self, shop, catalogue, focus, exercises):
+    def __init__(self, shop, catalogue, focus, exercises, thoughts):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(PANEL_CSS)
-        self.shop, self.catalogue, self.focus, self.exercises = shop, catalogue, focus, exercises
+        self.shop, self.catalogue, self.focus, self.exercises, self.thoughts = shop, catalogue, focus, exercises, thoughts
+        self.hold = lambda pid=None: None  # opens the thought box; set by build_tray, as is hub
+        self.came_from = None  # the app the user was in when this opened (macOS)
         self.closed_at = -1e9
         self.clock = QElapsedTimer()
         self.clock.start()
@@ -1207,20 +1247,27 @@ class PetsPanel(QWidget):
         self.focus_btn = QToolButton(objectName="small", toolTip="Your pets sleep while you focus")
         self.focus_btn.setCursor(Qt.PointingHandCursor)
         self.focus_btn.clicked.connect(lambda: toggle_focus(focus))
+        self.aside_btn = QToolButton(objectName="small")
+        self.aside_btn.setCursor(Qt.PointingHandCursor)
+        self.aside_btn.clicked.connect(lambda: (self.hide(), aside(self, self.came_from)))
+        self.thoughts_btn = QToolButton(objectName="small", toolTip="What you handed over while you were focusing")
+        self.thoughts_btn.setCursor(Qt.PointingHandCursor)
+        self.thoughts_btn.clicked.connect(lambda: (self.hide(), self.hub.show_thoughts()))
         self.break_btn = QToolButton(objectName="small", toolTip="Breathe, stretch or look away with a pet")
         self.break_btn.setCursor(Qt.PointingHandCursor)
         self.break_btn.clicked.connect(self.take_break)
         self.breaks = dressed(QMenu(self))
         self.breaks.triggered.connect(self.hide)  # out of the way: see the pet
-        row = QHBoxLayout()
-        row.addStretch()
-        row.addWidget(self.focus_btn)
-        row.addWidget(self.break_btn)
-        row.addStretch()
-        lay.addLayout(row)
-        say_focus = lambda: self.focus_btn.setText(f"🌙 {focus_words(focus)}")  # noqa: E731
-        focus.subscribe(say_focus)
-        say_focus()
+        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, self.thoughts_btn)):
+            row = QHBoxLayout()
+            row.addStretch()
+            for b in buttons:
+                row.addWidget(b)
+            row.addStretch()
+            lay.addLayout(row)
+        focus.subscribe(self.say_focus)
+        thoughts.subscribe(self.say_focus)
+        self.say_focus()
         exercises.subscribe(self.say_break)
         self.say_break()
 
@@ -1234,6 +1281,15 @@ class PetsPanel(QWidget):
         shop.subscribe(self.restock)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.animate)
+
+    def say_focus(self):
+        on, words = self.focus.state == "focus", thoughts_words(self)
+        self.focus_btn.setText(f"🌙 {focus_words(self.focus)}")
+        self.aside_btn.setText(f"{'💭' if on else '🌱'} {aside_words(self.focus)}")
+        self.aside_btn.setToolTip("Something on your mind? A pet keeps it for later" if on
+                                  else "For when starting is the hard part")
+        self.thoughts_btn.setText(f"💭 {words}")
+        self.thoughts_btn.setVisible(bool(words))
 
     def say_break(self):
         self.break_btn.setText(f"🍃 {STOP_WORDS if self.exercises.pet else 'Take a break'}")
@@ -1469,6 +1525,7 @@ class PetsPanel(QWidget):
         x = min(max(g.left() + 8, anchor.center().x() - self.width() // 2), g.right() - self.width() - 8)
         y = anchor.bottom() + 6 if anchor.center().y() < g.center().y() else anchor.top() - self.height() - 6
         self.move(x, max(g.top() + 4, y))
+        self.came_from = app_in_front()
         self.reopen()
 
     def reopen(self):
@@ -1511,6 +1568,7 @@ class QtStage:
         self.prefs = QSettings()
         self.bubble = Bubble(lambda w: on_every_desktop(w, self.every_desktop()))
         self.on_menu = lambda pet, point: None  # a right-click on a pet; set by build_tray
+        self.cushion = None  # its pet speaks from there; set by build_tray
 
     def every_desktop(self):
         return self.prefs.value("every_desktop", True, type=bool)
@@ -1559,10 +1617,12 @@ class QtStage:
     def exercise(self, pet, kind, ended):
         self.windows[pet][0].exercise(kind, ended)
 
-    def say(self, pet, text, choices=(), lasts=None):
+    def say(self, pet, text, choices=(), lasts=None, show=None):
         w = self.windows[pet][0] if pet in self.windows else None
+        if self.cushion and self.cushion.focus.pet == pet and not self.cushion.focus.stepped_down:
+            w = self.cushion
         if w and w.isVisible():
-            self.bubble.say(w, text, choices, lasts)
+            self.bubble.say(w, text, choices, lasts, show)
 
     def rename(self, old, new):
         w = self.windows[new] = self.windows.pop(old)
@@ -1734,7 +1794,12 @@ def build_tray(app, root=None):
         motion[1].motionPreferenceChanged.connect(lambda *_: shop.set_reduced(reduced(motion)))
     focus = Focus(shop, QSettings())
     exercises = Exercises(shop, focus)
-    panel = PetsPanel(shop, stock, focus, exercises)
+    treasures, thoughts = Treasures(shop, QSettings()), Thoughts(QSettings())
+    exercises.done = lambda pet, kind: treasures.bring(pet, kind, EXERCISES[kind].whole,
+                                                         math.inf if kind == "look_away" else None)  # until it is seen
+    last_word = LastWord(focus, exercises, treasures, thoughts)
+    panel = PetsPanel(shop, stock, focus, exercises, thoughts)
+    panel.treasures, panel.last_word = treasures, last_word
     stage.on_menu = lambda pet, point: show_pet_menu(panel, pet, point)
 
     icon = QIcon(str(APP_ICON))
@@ -1744,11 +1809,28 @@ def build_tray(app, root=None):
     hub = Hub(shop, stock, SIZES, quit=app.quit, icon=icon,
               desktops=(stage.every_desktop, stage.set_every_desktop) if sys.platform == "darwin" else None,
               autostart=autostart if autostart.AVAILABLE else None, updates=updates,
-              market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, exercises=exercises)
+              market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, exercises=exercises,
+              thoughts=thoughts, treasures=treasures, hold=lambda: panel.hold())
     panel.hub = hub
     app.focusChanged.connect(ring_focus)
     panel.cushion = Cushion(focus, hub.look, QSettings(), lambda w: on_every_desktop(w, stage.every_desktop()))
-    panel.cushion.bubble, panel.cushion.offer = stage.bubble, lambda: offer_break(panel)
+    cushion = stage.cushion = panel.cushion
+    cushion.bubble, cushion.offer = stage.bubble, lambda: focus.speak() or offer_break(panel)
+    cushion.notes, cushion.show_notes = lambda: thoughts.fresh, lambda: show_thoughts()
+    thoughts.subscribe(cushion.refresh)
+
+    def kept():
+        """The cushion says "Got it."; if the focus was stopped while they typed, the thought is given back at once."""
+        cushion.got.start() if focus.state else last_word.give_back()
+    panel.box = ThoughtBox(thoughts, cushion, kept=kept)
+    focus.busy = lambda: bool(exercises.pet) or panel.box.isVisible() or stage.bubble.isVisible()
+
+    def hold(pid=None):
+        """The thought box, by the cushion; pid as in borrow_keyboard."""
+        panel.box.opened = lambda box: borrow_keyboard(box, pid)
+        panel.box.open()
+        on_every_desktop(panel.box, stage.every_desktop())
+    panel.hold = cushion.hold = hold
     panel.game = GameWindow(focus, hub.look, QSettings(), icon, lambda w: activate_app())
 
     def open_window(page="home"):
@@ -1844,18 +1926,29 @@ def build_tray(app, root=None):
         if said["what"] == "update":
             to_updates()
         elif said["what"] == "focus":
-            offer_break(panel)
+            focus.speak() or offer_break(panel)
+        elif said["what"] == "thoughts":
+            show_thoughts()
         elif said["what"] == "friends":
             open_window("friends")
             friends.open_news()
 
     def announce_focus(minutes):
         said["what"] = "focus"
-        tray.showMessage("Time's up, well done!", f"You focused for {minutes} minutes. "
-                         + (f"{title_of(focus.pet)} would like a break with you." if focus.pet else ""), icon, 10_000)
-        if not exercises.pet:  # else a click on the cushion asks
-            offer_break(panel)
-    focus.announce = announce_focus
+        tray.showMessage("Time's up, well done!", f"You focused for {minutes} minutes."
+                         + (f" {title_of(focus.pet)} has something for you." if focus.pet else ""), icon, 10_000)
+
+    def show_thoughts():
+        activate_app()
+        hub.show_thoughts()
+
+    def note_thoughts(n):
+        said["what"] = "thoughts"
+        tray.showMessage("Desktop Pets", f"I kept {n_thoughts(n)} for you. Click here to see.", icon, 10_000)
+    last_word.notify, last_word.show, last_word.note = announce_focus, show_thoughts, note_thoughts
+    last_word.offer = lambda *words_and_treasure: offer_break(panel, *words_and_treasure)
+    # what a quit during a focus left behind
+    QTimer.singleShot(4000, lambda: focus.state or exercises.pet or last_word.give_back())
     updates.announce = announce_update
     tray.messageClicked.connect(clicked)
     updates.start()
