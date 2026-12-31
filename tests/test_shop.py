@@ -45,6 +45,11 @@ class FakeStage:
     def exercise(self, pet, kind, ended):
         self.exercises, self.ended = (pet, kind), ended
 
+    def arrive(self):
+        """The exercise goes to its end."""
+        self.exercises = None
+        self.ended(True)
+
     def say(self, pet, text, choices=(), lasts=None, show=None):
         self.said, self.lasts, self.choices, self.shown = (pet, text), lasts, dict(choices), show
 

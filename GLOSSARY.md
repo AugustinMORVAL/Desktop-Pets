@@ -51,7 +51,7 @@ What the user wants at this moment, one big tile each on Home, under "What do yo
 _Avoid_: mood, action, category, shortcut
 
 **Pet menu**:
-What a right-click on a pet on the screen opens: focus, hold a thought, my list, take a break, play, rough day, open the window, send that pet home. The tray's menu on Windows has the same entries.
+What a right-click on a pet on the screen opens: focus, hold a thought, my list (with reminders and notes), take a break, play, rough day, open the window, send that pet home. The tray's menu on Windows has the same entries.
 _Avoid_: context menu, pop-up (that is the pet shop)
 
 **Shelf**:
@@ -86,7 +86,17 @@ _Avoid_: goal, objective
 
 **Thought**:
 An idea that comes up during a focus, handed to the pet, which holds it and gives it back afterwards. The user ticks it away.
-_Avoid_: note, task, reminder, distraction (in user-facing talk)
+_Avoid_: note and reminder (other things now), task, distraction (in user-facing talk)
+
+**Reminder**:
+A few words the user wants to hear again at a moment they pick, once, every day or on weekdays. A pet comes over and says it.
+Until it is done it is *waiting*, at the top of its list.
+_Avoid_: alarm, alert, notification, overdue, late, snooze
+
+**Note**:
+A few words on a small paper that stays on the screen, held by a paw-shaped pin. *Pinned up*, *folded* to a tab, or *taken
+down* into the list of notes. Five at most are up at once; *Hide notes* takes them all off the screen for a while.
+_Avoid_: sticky note, post-it, memo, widget
 
 **My list**:
 What the user would like to do or not forget, kept by the pets: *things*, each with its words and, if they want, up to five

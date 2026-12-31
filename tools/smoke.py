@@ -643,7 +643,8 @@ def my_list():
     check(page.lit != first and page.rows[page.lit].property("lit") and bubble.over is w, "list: another one, never the same")
     choices()["Just 5 minutes"].click()
     check(focus.state == "focus" and focus.length == 5 and cushion.listed().id == page.lit, "list: 5 minutes for the one picked")
-    check(not page.enough_btn.isEnabled() and list(entries(pets.fill_list, panel, pet)[0]) == ["Remember this…", "Open my list"],
+    check(not page.enough_btn.isEnabled() and list(entries(pets.fill_list, panel, pet)[0]) == [
+        "Remember this…", "Open my list", "", "Remind me…", "Pin a note…"],
           "list: a focus is left alone")
     tag = QPoint(focus_timer.W // 2, cushion.height() - 8)
     done = cushion.listed().id
@@ -670,7 +671,7 @@ def my_list():
     after = home.thing.nextInFocusChain()
     check(after is home.picks.layout().itemAt(0).widget(), "list: on Home, Tab goes from the one thing to Today's")
     panel.list_btn.click()
-    check([a.text() for a in panel.asking.actions()] == ["Remember this…", "Pick one for me", "Open my list", "Enough for today"],
+    check([a.text() for a in panel.asking.actions()][:4] == ["Remember this…", "Pick one for me", "Open my list", "Enough for today"],
           "list: the same entries in the pop-up")
     panel.asking.close()
     # the end of the day
@@ -689,6 +690,152 @@ def my_list():
     panel.rough.stop()
     hub.go("home")
     bubble.leave()
+def remember():
+    """Remind me: the box, a pet that comes over and says it, the sign on the icon, the list."""
+    shop, stage, reminders, box = panel.shop, panel.shop.stage, panel.reminders, panel.remind_box
+    bubble, teller, hub = stage.bubble, panel.teller, panel.hub
+    pet = shop.out()[0]
+    w = stage.windows[pet][0]
+    panel.look_around.stop()  # time goes by here only
+    pets.show_pet_menu(panel, pet, QPoint(300, 300))
+    listed = next(a for a in panel.on_pet.actions() if a.text() == "My list").menu().actions()
+    check([a.text() for a in listed] == ["Remember this…", "Pick one for me", "Open my list", "Enough for today", "",
+                                         "Remind me…", "Pin a note…"], "menu: reminders and notes are with My list")
+    listed[-2].trigger()
+    panel.on_pet.close()
+    check(box.isVisible() and box.screen().availableGeometry().contains(box.geometry()), "remind me: the box opens")
+    first = lambda i=0: box.moments.itemAt(i).widget()  # noqa: E731
+    first().click()
+    check(box.isVisible() and "First a few words" in box.hint.text() and not reminders.all, "remind me: words first")
+    QTest.keyClicks(box.edit, "call <b>Tom</b>")
+    first().click()
+    check(not box.isVisible() and [r.text for r in reminders.all] == ["call <b>Tom</b>"], "remind me: one click sets it")
+    panel.remind(text="lunch")
+    box.show_more(True)
+    box.every.buttons()[1].click()
+    check(box.vital.isVisible() and box.rect().contains(box.extra.geometry()), "remind me: every day, not for anything vital")
+    box.day.setDate(box.day.date().addDays(3))
+    box.pick_own()
+    lunch = reminders.all[1]
+    check(lunch.every == "day" and lunch.at[:10] == box.day.date().toString("yyyy-MM-dd"), "remind me: a day of their choice")
+    now = pets.time.time()
+    reminders.all[0].at = now - 1
+    bubble.leave()
+    teller.rng = SimpleNamespace(choice=lambda _: pet)
+    while menu := app.activePopupWidget():  # what an earlier part of this run left open: a pet doesn't talk over a menu
+        menu.close()
+    teller.tick(now)
+    check(teller.coming == pet and w.life.exercising() and not bubble.isVisible(), "reminder: a pet comes over first")
+    for _ in range(300):
+        if teller.coming:
+            w.apply(w.life.advance(0.05, pets.ticker().world()))
+    check(bubble.over is w and bubble.text.text() == "You asked me: call <b>Tom</b>", "reminder: then says it")
+    icon = tray.icon().cacheKey()
+    check("1 reminder waiting" in tray.toolTip() and "1 waiting" in panel.list_btn.text(), "reminder: a sign")
+    next(b for b in bubble.findChildren(QPushButton) if b.text() == "Done" and b.isVisible()).click()
+    check(reminders.all == [lunch] and tray.toolTip() == "Desktop Pets" and tray.icon().cacheKey() != icon,
+          "reminder: done, no sign any more")
+    for text in ("a", "b"):
+        reminders.add(text, now - 1.0)
+    out = shop.out()
+    shop.set_all(False)
+    told = len(notices)
+    teller.tick(now + 5)
+    check(notices[told:] == [("Desktop Pets", "2 things you asked me to remember")], "reminder: nobody out, a notification")
+    tray.messageClicked.emit()
+    page = hub.page["list"]
+    check(hub.isVisible() and hub.pages.currentWidget() is page, "reminder: its click opens the list")
+    page.show_reminders()
+    check(not page.others.reminders.visibleRegion().isEmpty(), "reminder: the list shows those that wait")
+    reminders.look()
+    check(tray.toolTip() == "Desktop Pets" and len(reminders.waiting()) == 2, "reminder: seen, they wait without a sign")
+    named = lambda name: next(b for b in page.findChildren(QAbstractButton) if b.accessibleName() == name)  # noqa: E731
+    named("Done: a").click()
+    named("Remove: lunch").click()
+    page.others.reminders.undo.click()
+    check([r.text for r in reminders.all] == ["lunch", "b"], "list: a removal can be undone")
+    task = hub.todo.add("ring Zoé")
+    page.unfold(task.id)
+    named("Remind me: ring Zoé").click()
+    check(box.isVisible() and box.edit.text() == "ring Zoé" and not box.extra.isVisible(), "list: a reminder for a thing on it")
+    box.edit.clear()
+    box.close()
+    hub.todo.remove(task.id)
+    named("Change: lunch").click()
+    check(box.edit.text() == "lunch" and box.every.checkedButton().key == "day" and box.extra.isVisible(), "list: change one")
+    first().click()
+    check([r.text for r in reminders.all] == ["lunch", "b"] and reminders.all[0].later, "list: changed in its place")
+    hub.grab()
+    for r in list(reminders.all):
+        reminders.remove(r)
+    hub.go("home")
+    check(not reminders.gone, "list: left, the last removal is forgotten")
+    shop.set_pets(out, True)
+
+
+def pin_notes():
+    """Pinned notes: written, folded, moved, taken down, hidden."""
+    notes, board, shop = panel.notes, panel.board, panel.shop
+    page = panel.hub.page["list"].others.notes
+    room = lambda w: w.screen().availableGeometry().contains(w.geometry())  # noqa: E731
+    check(panel.pin() and board.editor.isVisible() and room(board.editor), "note: a paper to write on")
+    QTest.keyClicks(board.editor.edit, "wifi <b>blue</b>")
+    QTest.keyClick(board.editor.edit, Qt.Key_Return, Qt.ShiftModifier)
+    QTest.keyClicks(board.editor.edit, "x" * 300)
+    check(len(board.editor.edit.toPlainText()) == 200 and "as much as fits" in board.editor.hint.text(), "note: 200 letters")
+    QTest.keyClick(board.editor.edit, Qt.Key_Return)
+    note, = notes.all
+    w = board.windows[note]
+    check(note.text.startswith("wifi <b>blue</b>\nx") and w.isVisible() and room(w) and not board.editor.isVisible(),
+          "note: pinned up")
+    check(bool(w.windowFlags() & Qt.WindowDoesNotAcceptFocus), "note: never takes the keyboard")
+    w.grab()
+    tall = w.height()
+    w.pin.click()
+    check(note.folded and w.height() < tall and w.isVisible(), "note: its pin folds it")
+    w.grab()
+    w.pin.click()
+    before, at = w.pos(), QPoint(90, 60)
+    for kind, by in ((QEvent.MouseButtonPress, 0), (QEvent.MouseMove, -80), (QEvent.MouseButtonRelease, -80)):
+        app.sendEvent(w, QMouseEvent(kind, QPointF(at), QPointF(before + at + QPoint(by, 0)), Qt.LeftButton,
+                                     Qt.LeftButton, Qt.NoModifier))
+    check(w.pos() == before + QPoint(-80, 0) and (note.x, note.y) == w.pos().toTuple(), "note: dragged, it stays there")
+    QTest.mouseDClick(w, Qt.LeftButton, pos=QPoint(90, 60))
+    check(board.editor.isVisible() and not w.isVisible(), "note: a double click edits it")
+    board.editor.edit.setPlainText("  ")
+    board.editor.close()
+    check(note.text.startswith("wifi") and w.isVisible(), "note: emptied, it keeps its words")
+    app.sendEvent(w, QContextMenuEvent(QContextMenuEvent.Mouse, QPoint(5, 5), w.mapToGlobal(QPoint(5, 5))))
+    next(a for a in panel.on_pet.actions() if a.text() == "Hide all notes").trigger()
+    panel.on_pet.close()
+    check(notes.hidden and not board.windows and page.hide_all.text() == "Show notes", "notes: all hidden")
+    first = entries(pets.fill_menu, panel, None)
+    first[0]["Show notes"].trigger()
+    check(note in board.windows and "Hide notes" in panel.notes_btn.text(), "notes: back, from the first level of a menu")
+    panel.notes_btn.click()
+    check(notes.hidden and "Show notes" in panel.notes_btn.text(), "notes: hidden with one click in the pop-up")
+    panel.pin()
+    board.editor.edit.setPlainText("not now")
+    board.editor.close()
+    check(notes.hidden and not board.windows and "hidden notes" in shop.stage.bubble.text.text(),
+          "notes: one written during a call shows no other")
+    notes.throw_away(notes.all[-1])
+    page.hide_all.click()
+    board.windows[note].cross.click()
+    check(not note.up and not board.windows and note in notes.all, "note: taken down into the list")
+    for i in range(5):
+        notes.write(str(i), "mint")
+    check(len(board.windows) == 5 and all(room(x) for x in board.windows.values())
+          and not any(a.geometry().intersects(b.geometry()) for a in board.windows.values() for b in board.windows.values()
+                      if a is not b), "notes: five side by side")
+    panel.hub.hide()
+    check(not panel.pin() and not board.editor.isVisible() and "Five notes" in shop.stage.bubble.text.text(),
+          "notes: a pet says that five are plenty")
+    shop.stage.bubble.leave()
+    for n in list(notes.all):
+        notes.throw_away(n)
+    check(not board.windows, "notes: thrown away")
+    panel.hub.show()
 
 
 def keyboard_focus():
@@ -814,6 +961,8 @@ def window():
     throw_a_ball()
     rough_day()
     my_list()
+    remember()
+    pin_notes()
     keyboard_focus()
     check(settings.chase.isEnabled() and panel.chase.isEnabled(), "settings: Chase is back")
     settings.chase.click()

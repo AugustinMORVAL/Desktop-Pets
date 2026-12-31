@@ -21,13 +21,14 @@ class ThoughtBox(QWidget):
     aboutToHide. kept() is called once a thought is held. What was typed when it closes is there when it opens again."""
     aboutToHide = Signal()
     TITLE = "Hold this thought"
+    LOOK = CSS
 
     def __init__(self, thoughts, cushion, opened=lambda w: None, kept=lambda: None):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.NoDropShadowWindowHint)
         for a in (Qt.WA_TranslucentBackground, Qt.WA_MacAlwaysShowToolWindow):
             self.setAttribute(a)
         self.setWindowTitle(self.TITLE)
-        self.setStyleSheet(CSS)
+        self.setStyleSheet(self.LOOK)
         self.thoughts, self.cushion, self.opened, self.kept = thoughts, cushion, opened, kept
         self.edit = QLineEdit(maxLength=LONGEST, placeholderText=f"{self.TITLE}…")
         self.edit.setAccessibleName(self.TITLE)

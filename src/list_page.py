@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLineEdit, 
 from focus import FIVE
 from focus_help import breakable
 from hub import ACCENT, Hero, QuietTools, add_row, button, empty_state, group, label, page_body, plain, scrolling
+from reminder_list import RemindersAndNotes, remind_button
 from thoughts import LONGEST
 from todo import FULL, STEPS, TODAY_FULL
 
@@ -125,10 +126,10 @@ class TaskRow(QFrame):
             self.step = self.keep(field("A tiny step", "A tiny step, like “open the file”", self.add_step), "step")
             lay.addLayout(line_of(self.step, self.small("Add step", self.add_step), indent=INDENT))
 
-        # ways to be helped with it: a button more, such as Remind me, goes here
         self.helps = line_of(self.start(f"Just {FIVE} minutes", FIVE), indent=INDENT)
         if place == "later":
             self.helps.insertWidget(0, self.start("Focus on it"))
+        self.helps.addWidget(self.keep(remind_button(page.hub.remind, task.text), "remind"))
         self.helps.addStretch()
         lay.addLayout(self.helps)
 
@@ -195,7 +196,7 @@ class TaskRow(QFrame):
 
 
 class ListPage(QWidget):
-    """My list. A section of its own below the list, such as reminders and notes, goes into `below` (a QVBoxLayout)."""
+    """My list, with the reminders and the pinned notes under it (reminder_list.py)."""
 
     def __init__(self, hub):
         super().__init__()
@@ -243,9 +244,8 @@ class ListPage(QWidget):
         self.did_btn.setAccessibleName("Add something you did")
         self.done_part.layout().addLayout(line_of(self.did, self.did_btn))
 
-        self.below = QVBoxLayout()
-        self.below.setSpacing(12)
-        lay.addLayout(self.below)
+        self.others = RemindersAndNotes(hub.reminders, hub.notes, hub.remind, hub.pin)
+        lay.addWidget(self.others)
         lay.addStretch()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -316,6 +316,12 @@ class ListPage(QWidget):
         self.lay.activate()
         self.scroll.ensureWidgetVisible(self.rows[id])
 
+    def show_reminders(self):
+        """Scrolled to the reminders, those that wait on top."""
+        self.lay.activate()
+        self.scroll.widget().adjustSize()
+        self.scroll.verticalScrollBar().setValue(self.others.y())
+
     def close_day(self):
         """Enough for today: what was done stays in sight, the list is out of it."""
         self.closing = True
@@ -368,7 +374,7 @@ class ListPage(QWidget):
              empty_state(self.hub, "Nothing for today", "Move something up from Later, or leave it like that.") if todo.later else
              empty_state(self.hub, "Nothing on your list", "One small thing is plenty. Type it above, or tell a pet: "
                                                            "right-click it, then My list."))
-        for part in (self.add_part, self.today_part, self.enough_btn):
+        for part in (self.add_part, self.today_part, self.enough_btn, self.others):
             part.setVisible(not self.closing)
         self.back_btn.setVisible(self.closing)
         self.rest_btn.setVisible(self.closing and bool(todo.today))

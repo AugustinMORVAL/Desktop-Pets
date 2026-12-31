@@ -42,7 +42,11 @@ from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, ring_fo
 from last_word import LastWord
 from list_pet import GOT_IT, ListPet
 from market import Market, MarketError, origin
+from note_window import Board
+from notes import FULL, FULL_LIST, HIDDEN, Notes, beside
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
+from remind_box import RemindBox
+from reminders import Reminders, Teller, moment_words
 from rough_day import HEAVY, IDEA, RoughDay
 from shop import Shop
 from thought_box import RememberBox, ThoughtBox
@@ -100,6 +104,29 @@ def screen_hidden():
         return locked
     except Exception:
         return False
+
+
+def follow_time_zone():
+    """The user may be in another time zone since the last look; Python only looks when it starts."""
+    try:
+        if IS_WIN:
+            import ctypes
+            ctypes.cdll.ucrtbase._tzset()
+        else:
+            time.tzset()
+    except (OSError, AttributeError):
+        pass
+
+
+def put_on_top(w):
+    """Windows sometimes drops a topmost tool window behind the taskbar; re-assert it."""
+    if not IS_WIN:
+        return
+    try:
+        import ctypes
+        ctypes.windll.user32.SetWindowPos(int(w.winId()), -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+    except Exception:
+        pass
 
 
 class Ticker:
@@ -298,16 +325,10 @@ class Pet(QWidget):
         super().hideEvent(e)
 
     def keep_on_top(self, dt):
-        # Windows sometimes drops a topmost tool window behind the taskbar; re-assert it.
         self.topmost_t += dt
-        if not IS_WIN or self.topmost_t < 2.0:
-            return
-        self.topmost_t = 0
-        try:
-            import ctypes
-            ctypes.windll.user32.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
-        except Exception:
-            pass
+        if self.topmost_t >= 2.0:
+            self.topmost_t = 0
+            put_on_top(self)
 
     # ------------------------------------------------------------ painting
     def pixmap(self, key, facing):
@@ -1071,6 +1092,16 @@ def fill_rough_day(menu, rough, pet=None):
         menu.addAction("Rough day", lambda: rough.start(time.time(), pet)).setEnabled(rough.available())
 
 
+def waiting_words(panel):
+    n = len(panel.reminders.waiting())
+    return f"{n} reminder{'s' * (n != 1)} waiting" if n else None
+
+
+def notes_words(notes):
+    """What takes every note off the screen, or puts them back; None if there is none."""
+    return ("Show notes" if notes.hidden else "Hide notes") if notes.up() else None
+
+
 MENU_CSS = """
 QMenu { background: #fff8e8; border: 2px solid #cda06e; border-radius: 11px; padding: 6px; }
 QMenu::item { color: #5a3519; font-family: "Arial Rounded MT Bold", "Chalkboard SE"; font-size: 13px;
@@ -1103,6 +1134,11 @@ def fill_list(menu, panel, pet=None, pid=None):
     menu.addAction("Open my list", lambda: (activate_app(), panel.hub.show_list()))
     if helper.free():
         menu.addAction("Enough for today", lambda: (activate_app(), panel.hub.show_list(), helper.enough(pet)))
+    menu.addSeparator()
+    if words := waiting_words(panel):
+        menu.addAction(words, panel.show_waiting)
+    menu.addAction("Remind me…", lambda: (panel.hide(), panel.remind(pid=pid, pet=pet)))
+    menu.addAction("Pin a note…", lambda: (panel.hide(), panel.pin(pid=pid)))
 
 
 def fill_menu(menu, panel, pet=None):
@@ -1117,6 +1153,8 @@ def fill_menu(menu, panel, pet=None):
     if pet:
         dressed(listed)
     fill_list(listed, panel, pet)
+    if words := notes_words(panel.notes):  # not in a submenu: it may be needed at once, in a call
+        menu.addAction(words, lambda: panel.notes.hide(not panel.notes.hidden))
     if exercises.pet:
         menu.addAction(STOP_WORDS, exercises.stop)
     else:
@@ -1144,6 +1182,21 @@ def show_pet_menu(panel, pet, point):
     menu.addSeparator()
     menu.addAction("Open Desktop Pets", lambda: (activate_app(), panel.hub.present()))
     menu.addAction(f"{title_of(pet)} goes home", lambda: panel.shop.set_pets([pet], False))
+    borrow_keyboard(menu)
+    menu.popup(point)
+
+
+def show_note_menu(panel, board, note, point):
+    """The menu of a note on the screen."""
+    notes = panel.notes
+    menu = panel.on_pet = dressed(QMenu())
+    if not note.folded:
+        menu.addAction("Edit", lambda: board.edit(note))
+    menu.addAction("Unfold" if note.folded else "Fold", lambda: notes.fold(note))
+    menu.addAction("Take down", lambda: notes.take_down(note))
+    menu.addSeparator()
+    menu.addAction("Hide all notes", lambda: notes.hide(True))
+    menu.addAction("See them all", panel.show_waiting)
     borrow_keyboard(menu)
     menu.popup(point)
 
@@ -1215,12 +1268,12 @@ class PetsPanel(QWidget):
     """Pet-shop panel under the menu-bar icon. Stays open until Esc or a click outside.
     Shows the Shop; every click is a Shop command, and the shelf re-reads the Shop when it changes."""
 
-    def __init__(self, shop, catalogue, focus, exercises, thoughts, fetch, rough):
+    def __init__(self, shop, catalogue, focus, exercises, thoughts, fetch, rough, reminders, notes):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(PANEL_CSS)
         self.shop, self.catalogue, self.focus, self.exercises, self.thoughts = shop, catalogue, focus, exercises, thoughts
-        self.fetch, self.rough = fetch, rough
+        self.fetch, self.rough, self.reminders, self.notes = fetch, rough, reminders, notes
         self.hold = lambda pid=None: None  # opens the thought box; set by build_tray, as is hub
         self.came_from = None  # the app the user was in when this opened (macOS)
         self.closed_at = -1e9
@@ -1315,10 +1368,14 @@ class PetsPanel(QWidget):
         self.break_btn.clicked.connect(self.take_break)
         self.breaks = dressed(QMenu(self))
         self.breaks.triggered.connect(self.hide)  # out of the way: see the pet
-        self.list_btn = QToolButton(objectName="small", text="📝 My list", toolTip="A pet keeps in mind what you want to do")
+        self.list_btn = QToolButton(objectName="small", toolTip="A pet keeps in mind what you want to do, and tells you when it is time")
         self.list_btn.setCursor(Qt.PointingHandCursor)
         self.list_btn.clicked.connect(lambda: self.ask(self.list_btn, lambda m: fill_list(m, self, pid=self.came_from)))
-        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, *self.company()), (self.list_btn, self.thoughts_btn)):
+        self.notes_btn = QToolButton(objectName="small", toolTip="For a call or a shared screen")
+        self.notes_btn.setCursor(Qt.PointingHandCursor)
+        self.notes_btn.clicked.connect(lambda: notes.hide(not notes.hidden))
+        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, *self.company()), (self.list_btn, self.notes_btn),
+                        (self.thoughts_btn,)):
             row = QHBoxLayout()
             row.addStretch()
             for b in buttons:
@@ -1327,6 +1384,9 @@ class PetsPanel(QWidget):
             lay.addLayout(row)
         focus.subscribe(self.say_focus)
         thoughts.subscribe(self.say_focus)
+        for told in (reminders, notes):
+            told.subscribe(self.say_list)
+        self.say_list()
         self.say_focus()
         exercises.subscribe(self.say_break)
         self.say_break()
@@ -1350,6 +1410,12 @@ class PetsPanel(QWidget):
                                   else "For when starting is the hard part")
         self.thoughts_btn.setText(f"💭 {words}")
         self.thoughts_btn.setVisible(bool(words))
+
+    def say_list(self):
+        n, words = len(self.reminders.waiting()), notes_words(self.notes)
+        self.list_btn.setText(f"📝 My list ({n} waiting)" if n else "📝 My list")
+        self.notes_btn.setText(f"📌 {words}")
+        self.notes_btn.setVisible(bool(words))
 
     def say_break(self):
         self.break_btn.setText(f"🍃 {STOP_WORDS if self.exercises.pet else 'Take a break'}")
@@ -1661,14 +1727,15 @@ class QtStage:
         self.prefs = QSettings()
         self.bubble = Bubble(lambda w: on_every_desktop(w, self.every_desktop()))
         self.on_menu = lambda pet, point: None  # a right-click on a pet; set by build_tray
-        self.cushion = None  # its pet speaks from there; set by build_tray
+        self.cushion = None  # its pet speaks from there; set by build_tray, as is
+        self.others = lambda: ()  # what else follows the pets from desktop to desktop: the notes
 
     def every_desktop(self):
         return self.prefs.value("every_desktop", True, type=bool)
 
     def set_every_desktop(self, on):
         self.prefs.setValue("every_desktop", bool(on))
-        for w in (self.bubble, *(w for w, *_ in self.windows.values())):
+        for w in (self.bubble, *(w for w, *_ in self.windows.values()), *self.others()):
             on_every_desktop(w, on)
 
     def let_out(self, pet, size, chase, pace):
@@ -1856,19 +1923,25 @@ class Updates(QObject):
             self.changed("Couldn't download the update. Try again later, or get it from the website.")
 
 
-def with_dot(icon, on):
-    """The tray's icon, with a dot when there is something new from friends."""
-    if not on:
+NEWS, WAITS = "#ff5c5c", "#ffc35c"  # the dot on the tray's icon: something new from friends; else a reminder waits, calmly
+
+
+def with_dot(icon, color):
+    """The tray's icon, with a dot of this colour, if any."""
+    if not color:
         return icon
     pm = icon.pixmap(64, 64)
     qp = QPainter(pm)
     qp.setRenderHint(QPainter.Antialiasing)
     side = min(pm.width(), pm.height()) / pm.devicePixelRatio()
     qp.setPen(QPen(QColor("#221c17"), side / 20))
-    qp.setBrush(QColor("#ff5c5c"))
+    qp.setBrush(QColor(color))
     qp.drawEllipse(QRectF(side * 0.6, side * 0.03, side * 0.37, side * 0.37))
     qp.end()
     return QIcon(pm)
+
+
+BY_A_NOTE = 20 * 60  # s at least between two pets that sit down by a note
 
 
 def motion_hints():
@@ -1902,7 +1975,8 @@ def build_tray(app, root=None):
     beat.timeout.connect(lambda: rough.tick(time.time()))
     rough.subscribe(lambda: beat.start() if rough.on else beat.stop())
     last_word.hush = lambda: rough.on and stage.bubble.isVisible()
-    panel = PetsPanel(shop, stock, focus, exercises, thoughts, fetch, rough)
+    reminders, notes = Reminders(QSettings()), Notes(QSettings())
+    panel = PetsPanel(shop, stock, focus, exercises, thoughts, fetch, rough, reminders, notes)
     panel.ball = BallWindow(fetch, stage, ticker, lambda w: on_every_desktop(w, stage.every_desktop()))
     rough.aside = lambda text: setattr(panel, "card", notice("Someone to talk to", text, QCursor.pos(), panel))
     panel.treasures, panel.last_word = treasures, last_word
@@ -1920,7 +1994,8 @@ def build_tray(app, root=None):
               autostart=autostart if autostart.AVAILABLE else None, updates=updates,
               market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, exercises=exercises,
               thoughts=thoughts, treasures=treasures, hold=lambda: panel.hold(),
-              fetch=fetch, rough=rough, todo=todo, list_pet=panel.list_pet)
+              fetch=fetch, rough=rough, todo=todo, list_pet=panel.list_pet, reminders=reminders, notes=notes,
+              remind=lambda **kw: panel.remind(**kw), pin=lambda note=None: panel.pin(note))
     panel.hub = hub
     app.focusChanged.connect(ring_focus)
     panel.cushion = Cushion(focus, hub.look, QSettings(), lambda w: on_every_desktop(w, stage.every_desktop()))
@@ -1935,21 +2010,30 @@ def build_tray(app, root=None):
         """The cushion says "Got it."; if the focus was stopped while they typed, the thought is given back at once."""
         cushion.got.start() if focus.state else last_word.give_back()
     panel.box = ThoughtBox(thoughts, cushion, kept=kept)
-    focus.busy = lambda: bool(exercises.pet) or panel.box.isVisible() or panel.list_box.isVisible() or stage.bubble.isVisible()
+    panel.board = board = Board(notes, lambda w: on_every_desktop(w, stage.every_desktop()))
+    stage.others = lambda: board.windows.values()
+    board.on_menu = lambda note, point: show_note_menu(panel, board, note, point)
+    panel.remind_box = RemindBox(reminders)
+    focus.busy = lambda: (bool(exercises.pet) or stage.bubble.isVisible()
+                          or any(w.isVisible() for w in (panel.box, panel.list_box, panel.remind_box, board.editor)))
 
     panel.list_box = RememberBox(todo, GOT_IT.get, lambda: panel.list_pet.kept(pet=panel.listens))
 
+    def listener(pet=None):
+        """Has this pet, else one in sight, sit and listen. Returns it, and where on the screen a box opens for it."""
+        here = shop.on_screen()
+        pet = pet if pet in here else here[0] if here else None
+        if not pet:
+            return None, panel.cushion.frameGeometry() if focus.state else QRect(QCursor.pos(), QSize(1, 1))
+        if not exercises.pet:
+            stage.perform(pet, "listen")
+            stage.bubble.leave()
+        x, top, feet = stage.windows[pet][0].head()
+        return pet, QRect(x, top, 1, feet - top)
+
     def remember(pet=None, pid=None):
         """The box of My list, over this pet, else over one in sight; pid as in borrow_keyboard."""
-        here = shop.on_screen()
-        pet = panel.listens = pet if pet in here else here[0] if here else None
-        by = panel.cushion.frameGeometry() if focus.state else QRect(QCursor.pos(), QSize(1, 1))
-        if pet:
-            x, top, feet = stage.windows[pet][0].head()
-            by = QRect(x, top, 1, feet - top)
-            if not exercises.pet:
-                stage.perform(pet, "listen")
-                stage.bubble.leave()
+        panel.listens, by = listener(pet)
         panel.list_box.opened = lambda box: borrow_keyboard(box, pid)
         panel.list_box.open(by)
         on_every_desktop(panel.list_box, stage.every_desktop())
@@ -1961,6 +2045,50 @@ def build_tray(app, root=None):
         panel.box.open()
         on_every_desktop(panel.box, stage.every_desktop())
     panel.hold = cushion.hold = hold
+
+    def show_list():
+        activate_app()
+        hub.show_list()
+
+    def show_waiting():
+        """The list, at the reminders; in a moment, once the page has its size."""
+        show_list()
+        QTimer.singleShot(0, hub.page["list"].show_reminders)
+
+    def remind(pid=None, pet=None, by=None, text=None, change=None):
+        """The box of a new reminder: by this place on the screen, else over this pet or one in sight."""
+        box = panel.remind_box
+        if not by:
+            panel.listens, by = listener(pet)
+        box.opened = lambda b: borrow_keyboard(b, pid)
+        box.open(by, text, change)
+        on_every_desktop(box, stage.every_desktop())
+
+    def reminded(r):
+        """A word that it is set, from the cushion or from a pet."""
+        if focus.state == "focus":
+            cushion.got.start()
+        elif here := shop.on_screen() if not focus.busy() else ():
+            stage.say(panel.listens if panel.listens in here else random.choice(here),
+                      f"Got it: {moment_words(r.due(), time.time())}.", lasts=5)
+
+    def pin(note=None, pid=None):
+        """The paper to write a note on. False if there is no room for a new one; a pet says so, if one is there."""
+        board.editor.opened = lambda e: borrow_keyboard(e, pid)
+        done = board.edit(note)
+        if done:
+            on_every_desktop(board.editor, stage.every_desktop())
+        elif shop.on_screen() and not hub.isActiveWindow():
+            stage.say(random.choice(shop.on_screen()), FULL_LIST if notes.full() else FULL, (("Show me", show_waiting),))
+        elif not hub.isActiveWindow():
+            show_waiting()
+        return done
+
+    def written():
+        if notes.hidden and board.editor.wrote and shop.on_screen() and not focus.busy():
+            stage.say(random.choice(shop.on_screen()), HIDDEN, (("Show notes", lambda: notes.hide(False)),))
+    board.editor.aboutToHide.connect(written)
+    panel.show_list, panel.show_waiting, panel.remind, panel.pin, panel.remind_box.kept = show_list, show_waiting, remind, pin, reminded
     panel.game = GameWindow(focus, hub.look, QSettings(), icon, lambda w: activate_app())
 
     def open_window(page="home"):
@@ -1969,13 +2097,25 @@ def build_tray(app, root=None):
     panel.open_window = open_window
     news = {"n": 0}  # how many things from friends the tray's dot stands for
 
+    def sign():
+        """The tray's one dot: news from friends, or a reminder that waits."""
+        n, waits = news["n"], reminders.unseen()
+        look = NEWS if n else WAITS if waits else None
+        if look != news.get("dot"):
+            news["dot"] = look
+            tray.setIcon(with_dot(icon, look))
+        what = [f"{n} new from friends"] * bool(n) + [waiting_words(panel)] * bool(waits)
+        tray.setToolTip(": ".join(["Desktop Pets", *[", ".join(what)] * bool(what)]))
+    reminders.subscribe(sign)
+    sign()
+
     def open_panel(reason):
         if news["n"] and reason == QSystemTrayIcon.Trigger:  # once: seeing the page takes the dot away
             open_window("friends")
             return
         if IS_WIN:  # Windows: the window, steadier than a pop-up; right-click gets the tray menu
             if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
-                hub.present()
+                show_waiting() if reminders.unseen() else hub.present()
             return
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.Context):
             r = tray.geometry()
@@ -2060,8 +2200,9 @@ def build_tray(app, root=None):
         elif said["what"] == "thoughts":
             show_thoughts()
         elif said["what"] == "list":
-            activate_app()
-            hub.show_list()
+            show_list()
+        elif said["what"] == "reminder":
+            show_waiting()
         elif said["what"] == "friends":
             open_window("friends")
             friends.open_news()
@@ -2087,6 +2228,39 @@ def build_tray(app, root=None):
     last_word.offer = lambda *words_and_treasure: offer_break(panel, *words_and_treasure)
     # what a quit during a focus left behind
     QTimer.singleShot(4000, lambda: focus.state or exercises.pet or last_word.give_back())
+
+
+    def note_reminder(text):
+        note_list(text)
+        said["what"] = "reminder"
+    panel.teller = teller = Teller(reminders, shop, focus, exercises, rough)
+    teller.busy = lambda: focus.busy() or app.activePopupWidget() is not None
+    teller.show, teller.note = show_waiting, note_reminder
+    sat = {"at": time.monotonic()}  # when a pet last sat down by a note
+
+    def company():
+        """Now and then, a pet that passes by a note sits down beside it for a moment."""
+        if time.monotonic() - sat["at"] < BY_A_NOTE or shop.quiet or shop.less_motion or teller.busy():
+            return
+        for pet in shop.on_screen():
+            life = stage.life(pet)
+            if not (life.held or life.airborne or life.exercising() or life.ball) and beside(
+                    (life.x - life.sw / 2, life.y - life.sh, life.sw, life.sh), board.boxes()):
+                sat["at"] = time.monotonic()
+                stage.perform(pet, "listen")
+                return
+
+    def look_around():
+        if screen_hidden():
+            return  # nobody to tell: the time without a tick says that they were away
+        follow_time_zone()
+        teller.tick(time.time())
+        company()
+        for w in board.windows.values():
+            put_on_top(w)
+    panel.look_around = QTimer(app, interval=5000)  # its first look is after what a quit left behind
+    panel.look_around.timeout.connect(look_around)
+    panel.look_around.start()
     updates.announce = announce_update
     tray.messageClicked.connect(clicked)
     updates.start()
@@ -2098,8 +2272,7 @@ def build_tray(app, root=None):
 
         def waiting(n, new):
             news["n"] = new
-            tray.setIcon(with_dot(icon, new))
-            tray.setToolTip(f"Desktop Pets: {new} new from friends" if new else "Desktop Pets")
+            sign()
             hub.nav_button("friends").set_count(n)
         friends.announce, friends.on_waiting = announce_friends, waiting
         friends.start_watching()

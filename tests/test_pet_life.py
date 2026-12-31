@@ -684,3 +684,13 @@ def test_a_click_ends_any_of_them(kind):
     run(life, 8)
     click(life, world())
     assert not life.exercising() and not life.whole and life.frame().says == ""
+
+
+@pytest.mark.parametrize("pace", ("calm", "balanced", "playful"))
+@pytest.mark.parametrize("x, mouse", ((100, 3700), (3700, 60), (900, 1000), (1000, 900)))
+def test_comes_over_beside_the_mouse(pace, x, mouse):
+    life, w = at_pace(pace), world(cursor=(mouse, 500), screens=(LEFT, RIGHT))
+    life.x = x
+    frames = exercise(life, "come_over", w)
+    assert life.whole and len(frames) * DT < 15  # Teller.TRIP is 20 s
+    assert life.sw * 0.3 < abs(life.x - mouse) < life.sw * 1.5  # near, and not under it
