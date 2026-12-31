@@ -30,7 +30,7 @@
 Desktop Pets is a small, free desktop companion for Windows and macOS. Your pets stroll along the
 bottom of the screen, sit, stretch, do the zoomies and fall asleep when they're tired. They stay on
 top of your windows but never get in the way: clicks pass through to whatever is behind them, and
-they never steal keyboard focus.
+they never steal keyboard focus. They try to make the day a little easier; nothing in the app is medical advice.
 
 - **A little family to start with:** a cat, three dogs, a giraffe, a raccoon, a rabbit and a pony.
 - **They react to you:** wave the mouse and they chase it, click them for a heart, rest the cursor

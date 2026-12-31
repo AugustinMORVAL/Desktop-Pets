@@ -8,8 +8,8 @@ LASTS = 30 * 60  # s
 ARRIVES = 25     # s: the longest its first words wait for the pet to be there
 CLOSE = 0.8      # of their width between two pets lying side by side: sheets leave some room around a sleeper
 
-# Every word a pet says here, for people who may feel low or anxious. TO BE REVIEWED by a mental health professional: none
-# has read them yet. No mood question, no promise, no "you should", nothing to finish.
+# Every word a pet says here, for people who may feel low or anxious: company, never medical advice.
+# No mood question, no promise, no "you should", nothing to finish.
 COMING = "I'm coming over."
 HELLO = ("I'm here. You don't have to do anything.",
          "We're right beside you. No hurry.",

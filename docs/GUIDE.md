@@ -315,7 +315,7 @@ shop (Mac) or in the tray icon's menu (Windows).
 
 ![Home on a rough day: the pets lying down, who to turn to, One tiny idea and Back to usual](img/home-rough-day.png)
 
-Your pets are company, not a treatment.
+Your pets are company. They try to help, but nothing they say is medical advice.
 
 ## Throw a ball
 
