@@ -951,6 +951,10 @@ def second_launch():
     app.sendEvent(app, QFileOpenEvent(str(early)))
     check(app.path == str(early) and not hub.isVisible(), "double-click: a file that comes before the window is kept")
     app.hub = hub
+    for state, shown in ((Qt.ApplicationInactive, False), (Qt.ApplicationActive, False), (Qt.ApplicationActive, True)):
+        app.applicationStateChanged.emit(state)
+        check(hub.isVisible() == shown, "opened again on a Mac: shows the window, a mere switch to the app doesn't")
+    hub.close()
     second_copy(name, [], lambda: hub.isVisible(), "shows the window", lambda: file_again(name))
 
 

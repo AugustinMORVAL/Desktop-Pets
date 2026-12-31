@@ -1671,6 +1671,15 @@ class App(QApplication):
         super().__init__(args)
         self.hub = None
         self.path = pet_file.in_args(args[1:])
+        self.was = None
+        self.applicationStateChanged.connect(self.state_changed)
+
+    def state_changed(self, state):
+        """macOS: opening the app while it runs starts no second copy (listen_for_copies hears nothing). Qt tells only
+        by saying "active" again when the app already is; a click on the menu-bar icon says it once."""
+        if state == self.was == Qt.ApplicationActive:
+            self.show_window()
+        self.was = state
 
     def event(self, e):
         if e.type() == QEvent.FileOpen:  # macOS: a file double-clicked in the Finder, whether the app was running or not
@@ -1683,6 +1692,7 @@ class App(QApplication):
         if not self.hub:
             self.path = path or self.path
             return
+        activate_app()  # or a menu-bar app's window may open behind the others
         self.hub.present()
         if path:
             self.hub.open_file(path)
