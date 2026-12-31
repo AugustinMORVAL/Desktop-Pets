@@ -599,7 +599,8 @@ def test_fifty_thoughts_and_no_more(user):
 
 
 def test_a_thought_of_200_letters(user):
-    """It says that no more fits, and keeps the 200 letters. Its buttons stay in sight, even in the narrowest window."""
+    """It says that no more fits, and keeps the 200 letters. Its buttons stay in sight: it asks for no more room than an
+    ordinary word. (How that fits the narrowest window depends on the fonts: tools/smoke.py measures it.)"""
     start(user)
     box = user.panel.box
     user.click(cushion(user))
@@ -609,11 +610,13 @@ def test_a_thought_of_200_letters(user):
     cross(user)
     answer(user, "Show me")
     assert kept(user) == ["w" * 200]
-    scroll = user.hub.page["home"].scroll
-    assert scroll.horizontalScrollBar().maximum() == 0
-    user.hub.resize(user.hub.minimumSize())
+    page = user.hub.page["home"]
+    assert page.scroll.horizontalScrollBar().maximum() == 0
+    needs = page.thoughts.minimumSizeHint().width()
+    user.click(page, "Done")
+    user.panel.thoughts.keep("w" * 10)
     user.wait()
-    assert scroll.horizontalScrollBar().maximum() == 0
+    assert needs <= page.thoughts.minimumSizeHint().width()
 
 
 def test_a_long_paste_cut_in_the_middle_of_an_emoji(user):
