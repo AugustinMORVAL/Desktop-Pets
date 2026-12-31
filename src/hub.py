@@ -1033,7 +1033,7 @@ class FamilyBox(QFrame):
         head.addWidget(self.strip)
         col = QVBoxLayout()
         col.setSpacing(1)
-        self.title = label(name, "rowTitle")
+        self.title = plain(name, "rowTitle")  # a family from the marketplace was named by someone else
         self.edit = QLineEdit(name)
         self.edit.hide()
         self.edit.returnPressed.connect(self.save)
