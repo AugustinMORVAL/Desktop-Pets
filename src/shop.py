@@ -224,7 +224,7 @@ class Shop:
         self.stage.tuck(pet)
 
     def somebody(self):
-        """With nobody on the screen, one comes out, already on the ground: in the air it wouldn't answer."""
+        """With nobody on the screen, one comes out, already on the ground, to answer at once."""
         if not self.on_screen() and (home := [p for p in self.names() if p != self.tucked]):
             self.hushed = True
             self._let_out(home[0])

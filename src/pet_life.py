@@ -638,13 +638,17 @@ class PetLife:
         level = abs(y - self.y) < self.sh
         return abs(x - self.x) < (self.sw * 0.4 if level and not s.to else self.k(12)), level
 
+    def floor_there(self, x, y):
+        """Whether there still is a floor there: the screen may have been unplugged since."""
+        return any(g.left <= x <= g.right and g.bottom == y for g in self.screens())
+
     def fetched(self, s, late):
         """At the end of a Fetch step: up to its floor, the ball in its mouth, or given back."""
         ball, level = self.ball, self.by_goal(s)[1]
         self.queue = []
         if late:  # out of reach after all: the ball stays there, for the user to throw again
             ball.put_down()
-        elif not level:  # screens one above the other
+        elif not level and (not s.to or self.floor_there(*s.to)):  # screens one above the other
             up = self.y - (s.to or (0, ball.y))[1]
             if up > 0:
                 r = self.jump_steps(Routine("stand"), 0, -math.sqrt(2 * GRAVITY * self.scale * (up + self.k(40))))
@@ -982,12 +986,13 @@ class PetLife:
             return
         now = self.t
         self.clicks = [t for t in self.clicks if now - t < 1.6] + [now]
-        if self.airborne:
+        if self.airborne and len(self.clicks) < 4:
             return
-        if len(self.clicks) >= 4:
+        if len(self.clicks) >= 4:  # also in the middle of the hop that the first ones gave it
             self.clicks = []
             self.emit("!", RED, size=0.16)
-            self.interrupt(self.idle_steps if self.pace in RESTFUL else self.run_away_steps)
+            off = self.idle_steps if self.pace in RESTFUL else self.run_away_steps
+            self.interrupt(lambda r: off(self.land_steps(r) if self.airborne else r))
         elif self.cur[0] == "sleep":
             self.emit("!", RED, size=0.16)
             self.energy = max(self.energy, 45)
@@ -1007,23 +1012,24 @@ class PetLife:
 
     def treat(self):
         """Happy: hearts, a little energy and a hop. Never annoying, so it doesn't count as a click."""
-        if not self.airborne and not self.held:
+        if not self.held:
             self.emit("♥", PINK, size=0.14)
             self.emit("♪", PURPLE, size=0.12)
             self.energy = min(100, self.energy + 5)
-            self.interrupt(self.sit_steps if self.pace in RESTFUL else lambda r: self.idle_steps(self.hop_steps(r)))
+            happy = self.sit_steps if self.pace in RESTFUL else lambda r: self.idle_steps(self.hop_steps(r))
+            self.interrupt(lambda r: happy(self.land_steps(r) if self.airborne else r))
 
     def force_nap(self):
-        if not self.airborne and not self.held:
-            self.interrupt(lambda r: self.nap_steps(r, self.rng.uniform(40, 90)))
+        if not self.held:
+            self.interrupt(lambda r: self.nap_steps(self.land_steps(r) if self.airborne else r, self.rng.uniform(40, 90)))
 
     def play(self):
-        if not self.airborne and not self.held:
-            self.interrupt(lambda r: self.sit_steps(self.play_steps(r, rounds=2)))
+        if not self.held:
+            self.interrupt(lambda r: self.sit_steps(self.play_steps(self.land_steps(r) if self.airborne else r, rounds=2)))
 
     def come_here(self):
-        if not self.airborne and not self.held:
-            self.interrupt(self.chase_steps)
+        if not self.held:
+            self.interrupt(lambda r: self.chase_steps(self.land_steps(r) if self.airborne else r))
 
     def sit(self):
         """Sit for a moment, whatever it was doing: the quiet way to end anything it was asked."""
