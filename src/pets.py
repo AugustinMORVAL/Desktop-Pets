@@ -17,8 +17,8 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import (QDateTime, QElapsedTimer, QEvent, QFile, QObject, QPoint, QPointF, QRectF, QSettings, QSize,
-                            QStandardPaths, Qt, QTimer, QUrl)
+from PySide6.QtCore import (QDateTime, QElapsedTimer, QEvent, QFile, QObject, QPoint, QPointF, QRect, QRectF, QSettings,
+                            QSize, QStandardPaths, Qt, QTimer, QUrl)
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
                            QLinearGradient, QPainter,
@@ -40,12 +40,14 @@ from focus_timer import Cushion
 from game_window import GameWindow
 from hub import PET_IMAGES, Hub, chosen_species, remove_pet, rename_pet, ring_focus, unpack_any, why_not
 from last_word import LastWord
+from list_pet import GOT_IT, ListPet
 from market import Market, MarketError, origin
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from rough_day import HEAVY, IDEA, RoughDay
 from shop import Shop
-from thought_box import ThoughtBox
+from thought_box import RememberBox, ThoughtBox
 from thoughts import Thoughts, n_thoughts
+from todo import Todo
 from treasures import Treasures
 
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))  # repo root, or bundled files (read-only when frozen)
@@ -1092,6 +1094,17 @@ def fill_break_menu(menu, panel, pet=None):
         menu.addAction(name, act)
 
 
+def fill_list(menu, panel, pet=None, pid=None):
+    """My list, and what a pet can do with it as things are now; pid as in borrow_keyboard."""
+    helper = panel.list_pet
+    menu.addAction("Remember this…", lambda: (panel.hide(), panel.remember(pet, pid)))
+    if helper.can_pick():
+        menu.addAction("Pick one for me", lambda: helper.pick(pet))
+    menu.addAction("Open my list", lambda: (activate_app(), panel.hub.show_list()))
+    if helper.free():
+        menu.addAction("Enough for today", lambda: (activate_app(), panel.hub.show_list(), helper.enough(pet)))
+
+
 def fill_menu(menu, panel, pet=None):
     """What can be asked at any moment, for a right-click on a pet and for the tray's menu (then pet is None: whoever is
     out). What needs the keyboard, such as a window, calls activate_app() first."""
@@ -1100,6 +1113,10 @@ def fill_menu(menu, panel, pet=None):
     menu.addAction(aside_words(focus), lambda: aside(panel))
     if words := thoughts_words(panel):
         menu.addAction(words, lambda: (activate_app(), panel.hub.show_thoughts()))
+    listed = menu.addMenu("My list")
+    if pet:
+        dressed(listed)
+    fill_list(listed, panel, pet)
     if exercises.pet:
         menu.addAction(STOP_WORDS, exercises.stop)
     else:
@@ -1298,7 +1315,10 @@ class PetsPanel(QWidget):
         self.break_btn.clicked.connect(self.take_break)
         self.breaks = dressed(QMenu(self))
         self.breaks.triggered.connect(self.hide)  # out of the way: see the pet
-        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, *self.company()), (self.thoughts_btn,)):
+        self.list_btn = QToolButton(objectName="small", text="📝 My list", toolTip="A pet keeps in mind what you want to do")
+        self.list_btn.setCursor(Qt.PointingHandCursor)
+        self.list_btn.clicked.connect(lambda: self.ask(self.list_btn, lambda m: fill_list(m, self, pid=self.came_from)))
+        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, *self.company()), (self.list_btn, self.thoughts_btn)):
             row = QHBoxLayout()
             row.addStretch()
             for b in buttons:
@@ -1886,6 +1906,9 @@ def build_tray(app, root=None):
     panel.ball = BallWindow(fetch, stage, ticker, lambda w: on_every_desktop(w, stage.every_desktop()))
     rough.aside = lambda text: setattr(panel, "card", notice("Someone to talk to", text, QCursor.pos(), panel))
     panel.treasures, panel.last_word = treasures, last_word
+    todo = Todo(QSettings())
+    panel.list_pet = ListPet(todo, shop, focus, exercises, rough)
+    panel.list_pet.hush = last_word.hush
     stage.on_menu = lambda pet, point: show_pet_menu(panel, pet, point)
 
     icon = QIcon(str(APP_ICON))
@@ -1897,7 +1920,7 @@ def build_tray(app, root=None):
               autostart=autostart if autostart.AVAILABLE else None, updates=updates,
               market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, exercises=exercises,
               thoughts=thoughts, treasures=treasures, hold=lambda: panel.hold(),
-              fetch=fetch, rough=rough)
+              fetch=fetch, rough=rough, todo=todo, list_pet=panel.list_pet)
     panel.hub = hub
     app.focusChanged.connect(ring_focus)
     panel.cushion = Cushion(focus, hub.look, QSettings(), lambda w: on_every_desktop(w, stage.every_desktop()))
@@ -1905,12 +1928,32 @@ def build_tray(app, root=None):
     cushion.bubble, cushion.offer = stage.bubble, lambda: focus.speak() or offer_break(panel)
     cushion.notes, cushion.show_notes = lambda: thoughts.fresh, lambda: show_thoughts()
     thoughts.subscribe(cushion.refresh)
+    cushion.todo = todo
+    todo.subscribe(cushion.refresh)
 
     def kept():
         """The cushion says "Got it."; if the focus was stopped while they typed, the thought is given back at once."""
         cushion.got.start() if focus.state else last_word.give_back()
     panel.box = ThoughtBox(thoughts, cushion, kept=kept)
-    focus.busy = lambda: bool(exercises.pet) or panel.box.isVisible() or stage.bubble.isVisible()
+    focus.busy = lambda: bool(exercises.pet) or panel.box.isVisible() or panel.list_box.isVisible() or stage.bubble.isVisible()
+
+    panel.list_box = RememberBox(todo, GOT_IT.get, lambda: panel.list_pet.kept(pet=panel.listens))
+
+    def remember(pet=None, pid=None):
+        """The box of My list, over this pet, else over one in sight; pid as in borrow_keyboard."""
+        here = shop.on_screen()
+        pet = panel.listens = pet if pet in here else here[0] if here else None
+        by = panel.cushion.frameGeometry() if focus.state else QRect(QCursor.pos(), QSize(1, 1))
+        if pet:
+            x, top, feet = stage.windows[pet][0].head()
+            by = QRect(x, top, 1, feet - top)
+            if not exercises.pet:
+                stage.perform(pet, "listen")
+                stage.bubble.leave()
+        panel.list_box.opened = lambda box: borrow_keyboard(box, pid)
+        panel.list_box.open(by)
+        on_every_desktop(panel.list_box, stage.every_desktop())
+    panel.remember = remember
 
     def hold(pid=None):
         """The thought box, by the cushion; pid as in borrow_keyboard."""
@@ -2016,6 +2059,9 @@ def build_tray(app, root=None):
             focus.speak() or offer_break(panel)
         elif said["what"] == "thoughts":
             show_thoughts()
+        elif said["what"] == "list":
+            activate_app()
+            hub.show_list()
         elif said["what"] == "friends":
             open_window("friends")
             friends.open_news()
@@ -2033,6 +2079,11 @@ def build_tray(app, root=None):
         said["what"] = "thoughts"
         tray.showMessage("Desktop Pets", f"I kept {n_thoughts(n)} for you. Click here to see.", icon, 10_000)
     last_word.notify, last_word.show, last_word.note = announce_focus, show_thoughts, note_thoughts
+
+    def note_list(words):
+        said["what"] = "list"
+        tray.showMessage("Desktop Pets", words, icon, 10_000)
+    panel.list_pet.note = note_list
     last_word.offer = lambda *words_and_treasure: offer_break(panel, *words_and_treasure)
     # what a quit during a focus left behind
     QTimer.singleShot(4000, lambda: focus.state or exercises.pet or last_word.give_back())

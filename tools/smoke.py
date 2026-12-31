@@ -31,6 +31,7 @@ sys.excepthook = lambda *e: errors.append("".join(traceback.format_exception(*e)
 QCoreApplication.setOrganizationName("DesktopPetsSmoke")
 import autostart  # noqa: E402
 import focus_timer  # noqa: E402
+import list_page  # noqa: E402
 import market_page  # noqa: E402
 import pets  # noqa: E402
 from hub import FocusRing  # noqa: E402
@@ -285,7 +286,7 @@ def hold_thoughts():
     choices()["Break time"].click()
     check("What would you like" in bubble.text.text() and len(choices()) == 4 and not bubble.art.isVisible(),
           "just 5 minutes: then the usual question")
-    check(cushion.under() == "2 thoughts" and cushion.height() > focus_timer.H, "thoughts: a tag says how many wait")
+    check(cushion.under() == {"notes": "2 thoughts"} and cushion.height() > focus_timer.H, "thoughts: a tag says how many wait")
     cushion.grab()
     QTest.mouseClick(cushion, Qt.LeftButton, pos=QPoint(focus_timer.W // 2, cushion.height() - 8))
     check(not cushion.under() and cushion.height() == focus_timer.H, "thoughts: seen, the tag goes")
@@ -320,8 +321,8 @@ def exercise_together():
     app.sendEvent(w, QContextMenuEvent(QContextMenuEvent.Mouse, QPoint(5, 5), w.mapToGlobal(QPoint(5, 5))))
     menu = panel.on_pet
     entry = lambda text: next(a for a in menu.actions() if a.text() == text)  # noqa: E731
-    check(menu.isVisible() and [a.text() for a in menu.actions()] == ["Focus for 25 min", "Just 5 minutes", "Take a break",
-          "Play", "Rough day", "", "Open Desktop Pets", f"{pets.title_of(pet)} goes home"], "menu: a right-click on a pet opens it")
+    check(menu.isVisible() and [a.text() for a in menu.actions()] == ["Focus for 25 min", "Just 5 minutes", "My list",
+          "Take a break", "Play", "Rough day", "", "Open Desktop Pets", f"{pets.title_of(pet)} goes home"], "menu: a right-click on a pet opens it")
     check(w.life.step is doing and not w.life.press_pos and not w.life.clicks, "menu: a right-click isn't a click on the pet")
     breaks = entry("Take a break").menu()
     check([a.text() for a in breaks.actions()] == ["Breathe with me", "Stretch with me", "Look away"], "menu: the exercises")
@@ -503,6 +504,111 @@ def rough_day():
     check(not rough.on and paces() == was, "rough day: ends by itself")
 
 
+def my_list():
+    """Things kept from a pet's menu, done on the page and from the cushion, picked by a pet, and the end of the day."""
+    hub, shop, focus, cushion, box, bubble = panel.hub, panel.shop, panel.focus, panel.cushion, panel.list_box, panel.shop.stage.bubble
+    todo, page, play = hub.todo, hub.page["list"], hub.page["play"]
+    choices = lambda: {b.text(): b for b in bubble.findChildren(QPushButton) if b.isVisible()}  # noqa: E731
+    named = lambda name: next(b for b in page.findChildren(QAbstractButton) if b.accessibleName() == name and b.isVisibleTo(page))  # noqa: E731
+    pet = shop.out()[0]
+
+    def ask(what):
+        menu = entries(pets.fill_list, panel, pet)
+        menu[0][what].trigger()
+    hub.go("list")
+    check(page.pick_btn.isHidden() and page.today.count() == 1, "list: empty, there is a pet and nothing to choose from")
+    menu = entries(pets.fill_menu, panel, pet)
+    menu[0]["My list"].menu().actions()[0].trigger()
+    w = shop.stage.windows[pet][0]
+    check(box.isVisible() and box.screen().availableGeometry().contains(box.geometry())
+          and abs(box.geometry().center().x() - w.geometry().center().x()) < 200, "list: Remember this opens the box by the pet")
+    for words in ("water the <b>plants</b>", "call Tom", "write to Zoé & Ali", "x" * 200):
+        box.edit.setText(words)
+        QTest.keyClick(box.edit, Qt.Key_Return)
+    check(box.isVisible() and "Later" in box.hint.text() and len(todo.today) == 3 and len(todo.later) == 1,
+          "list: the box stays open, and says where each went")
+    QTest.keyClick(box.edit, Qt.Key_Escape)
+    check(not box.isVisible() and bubble.over is w and "remember" in bubble.text.text(), "list: the pet says it will remember")
+    plants, tom, zoe = todo.today
+    # by keyboard: tick, and take it back
+    page.text.setFocus()
+    page.keys[tom.id, "tick"].setFocus()
+    QTest.keyClick(page.keys[tom.id, "tick"], Qt.Key_Space)
+    check(todo.place_of(tom.id) == "done" and not page.undo.isHidden() and page.focusWidget() is page.undo,
+          "list: ticked, it can be undone from where the keyboard is")
+    page.undo.click()
+    check([t.text for t in todo.today] == [plants.text, tom.text, zoe.text], "list: undone")
+    # tiny steps
+    named("More: " + plants.text).click()
+    for words in ("fill the can", "the one by the window"):
+        row = page.rows[plants.id]
+        row.step.setText(words)
+        QTest.keyClick(row.step, Qt.Key_Return)
+    check(len(todo.get(plants.id).steps) == 2 and not page.rows[plants.id].step.text(), "list: steps, one after the other")
+    page.unfold(None)
+    page.keys[plants.id, "next"].click()
+    page.keys[plants.id, "next"].click()
+    check(todo.place_of(plants.id) == "today" and (plants.id, "Yes, it's done") in page.keys, "list: the last step only asks")
+    page.later_btn.click()
+    named("Move to Today: " + todo.later[0].text).click()
+    check("three things" in page.line.text() and len(todo.today) == 3, "list: no room in Today, it says so")
+    tabs = [b for b in list_page.stops(page.lay)]
+    check(tabs.index(page.text) < tabs.index(page.keys[plants.id, "tick"]) < tabs.index(page.keys[todo.later[0].id, "tick"])
+          < tabs.index(page.did), "list: Tab goes down the page")
+    check(page.scroll.widget().minimumSizeHint().width() <= page.scroll.viewport().width(), "list: never wider than the page")
+    # a pet picks one, and a focus starts with it
+    ask("Pick one for me")
+    first = page.lit
+    choices()["Another one"].click()
+    check(page.lit != first and page.rows[page.lit].property("lit") and bubble.over is w, "list: another one, never the same")
+    choices()["Just 5 minutes"].click()
+    check(focus.state == "focus" and focus.length == 5 and cushion.listed().id == page.lit, "list: 5 minutes for the one picked")
+    check(not page.enough_btn.isEnabled() and list(entries(pets.fill_list, panel, pet)[0]) == ["Remember this…", "Open my list"],
+          "list: a focus is left alone")
+    tag = QPoint(focus_timer.W // 2, cushion.height() - 8)
+    done = cushion.listed().id
+    QTest.mouseClick(cushion, Qt.LeftButton, pos=tag)
+    cushion.grab()
+    check(todo.place_of(done) == "done" and cushion.ticked() and not panel.box.isVisible(), "list: ticked on the cushion's tag")
+    QTest.mouseClick(cushion, Qt.LeftButton, pos=tag)
+    check(todo.place_of(done) == "today" and not cushion.ticked(), "list: and unticked there")
+    focus.until = focus.now
+    focus.tick(focus.now)
+    panel.thoughts.keep("look up that song")
+    check(list(cushion.under()) == ["thing", "notes"] and cushion.tag_at(cushion.height() - 8) == "notes",
+          "list: in the break, a tag for it and one for the thoughts")
+    QTest.mouseClick(cushion, Qt.LeftButton, pos=QPoint(focus_timer.W // 2, round((focus_timer.UNDER[1] + 7) * focus_timer.PX)))
+    check(todo.place_of(done) == "done", "list: ticked after the focus")
+    cushion.grab()
+    focus.stop()
+    # a thought goes on the list, and Today's things are there where a focus starts
+    next(b for b in play.thoughts.findChildren(QAbstractButton) if b.accessibleName() == "Add to my list: look up that song").click()
+    check(not panel.thoughts.kept and todo.today[-1].text == "look up that song", "list: a thought goes on it")
+    play.picks.layout().itemAt(0).widget().click()
+    check(play.thing.text() == todo.today[0].text, "list: Today's things can be the one thing")
+    play.thing.clear()
+    panel.list_btn.click()
+    check([a.text() for a in panel.asking.actions()] == ["Remember this…", "Pick one for me", "Open my list", "Enough for today"],
+          "list: the same entries in the pop-up")
+    panel.asking.close()
+    # the end of the day
+    page.did.setText("got up")
+    QTest.keyClick(page.did, Qt.Key_Return)
+    hub.go("home")
+    ask("Enough for today")
+    check(hub.pages.currentWidget() is page and page.today_part.isHidden() and page.done.count() == 1 and "Rest well" in bubble.text.text(),
+          "list: enough for today, with what was done")
+    page.rest_btn.click()
+    check(not todo.today and len(todo.later) == 4, "list: the rest can wait")
+    page.back_btn.click()
+    check(not page.today_part.isHidden() and page.card.count() == 0, "list: and they can go on")
+    panel.rough.start(0)
+    check(page.pick_btn.isHidden() and "Pick one for me" not in entries(pets.fill_list, panel)[0], "list: nothing to choose on a rough day")
+    panel.rough.stop()
+    hub.go("home")
+    bubble.leave()
+
+
 def keyboard_focus():
     """The ring is there for whoever uses Tab, not after a click."""
     hub = panel.hub
@@ -570,6 +676,7 @@ def window():
     exercise_together()
     throw_a_ball()
     rough_day()
+    my_list()
     keyboard_focus()
     check(play.chase.isEnabled() and panel.chase.isEnabled(), "play: Chase is back")
     play.chase.click()

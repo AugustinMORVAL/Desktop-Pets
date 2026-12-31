@@ -13,6 +13,11 @@ from pixel_art import treasure
 from treasures import KINDS
 
 
+def breakable(text):
+    """With places to break a long word or link, or it would push the page wider."""
+    return re.sub(r"(\S{24})(?=\S)", "\\1\u200b", text)
+
+
 class OneThing(QLineEdit):
     """What the next focus is for, if they want to say; Enter starts it."""
 
@@ -41,10 +46,12 @@ def just_five(focus, thing):
 
 
 class KeptThoughts(QWidget):
-    """What was handed over during a focus: to read, copy and tick away. Hidden while there is nothing to show."""
+    """What was handed over during a focus: to read, copy and tick away. Hidden while there is nothing to show.
+    to_list(text): puts one on My list, False if it can't; None: not offered."""
 
-    def __init__(self, thoughts, focus, hold):
+    def __init__(self, thoughts, focus, hold, to_list=None):
         super().__init__()
+        self.to_list = to_list
         self.thoughts, self.focus, self.shown = thoughts, focus, None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -101,16 +108,19 @@ class KeptThoughts(QWidget):
         lay = QHBoxLayout(row)
         lay.setContentsMargins(16, 10, 16, 10)
         lay.setSpacing(6)
-        # places to break a long link, or it would push the page wider
-        words = plain(re.sub(r"(\S{24})(?=\S)", "\\1\u200b", text), "rowTitle", wordWrap=True)
+        words = plain(breakable(text), "rowTitle", wordWrap=True)
         lay.addWidget(words, 1)
         copy = button("", "icon", lambda: self.copy(text), QToolButton)
         show(copy, "copy", "Copy")
         copy.setAccessibleName(f"Copy: {text}")
         done = button("Done", "icon", lambda: self.thoughts.tick(text), QToolButton)
         done.setAccessibleName(f"Done: {text}")
-        for b in (copy, done):
-            lay.addWidget(b)
+        lay.addWidget(copy)
+        if self.to_list:  # there, it isn't needed here any more
+            add = button("Add to my list", "icon", lambda: self.to_list(text) and self.thoughts.tick(text), QToolButton)
+            add.setAccessibleName(f"Add to my list: {text}")
+            lay.addWidget(add)
+        lay.addWidget(done)
         return row
 
 
