@@ -406,8 +406,8 @@ class QuietTools(QObject):
 
 
 class FocusRing(QWidget):
-    """Shows which button the keyboard is on: a light ring with a dark edge, so it stands out on every palette, on the
-    accent colour and on the shop's cream."""
+    """Shows which button, or row that opens, the keyboard is on: a light ring with a dark edge, so it stands out on
+    every palette, on the accent colour and on the shop's cream."""
 
     def __init__(self, button):
         super().__init__(button)
@@ -441,7 +441,7 @@ def ring_focus(_, now):
     if ring and isValid(ring):  # it goes with its button, when that is deleted
         ring.hide()
         ring.deleteLater()
-    if isinstance(now, QAbstractButton) and now.window().testAttribute(Qt.WA_KeyboardFocusChange):
+    if isinstance(now, (QAbstractButton, Opens)) and now.window().testAttribute(Qt.WA_KeyboardFocusChange):
         _ring.append(FocusRing(now))
 
 
@@ -672,8 +672,15 @@ class Hero(QFrame):
             top, bottom = self.AWNING + self.SCALLOP, self.height() - self.SHELF
             self.side.move(self.width() - 26 - self.side.width(), top + (bottom - top - self.side.height()) // 2)
 
+    def sizeHint(self):
+        """Its most, too: with room for the words as they wrap at this width."""
+        s = super().sizeHint()
+        return QSize(s.width(), max(s.height(), self.lay.heightForWidth(self.width())))
+
     def resizeEvent(self, e):
         self.place_side()
+        if e.size().width() != e.oldSize().width():
+            self.updateGeometry()
         super().resizeEvent(e)
 
     def set_walkers(self, pixmaps):
@@ -741,26 +748,20 @@ def add_row(box, row):
     lay.addWidget(row)
 
 
-class LinkRow(QFrame):
+class LinkRow(Opens, QFrame):
     """A whole row that is clickable, lit under the mouse."""
 
-    def __init__(self, slot):
+    def __init__(self, name, slot):
         super().__init__(objectName="row")
-        self.slot = slot
-        self.setProperty("link", True)
+        self.opened = slot
+        self.make_link(name)
         self.setAttribute(Qt.WA_Hover)
-        self.setCursor(Qt.PointingHandCursor)
-
-    def mouseReleaseEvent(self, e):
-        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
-            self.slot()
-        super().mouseReleaseEvent(e)
 
 
 def setting(title, sub, *controls, icon=None, link=None):
     """A row: title and hint on the left, its controls on the right. icon: a GLYPHS name drawn before the title;
     link: what clicking anywhere on the row does."""
-    row = LinkRow(link) if link else QFrame(objectName="row")
+    row = LinkRow(title.strip(" ↗"), link) if link else QFrame(objectName="row")
     row.setMinimumHeight(56)
     lay = QHBoxLayout(row)
     lay.setContentsMargins(16, 12, 16, 12)
@@ -774,12 +775,12 @@ def setting(title, sub, *controls, icon=None, link=None):
         lay.addWidget(mark, 0, Qt.AlignVCenter)
     col = QVBoxLayout()
     col.setSpacing(2)
-    col.addWidget(label(title, "rowTitle"))
+    col.addWidget(label(title, "rowTitle", wordWrap=True))
     if sub:
         col.addWidget(label(sub, "rowSub", wordWrap=True))
     lay.addLayout(col, 1)
     for c in controls:
-        if isinstance(c, (Switch, QComboBox)):  # nothing written on them: a screen reader says the row's title
+        if isinstance(c, (Switch, QComboBox, QLineEdit)):  # nothing written on them: a screen reader says the row's title
             c.setAccessibleName(title)
         lay.addWidget(c, 0, Qt.AlignVCenter)
     return row
@@ -1046,7 +1047,7 @@ class FamilyBox(QFrame):
         col.setSpacing(1)
         self.title = plain(name, "rowTitle", wordWrap=True)
         self.title.setMinimumWidth(1)  # a very long word is cut off, instead of pushing the buttons out of sight
-        self.edit = QLineEdit(name, maxLength=FAMILY_NAME)
+        self.edit = QLineEdit(name, maxLength=FAMILY_NAME, accessibleName="Family name")
         self.edit.hide()
         self.edit.returnPressed.connect(self.save)
         self.edit.installEventFilter(self)
@@ -1362,7 +1363,8 @@ class AddPage(QWidget):
         rl.setSpacing(8)
         line = QHBoxLayout()
         line.setSpacing(8)
-        self.describe = QLineEdit(placeholderText="Name or describe it: a ginger corgi, Totoro, my black cat with white socks…")
+        self.describe = QLineEdit(placeholderText="Name or describe it: a ginger corgi, Totoro, my black cat with white socks…",
+                                  accessibleName="Name or describe your pet")
         self.describe.textChanged.connect(self.goal_changed)
         self.describe.returnPressed.connect(lambda: self.tool_buttons[0].click())
         line.addWidget(self.describe, 1)
@@ -1854,7 +1856,7 @@ class PaletteTile(QWidget):
         title, hint = PALETTES[key][:2]
         self.title = label(title, "rowTitle")
         lay.addWidget(self.title)
-        lay.addWidget(label(hint, "rowSub"))
+        lay.addWidget(label(hint, "rowSub", wordWrap=True, alignment=Qt.AlignTop), 1)  # two lines in a narrow window
 
     def set_picked(self, on):
         self.preview.setChecked(on)
@@ -1979,7 +1981,8 @@ class SettingsPage(QWidget):
         box = settings_group(lay, "Pets folder", "Your own pets and their sprite sheets. The ones that came with "
                                                  "the app are copied here once; the app never changes the originals.")
         root = hub.catalogue.root
-        add_row(box, setting("Location", str(root), button("Open folder", "ghost",
+        shown = str(root).replace("\\", "\\\u200b")  # a line may end there: Windows' whole path was wider than a small window
+        add_row(box, setting("Location", shown, button("Open folder", "ghost",
                 lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(root))))))
 
         if hub.updates:
@@ -2054,7 +2057,8 @@ class SettingsPage(QWidget):
 
         box = settings_group(lay, "Display")
         self.zoom_box = choice([(z, f"{round(z * 100)}%") for z in ZOOMS], hub.zoom, hub.set_zoom)
-        add_row(box, setting("Zoom", "Or press Ctrl + and Ctrl −; Ctrl 0 puts it back.", self.zoom_box))
+        key = "⌘" if sys.platform == "darwin" else "Ctrl"  # what Qt calls Ctrl on a Mac
+        add_row(box, setting("Zoom", f"Or press {key} + and {key} −; {key} 0 puts it back.", self.zoom_box))
 
     def marketplace(self, lay):
         from market_page import profile_settings  # here: it builds on this module

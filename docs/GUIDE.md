@@ -110,7 +110,7 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
     ![Settings, Your pets: the keyboard's focus ring is around the Less motion switch](img/less-motion.png)
   - **Appearance:** the window's palette, picked from previews (Warm, the default, Neutral or High contrast), and zoom
-    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**).
+    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**; on a Mac, **⌘ +**, **⌘ −**, **⌘ 0**).
   - **About:** links to the project, reporting an issue and the changelog; **Copy** system
     information for a bug report (versions and pet counts, no names or files).
 
