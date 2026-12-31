@@ -103,6 +103,11 @@ class FrameEdits:
     def redo(self):
         self._travel(self.future, self.past)
 
+    def cancel(self):
+        """Everything as it was when these edits were opened."""
+        if self.past:
+            self._apply(*self.past[0])
+
     # ------------------------------------------------------------ saving
     def _set_slots(self, changes):
         layout = {a: list(slots) for a, slots in self.layout.items()}

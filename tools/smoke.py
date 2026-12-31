@@ -365,7 +365,11 @@ def window():
     check(len(up) == 1 and min(up)[0] == min(up)[1] > 0, "frames: dragging the crop moves it, for every picked frame")
     fm.crop_btn.click()
     check(not fm.edits.boxes, "frames: Reset crop resets every picked frame")
-    fm.accept()
+    fm.edits.past.clear()  # as if just opened
+    fm.mirror_btn.click()
+    changed = frame("walk", 0) != walk
+    fm.cancel_btn.click()
+    check(changed and frame("walk", 0) == walk and not fm.isVisible(), "frames: Cancel closes and keeps nothing")
     card.name.setText("Honey")
     card.save_btn.click()
     check("already" in card.line.text() and card.editing, "card: a taken name says so, and stays to be changed")

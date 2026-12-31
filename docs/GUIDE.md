@@ -52,7 +52,8 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
     mirrored turns back;
   - arrows pick a frame, **Shift** + arrows move it, **M** mirrors what is picked.
 
-  Changes show at once, also on the pet on screen, and can be undone. The sprite sheet is never changed.
+  Changes show at once, also on the pet on screen, and can be undone. **Done** keeps them; **Cancel** puts the pet back
+  as it was when you opened the window. The sprite sheet is never changed.
 - **Families:** build your own families from any pets, the ones that came with the app or
   your own, as many as you like. A new family starts with the pets out on screen; **Pets**
   picks the rest. **Let out** brings exactly that family onto the screen and sends the

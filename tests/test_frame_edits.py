@@ -128,6 +128,19 @@ def test_undo_and_redo(pet):
     assert everything(pet) == after
 
 
+def test_cancel_puts_back_what_was_there_when_opened(pet):
+    FrameEdits(pet).mirror(("walk", 0))  # an earlier visit's edit stays
+    before, saved = everything(pet), (pet / "pet.json").read_text()
+    e = FrameEdits(pet)
+    e.cancel()  # nothing changed yet
+    e.swap(("walk", 0), ("run", 1))
+    e.shift_boxes([("sit", 0), ("sit", 1)], (0, 2, 0, 2))
+    e.undo()
+    e.reset_all()
+    e.cancel()
+    assert everything(pet) == before and (pet / "pet.json").read_text() == saved
+
+
 def test_broken_edits_are_ignored(pet):
     (pet / "pet.json").write_text(json.dumps({"frames": {"walk": [["fly", 0, False]], "run": 3},
                                               "boxes": {"walk:9": [0, 0, 1, 1], "run:0": [5, 0, 2, 1], "x": 1}}))

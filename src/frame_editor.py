@@ -359,11 +359,13 @@ class FrameManager(QDialog):
         self.redo_btn = button("Redo", "ghost", self.redo)
         self.anim_btn = button("", "ghost", lambda: self.edit(self.edits.reset_anim, self.place[0]))
         self.all_btn = button("Reset all", "danger", lambda: self.edit(self.edits.reset_all))
+        self.cancel_btn = button("Cancel", "ghost", self.cancel)
+        self.cancel_btn.setToolTip("Close without keeping the changes made since you opened this window")
         self.pick_all_btn = button("Select all", "ghost", self.select_all)
         for b in (self.undo_btn, self.redo_btn, self.pick_all_btn):
             bottom.addWidget(b)
         bottom.addStretch()
-        for b in (self.anim_btn, self.all_btn, button("Done", "primary", self.accept)):
+        for b in (self.anim_btn, self.all_btn, self.cancel_btn, button("Done", "primary", self.accept)):
             bottom.addWidget(b)
         lay.addLayout(bottom)
         self.anim_btn.setMinimumWidth(140)  # "Reset Stretch": its text changes with the pick
@@ -381,6 +383,10 @@ class FrameManager(QDialog):
 
     def redo(self):
         self.edit(self.edits.redo)
+
+    def cancel(self):
+        if self.edit(self.edits.cancel):
+            self.reject()
 
     def mirror(self):
         self.edit(self.edits.mirror, *self.picked)
@@ -424,7 +430,7 @@ class FrameManager(QDialog):
         self.show_all()
 
     def edit(self, change, *args):
-        """Make a change and show it everywhere, the pet on screen included."""
+        """Make a change and show it everywhere, the pet on screen included. False when it couldn't be made."""
         error = None
         try:
             change(*args)
@@ -436,6 +442,7 @@ class FrameManager(QDialog):
         else:
             self.hub.shop.redraw(self.pet)
         self.show_all(error)
+        return not error
 
     def show_all(self, error=None):
         anim, i = self.place
