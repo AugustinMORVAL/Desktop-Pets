@@ -2180,7 +2180,7 @@ def build_tray(app, root=None):
     said = {"what": None}  # the last tray message: only the update one opens Settings when clicked
 
     def say_once_closed():  # the first time the window is closed: where the app went
-        if tray.isVisible() and not QSettings().value("tips/closed_to_tray", False, type=bool):
+        if tray.isVisible() and not app.leaving and not QSettings().value("tips/closed_to_tray", False, type=bool):
             QSettings().setValue("tips/closed_to_tray", True)
             said["what"] = "tip"
             where = "the menu bar" if sys.platform == "darwin" else "the tray, by the clock"
@@ -2293,6 +2293,7 @@ class App(QApplication):
     def __init__(self, args):
         super().__init__(args)
         self.hub = None
+        self.leaving = False
         self.path = pet_file.in_args(args[1:])
         self.was = None
         self.applicationStateChanged.connect(self.state_changed)
@@ -2305,6 +2306,8 @@ class App(QApplication):
         self.was = state
 
     def event(self, e):
+        if e.type() == QEvent.Quit:  # Qt now closes every window by itself, which isn't the user closing one
+            self.leaving = True
         if e.type() == QEvent.FileOpen:  # macOS: a file double-clicked in the Finder, whether the app was running or not
             if pet_file.is_pet_file(e.file()):
                 self.show_window(e.file())
