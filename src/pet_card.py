@@ -238,7 +238,9 @@ class PetCard(QDialog):
         lay.setSpacing(6)
         head = QHBoxLayout()
         head.setSpacing(10)
-        head.addWidget(plain(self.title, "heroTitle", wordWrap=True), 1)
+        title = plain(self.title, "heroTitle", wordWrap=True)
+        title.setMinimumWidth(1)  # a very long word is cut off, instead of pushing the buttons out of the card
+        head.addWidget(title, 1)
         species = self.pet.species if self.draft else self.hub.shop.species_of(self.pet)
         if species and title_of(species) != self.title:  # with no species, it is a species of its own
             pill = plain(title_of(species), "pill")

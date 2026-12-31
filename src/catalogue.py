@@ -116,9 +116,12 @@ def say(e):
     return "Give your pet a name." if isinstance(e, NameMissing) else str(e)
 
 
+MAX_NAME = 80  # letters: twice in a path, it still fits Windows' 260
+
+
 def clean_name(text):
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()  # Pokémon -> Pokemon
-    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:MAX_NAME].rstrip("_")
 
 
 class Catalogue:

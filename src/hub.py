@@ -882,7 +882,9 @@ class PetRow(Opens, QFrame):
         lay.addWidget(self.pic)
         col = QVBoxLayout()
         col.setSpacing(1)
-        col.addWidget(label(title_of(pet), "rowTitle"))
+        title = label(title_of(pet), "rowTitle", wordWrap=True)
+        title.setMinimumWidth(1)  # a very long word is cut off, instead of pushing the switch out of sight
+        col.addWidget(title)
         self.sub = label("", "rowSub", wordWrap=True)
         self.sub.setTextFormat(Qt.PlainText)  # may name a marketplace creator
         self.dot = Dot()
