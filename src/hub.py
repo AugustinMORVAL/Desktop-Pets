@@ -2029,7 +2029,8 @@ class SettingsPage(QWidget):
 
         box = settings_group(lay, "Display")
         self.zoom_box = choice([(z, f"{round(z * 100)}%") for z in ZOOMS], hub.zoom, hub.set_zoom)
-        add_row(box, setting("Zoom", "Or press Ctrl + and Ctrl −; Ctrl 0 puts it back.", self.zoom_box))
+        key = "⌘" if sys.platform == "darwin" else "Ctrl"  # what Qt calls Ctrl on a Mac
+        add_row(box, setting("Zoom", f"Or press {key} + and {key} −; {key} 0 puts it back.", self.zoom_box))
 
     def marketplace(self, lay):
         from market_page import profile_settings  # here: it builds on this module
