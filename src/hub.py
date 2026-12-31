@@ -762,7 +762,7 @@ def setting(title, sub, *controls, icon=None, link=None):
         lay.addWidget(mark, 0, Qt.AlignVCenter)
     col = QVBoxLayout()
     col.setSpacing(2)
-    col.addWidget(label(title, "rowTitle"))
+    col.addWidget(label(title, "rowTitle", wordWrap=True))
     if sub:
         col.addWidget(label(sub, "rowSub", wordWrap=True))
     lay.addLayout(col, 1)
@@ -1829,7 +1829,7 @@ class PaletteTile(QWidget):
         title, hint = PALETTES[key][:2]
         self.title = label(title, "rowTitle")
         lay.addWidget(self.title)
-        lay.addWidget(label(hint, "rowSub"))
+        lay.addWidget(label(hint, "rowSub", wordWrap=True, alignment=Qt.AlignTop), 1)  # two lines in a narrow window
 
     def set_picked(self, on):
         self.preview.setChecked(on)
