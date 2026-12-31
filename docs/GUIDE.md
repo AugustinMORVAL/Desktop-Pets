@@ -31,7 +31,7 @@ behind, and they stay on top of other apps.
 
 On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
 stays until you close it. Right-click the icon for **Everyone out**, **All home**, **Let a family
-out**, **Focus** and **Quit**.
+out**, **Focus**, **Breathe with me**, **Play** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
 - **Home:** where the window opens. A greeting with the pets that are out walking by;
@@ -67,9 +67,10 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   **Gemini ↗** or **Copilot ↗** (prompt copied to paste, then **Copy the photo**), and choose
   the image the AI makes.
 - **Play:** Call, Treat, Play, Nap for every pet that is out; Focus; Pace; Chase on/off; Size.
-  **Focus**: see [Focus with your pets](#focus-with-your-pets).
+  **Focus**: see [Focus with your pets](#focus-with-your-pets). **Breathe with me**: see [below](#breathe-with-me).
   **Pace** is for all your pets: *Calm* ones stroll, sit and nap, and never run, hop or chase on their own; *Playful*
-  ones dash about; *Balanced* (the default) is in between. Chase is greyed out while they are calm, and comes back as
+  ones dash about; *Balanced* is in between. You start with *Calm*; if you used the app before there was a choice, your
+  pets stay *Balanced*. Chase is greyed out while they are calm, and comes back as
   you left it. They still answer Call, Treat, Play and Nap.
   On a Mac, **Follow me to every desktop** (on by default) shows the pets on all your desktops (Spaces) and over
   full-screen apps; off, they stay on the desktop they are on. Windows always shows them on every virtual desktop.
@@ -78,7 +79,10 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
     Applications; turn this off before you delete the app. If your pets don't come out when you log in, check **System
     Settings → General → Login Items**, where macOS lets you block it.
   - **Appearance:** the window's palette, picked from previews (Warm, the default, Neutral or High contrast), and zoom
-    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**).
+    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**). **Less motion when your computer asks** (on by default): if your system
+    is set to reduce motion, pets keep their place. They sit, lie down and look around, without walking about, hopping
+    or dropping in from the top, and still answer when you call them or give a treat.
+    ![The Less motion switch, with the keyboard's focus ring around it](img/less-motion.png)
   - **About:** links to the project, reporting an issue and the changelog; **Copy** system
     information for a bug report (versions and pet counts, no names or files).
 
@@ -155,7 +159,11 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 - **Interactions** (for every pet that is out): **Call** them over, give a **Treat**,
   **Play**, **Nap**, and **Chase** on/off (they run after a waving mouse; not while their pace is Calm).
 - **Size:** from one paw (Tiny) to four paws (Large).
-- **Focus:** the button at the bottom starts or stops one: see [Focus with your pets](#focus-with-your-pets).
+- **Focus** and **Breathe with me:** the buttons at the bottom start or stop them: see
+  [Focus with your pets](#focus-with-your-pets) and [Breathe with me](#breathe-with-me).
+
+In the window and in the shop, **Tab** moves from button to button, with a ring around the one you are on. On a Mac, turn on
+**System Settings → Keyboard → Keyboard navigation** first.
 
 ## Focus with your pets
 
@@ -177,7 +185,29 @@ game waits if you switch to another window; **Esc** closes it.
 
 While the computer sleeps, the time stands still. Quitting the app ends the session.
 
+## Breathe with me
+
+A pet sits down and breathes slowly for about a minute. It swells as you breathe in and shrinks as you breathe out, and a
+bubble over its head says when. Start it from a pet's menu, the window's **Play** page, the pet shop (Mac) or the tray
+icon's menu (Windows).
+
+![A pet breathing in, then slowly out](img/breathe.png)
+
+- From a pet's menu, that pet breathes with you; from elsewhere, one that is out. If everyone is home, one comes out.
+- The other pets keep their place until it is over.
+- To stop early, click the pet, or **Stop** where you started it. Every breath counts.
+- It works during a focus too: the pet goes back to sleep afterwards.
+
 ## Playing with a pet on screen
+
+**Right-click a pet** to open its menu: start or stop a focus, breathe with it, play, open the window, or send it home.
+
+![The menu of a pet](img/pet-menu.png)
+
+Now and then a pet says something in a **bubble** over its head, sometimes with a choice or two. Leave it, and it fades by
+itself. It never takes the keyboard from what you are doing.
+
+![A pet asks something, with two choices](img/bubble.png)
 
 | You do | The pet does |
 |---|---|

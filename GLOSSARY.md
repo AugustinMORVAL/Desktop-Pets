@@ -46,6 +46,10 @@ _Avoid_: panel, menu, settings window
 An ordinary window with a sidebar of pages (Home, Pets, Families, Add a pet, Marketplace, Friends, Play, Settings) that manages the same pet shop; the tray icon opens it on Windows.
 _Avoid_: hub, dashboard, settings window
 
+**Pet menu**:
+What a right-click on a pet on the screen opens: focus, breathe, play, open the window, send that pet home. The tray's menu on Windows has the same entries.
+_Avoid_: context menu, pop-up (that is the pet shop)
+
 **Shelf**:
 The rows of spots in the pet shop: one spot per family first, then one per pet, by species.
 _Avoid_: grid, list
@@ -59,7 +63,7 @@ Something the user asks of every pet that is out: Call, Treat, Play, Nap, or tur
 _Avoid_: action, command (in user-facing talk)
 
 **Pace**:
-How lively pets are: Calm, Balanced or Playful. One choice, for every pet.
+How lively pets are: Calm, Balanced or Playful. One choice, for every pet. Someone new starts with Calm.
 _Avoid_: mode, speed, mood
 
 **Focus**:
@@ -73,6 +77,14 @@ _Avoid_: timer window, widget, basket
 **Break**:
 The five minutes after a finished focus, when the pet on the cushion plays a jumping game with you.
 _Avoid_: reward, pause
+
+**Breathe with me**:
+One pet sits and breathes slowly for about a minute, swelling and shrinking, its bubble saying when to breathe in and out. The others keep their place meanwhile.
+_Avoid_: meditation, exercise session, therapy
+
+**Less motion**:
+Pets keep their place (sit, lie down, look around) because the user's system asks to reduce motion. They still answer what they are asked. A switch in Settings lets the app ignore the system.
+_Avoid_: still mode, reduced pace, accessibility mode
 
 **Size**:
 How big pets are drawn, from Tiny to Large.
@@ -122,6 +134,10 @@ One of your pets saved as a single `.deskpet` file, to give to someone without t
 _Avoid_: export, archive, package
 
 ## A pet's life on screen
+
+**Bubble**:
+What a pet says, over its head: one short line, and a choice or two at most. Only one is on the screen at a time; ignored, it fades.
+_Avoid_: notification, tooltip, message, popup
 
 **Posture**:
 How a pet's body is set: standing, sitting or lying. Moving from one posture to another takes a transition animation.

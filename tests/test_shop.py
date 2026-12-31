@@ -20,6 +20,7 @@ class DictStore(dict):
 class FakeStage:
     def __init__(self):
         self.out, self.calls = set(), []
+        self.breathes = self.ended = self.said = None
 
     def let_out(self, pet, size, chase, pace):
         self.out.add(pet)
@@ -34,6 +35,15 @@ class FakeStage:
 
     def perform(self, pet, action):
         self.calls.append(("perform", pet, action))
+        if pet == self.breathes:
+            self.breathes = None
+            self.ended(False)
+
+    def breathe(self, pet, ended):
+        self.breathes, self.ended = pet, ended
+
+    def say(self, pet, text, choices=(), lasts=None):
+        self.said = (pet, text)
 
     def tuck(self, pet):
         self.tucked = pet
@@ -115,7 +125,7 @@ def test_chase_false_string_is_false():
 
 def test_pace_is_saved_and_leaves_chase_as_it_was():
     s, store, stage = shop(active="cat")
-    assert s.pace == "balanced" and "pace" not in store
+    assert s.pace == "balanced"
     s.set_pace("calm")
     assert store["pace"] == "calm" and stage.calls[-1] == ("configure", "cat", 0.45, True, "calm")
     assert s.chase is True and "chase" not in store
@@ -126,6 +136,37 @@ def test_pace_is_saved_and_leaves_chase_as_it_was():
 @pytest.mark.parametrize("stored", ["hyper", "", ["calm", "playful"]])
 def test_unknown_pace_is_balanced(stored):
     assert shop(DictStore(pace=stored))[0].pace == "balanced"
+
+
+def test_someone_new_starts_calm_and_stays_so():
+    s, store, stage = shop(DictStore())
+    assert s.pace == "calm" and stage.calls[0][-1] == "calm"
+    assert shop(store)[0].pace == "calm"
+
+
+def test_whoever_used_the_app_before_keeps_balanced():
+    for active in ("cat", ""):  # everyone home is still someone who used it
+        s, store, _ = shop(DictStore(active=active))
+        assert s.pace == "balanced" and shop(store)[0].pace == "balanced"
+
+
+def test_less_motion_keeps_pets_in_their_place_unless_turned_off():
+    s, store, stage = shop(active="cat")
+    s.set_reduced(True)
+    assert s.less_motion and stage.calls[-1][-1] == "still" and s.pace == "balanced"
+    s.set_asleep(True)
+    assert stage.calls[-1][-1] == "asleep"
+    s.set_asleep(False)
+    s.set_follow_motion(False)
+    assert not s.less_motion and stage.calls[-1][-1] == "balanced"
+    stage = FakeStage()
+    assert Shop(ROSTER, store, stage, reduced=True).follow_motion is False and stage.calls[0][-1] == "balanced"
+
+
+def test_a_pet_on_the_cushion_is_not_on_the_screen():
+    s, _, stage = shop(active="cat,pony")
+    s.tuck("cat")
+    assert stage.tucked == "cat" and s.on_screen() == ["pony"] and s.out() == ["cat", "pony"]
 
 
 def test_interact_reaches_every_pet_out():

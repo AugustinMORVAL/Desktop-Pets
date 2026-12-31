@@ -563,6 +563,7 @@ class MarketPage(SharedPage):
         bar = QHBoxLayout()
         bar.setSpacing(8)
         self.search = QLineEdit(placeholderText="Search a pet or a creator", clearButtonEnabled=True)
+        self.search.findChild(QToolButton).setAccessibleName("Clear the search")
         self.search.textChanged.connect(lambda _: self.rebuild())
         bar.addWidget(self.search, 1)
         tabs = QHBoxLayout()

@@ -67,7 +67,7 @@ class Focus:
         self.state = self.pet = None
         self.playing = False
         self.shop.set_asleep(False)
-        self.shop.stage.tuck(None)
+        self.shop.tuck(None)
         self._changed()
 
     def play(self):
@@ -112,7 +112,7 @@ class Focus:
         if self.pet not in self.shop.names():
             pets = self.shop.out() or self.shop.names()
             self.pet = self.rng.choice(pets) if pets else None
-        self.shop.stage.tuck(self.pet)
+        self.shop.tuck(self.pet)
 
     def _shop_changed(self):
         if self.state:

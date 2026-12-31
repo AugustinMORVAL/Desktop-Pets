@@ -19,10 +19,10 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PIL import Image  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, QSettings, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QFileOpenEvent, QImage, QMouseEvent  # noqa: E402
+from PySide6.QtGui import QContextMenuEvent, QFileOpenEvent, QImage, QMouseEvent  # noqa: E402
 from PySide6.QtNetwork import QLocalSocket  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QApplication, QPushButton, QScrollArea  # noqa: E402
 
 os.environ["PETS_MARKET_URL"] = "https://market.invalid"  # a pretend marketplace, never a real one
 errors = []
@@ -33,6 +33,7 @@ import autostart  # noqa: E402
 import focus_timer  # noqa: E402
 import market_page  # noqa: E402
 import pets  # noqa: E402
+from hub import FocusRing  # noqa: E402
 from market import Friend, report_url  # noqa: E402
 
 app = pets.App(sys.argv)
@@ -201,6 +202,96 @@ def focus_session():
     check(str(focus.best) in play.focus_line.text(), "game: the best score is on the Play page")
 
 
+def breathe_together():
+    """A pet's menu, its bubble, and breathing with it from there, the pop-up and the Play page."""
+    shop, stage, breathing, play = panel.shop, panel.shop.stage, panel.breathing, panel.hub.page["play"]
+    pet, other = shop.out()[:2]
+    w, bubble = stage.windows[pet][0], stage.bubble
+    doing = w.life.step
+    app.sendEvent(w, QContextMenuEvent(QContextMenuEvent.Mouse, QPoint(5, 5), w.mapToGlobal(QPoint(5, 5))))
+    menu = panel.on_pet
+    entry = lambda text: next(a for a in menu.actions() if a.text() == text)  # noqa: E731
+    check(menu.isVisible() and [a.text() for a in menu.actions()] == ["Focus for 25 min", "Breathe with me", "Play", "",
+          "Open Desktop Pets", f"{pets.title_of(pet)} goes home"], "menu: a right-click on a pet opens it")
+    check(w.life.step is doing and not w.life.press_pos and not w.life.clicks, "menu: a right-click isn't a click on the pet")
+    entry("Breathe with me").trigger()
+    menu.close()
+    check(breathing.pet == pet and w.life.breathing() and stage.windows[other][0].life.pace == "still",
+          "breathing: the pet clicked breathes, the others keep their place")
+    for _ in range(200):
+        w.apply(w.life.advance(0.05, pets.ticker().world()))
+    check(bubble.isVisible() and bubble.over is w and bubble.text.text() == w.frame.says != "", "breathing: the bubble says when")
+    check("Stop" in panel.breathe_btn.text() and play.breathe_btn.text() == "Stop", "breathing: it can be stopped elsewhere")
+    w.grab()
+    QTest.mouseClick(w, Qt.LeftButton, pos=w.rect().center())
+    check(breathing.pet is None and bubble.over is w and "good" in bubble.text.text()
+          and stage.windows[other][0].life.pace == "balanced", "breathing: a click ends it, with a kind word")
+    play.breathe_btn.click()
+    check(breathing.pet in shop.out(), "breathing: from the Play page, with one that is out")
+    panel.breathe_btn.click()
+    check(breathing.pet is None, "breathing: stopped from the pop-up")
+    # a bubble with choices: one at a time, whole on the screen, gone with its pet
+    picked = []
+    stage.say(pet, "Tea?", (("Yes", lambda: picked.append("yes")), ("Later", lambda: picked.append("later"))))
+    yes, later = bubble.findChildren(QPushButton)[-2:]
+    check(bubble.rect().contains(later.geometry()) and bubble.wait.interval() == 30_000, "bubble: room for two choices")
+    w.life.x = -500
+    w.apply(w.life.frame())
+    check(bubble.screen().availableGeometry().contains(bubble.geometry()), "bubble: stays on the screen")
+    yes.click()
+    check(picked == ["yes"] and not bubble.isVisible(), "bubble: a choice closes it and is told")
+    stage.say(pet, "Hello")
+    stage.say(other, "Hi", lasts=0.01)
+    check(bubble.over is stage.windows[other][0] and bubble.text.text() == "Hi", "bubble: a new one replaces the old")
+    bubble.fade()
+    QTest.qWait(1500)
+    check(not bubble.isVisible(), "bubble: ignored, it fades")
+    stage.say(pet, "Hello")
+    shop.tuck(pet)
+    check(not bubble.isVisible(), "bubble: leaves with a pet that goes to the cushion")
+    stage.say(pet, "Hello")
+    check(not bubble.isVisible(), "bubble: nothing from a pet that isn't on the screen")
+    shop.tuck(None)
+    stage.say(pet, "Hello")
+    shop.toggle(pet)
+    check(not bubble.isVisible(), "bubble: leaves with a pet that goes home")
+    shop.toggle(pet)
+    if pets.IS_WIN:
+        tray_menu = panel.hub.tray_menu
+        panel.breathing.start()
+        tray_menu.aboutToShow.emit()
+        words = [a.text() for a in tray_menu.actions()]
+        check(words.count("Stop the exercise") == words.count("Play") == 1 and words[-1] == "Quit",
+              "tray menu: the same entries, as things are now")
+        panel.breathing.stop()
+    # less motion
+    shop.set_reduced(True)
+    check({x[0].life.pace for x in stage.windows.values()} == {"still"} and not play.chase.isEnabled(),
+          "less motion: pets keep their place")
+    panel.hub.page["settings"].motion.click()
+    check({x[0].life.pace for x in stage.windows.values()} == {"balanced"}, "less motion: the switch turns it off")
+    panel.hub.page["settings"].motion.click()
+    shop.set_reduced(False)
+    nameless = [type(b).__name__ for b in panel.hub.findChildren(QAbstractButton)
+                if not (b.text() or b.accessibleName() or b.toolTip())]
+    check(not nameless, f"window: a screen reader can name every button, not {nameless}")
+
+
+def keyboard_focus():
+    """The ring is there for whoever uses Tab, not after a click."""
+    hub = panel.hub
+    hub.go("play")
+    rings = lambda: [r.parent() for r in hub.findChildren(FocusRing) if r.isVisible()]  # noqa: E731
+    first, second = hub.page["play"].lengths.buttons()[:2]
+    hub.setAttribute(Qt.WA_KeyboardFocusChange, True)  # what Qt sets as Tab moves the focus
+    app.focusChanged.emit(None, first)
+    app.focusChanged.emit(first, second)
+    check(rings() == [second], "focus ring: on the button the keyboard is on")
+    hub.setAttribute(Qt.WA_KeyboardFocusChange, False)
+    app.focusChanged.emit(second, first)
+    check(not rings(), "focus ring: not after a click")
+
+
 def adopt():
     arrival.worker.join()  # a slow runner may still be cutting the sheet
     arrival.step()
@@ -250,6 +341,8 @@ def window():
           and shop.chase == chase, "play: no Chase while calm, but it is remembered")
     pace("balanced")
     focus_session()
+    breathe_together()
+    keyboard_focus()
     check(play.chase.isEnabled() and panel.chase.isEnabled(), "play: Chase is back")
     play.chase.click()
     check(panel.chase.isChecked() == shop.chase != chase, "play: the pet shop's Chase follows")

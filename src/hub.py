@@ -19,6 +19,7 @@ from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiA
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
                                QStackedWidget, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
+from shiboken6 import isValid
 
 from catalogue import ANIMS, FRAMES, BadSheet, CatalogueError, clean_name, say, title_of
 from focus import LENGTHS
@@ -90,6 +91,7 @@ HUB_CSS = """
 * { font-family: "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial; font-size: 14px; color: #ffffff; }
 QWidget#hub { background: $bg; }
 QWidget#hub[mica="true"] { background: transparent; }
+QPushButton { outline: none; }  /* FocusRing shows the focus instead */
 QLabel#brand { font-size: 14px; font-weight: 600; }
 QPushButton#nav {
     text-align: left; border: none; border-radius: 4px; padding: 9px 12px 9px 44px;
@@ -394,6 +396,46 @@ class QuietTools(QObject):
             on = e.type() == QEvent.Leave
             QTimer.singleShot(0, self, lambda: self.hush(self.parent(), on))
         return False
+
+
+class FocusRing(QWidget):
+    """Shows which button the keyboard is on: a light ring with a dark edge, so it stands out on every palette, on the
+    accent colour and on the shop's cream."""
+
+    def __init__(self, button):
+        super().__init__(button)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.resize(button.size())
+        button.installEventFilter(self)
+        self.show()
+
+    def eventFilter(self, button, e):
+        if e.type() == QEvent.Resize:
+            self.resize(button.size())
+        return False
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        curve = 6 if self.height() > 24 else r.height() / 2  # a switch is round
+        for width, color in ((4, "#3a2414"), (2, "#fff4de")):
+            qp.setPen(QPen(QColor(color), width))
+            qp.drawRoundedRect(r, curve, curve)
+
+
+_ring = []  # the one shown, if any
+
+
+def ring_focus(_, now):
+    """For QApplication.focusChanged, in every window of the app. Only when the keyboard moved the focus: whoever
+    clicks knows where they are."""
+    ring = _ring.pop() if _ring else None
+    if ring and isValid(ring):  # it goes with its button, when that is deleted
+        ring.hide()
+        ring.deleteLater()
+    if isinstance(now, QAbstractButton) and now.window().testAttribute(Qt.WA_KeyboardFocusChange):
+        _ring.append(FocusRing(now))
 
 
 class Dot(QWidget):
@@ -728,6 +770,8 @@ def setting(title, sub, *controls, icon=None, link=None):
         col.addWidget(label(sub, "rowSub", wordWrap=True))
     lay.addLayout(col, 1)
     for c in controls:
+        if isinstance(c, (Switch, QComboBox)):  # nothing written on them: a screen reader says the row's title
+            c.setAccessibleName(title)
         lay.addWidget(c, 0, Qt.AlignVCenter)
     return row
 
@@ -846,6 +890,7 @@ class PetRow(Opens, QFrame):
         col.addLayout(status)
         lay.addLayout(col, 1)
         self.switch = Switch(tip="Out on screen / at home")
+        self.switch.setAccessibleName(f"{title_of(pet)} out on screen")
         self.switch.toggled.connect(lambda _: hub.shop.toggle(pet))
         lay.addWidget(self.switch, 0, Qt.AlignVCenter)
 
@@ -1669,6 +1714,7 @@ class PlayTile(QPushButton):
         super().__init__(objectName="play")
         self.hub, self.text_, self.anim, self.pet = hub, text, anim, None
         self.setCursor(Qt.PointingHandCursor)
+        self.setAccessibleName(text)
         self.setMinimumHeight(116)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.clicked.connect(lambda: hub.shop.interact(action))
@@ -1766,10 +1812,22 @@ class PlayPage(QWidget):
             hub.focus.subscribe(self.show_focus)
             self.show_focus()
 
+        if hub.breathing:
+            lay.addWidget(label("Take a moment", "section"))
+            box = group()
+            self.breathe_btn = button("Start", "primary", lambda: hub.breathing.toggle())
+            row = setting("Breathe with me", "-", self.breathe_btn)
+            self.breathe_line = row.findChild(QLabel, "rowSub")
+            add_row(box, row)
+            lay.addWidget(box)
+            hub.breathing.subscribe(self.show_breathing)
+
         lay.addWidget(label("Behaviour", "section"))
         box = group()
         seg, self.paces = segments(self, {p.capitalize(): p for p in PACES}, hub.shop.set_pace)
-        add_row(box, setting("Pace", "Calm pets stroll, sit and nap. Playful ones dash about.", seg))
+        row = setting("Pace", "-", seg)
+        self.pace_line = row.findChild(QLabel, "rowSub")
+        add_row(box, row)
         self.chase = Switch(hub.shop.chase)
         self.chase.toggled.connect(hub.shop.set_chase)
         row = setting("Chase the mouse", "Wave the mouse quickly near a pet and it runs after it.", self.chase)
@@ -1806,14 +1864,27 @@ class PlayPage(QWidget):
             b.setChecked(b.value == focus.minutes)
             b.setEnabled(not on)
 
+    def show_breathing(self):
+        breathing = self.hub.breathing
+        self.breathe_btn.setText("Stop" if breathing.pet else "Start")
+        self.breathe_btn.setEnabled(breathing.available())
+        self.breathe_line.setText(f"{title_of(breathing.pet)} is breathing with you. Follow along." if breathing.pet
+                                  else "A pet sits down and breathes slowly for about a minute. Breathe along, stop any time."
+                                  if breathing.available() else "Add a pet first.")
+
     def refresh(self):
         shop = self.hub.shop
+        if self.hub.breathing:
+            self.show_breathing()
         self.chase.blockSignals(True)
         self.chase.setChecked(shop.chase)
         self.chase.blockSignals(False)
-        calm = shop.pace == "calm"
-        self.chase.setEnabled(not calm)
-        self.chase_line.setText("Calm pets don't chase. Pick another pace to use this." if calm
+        still, calm = shop.less_motion, shop.pace == "calm"
+        self.chase.setEnabled(not (calm or still))
+        self.pace_line.setText("Less motion is on, so pets keep their place. Change that in Settings → Appearance." if still
+                               else "Calm pets stroll, sit and nap. Playful ones dash about.")
+        self.chase_line.setText("Not with less motion." if still
+                                else "Calm pets don't chase. Pick another pace to use this." if calm
                                 else "Wave the mouse quickly near a pet and it runs after it.")
         for b in self.sizes.buttons():
             b.setChecked(abs(b.value - shop.size) < 1e-3)
@@ -1864,6 +1935,7 @@ class PalettePreview(QAbstractButton):
     def __init__(self, key, slot):
         super().__init__(checkable=True)
         self.key = key
+        self.setAccessibleName(f"{PALETTES[key][0]} palette")
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumSize(140, 96)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -2091,6 +2163,10 @@ class SettingsPage(QWidget):
         box = settings_group(lay, "Display")
         self.zoom_box = choice([(z, f"{round(z * 100)}%") for z in ZOOMS], hub.zoom, hub.set_zoom)
         add_row(box, setting("Zoom", "Or press Ctrl + and Ctrl −; Ctrl 0 puts it back.", self.zoom_box))
+        self.motion = Switch(hub.shop.follow_motion)
+        self.motion.toggled.connect(hub.shop.set_follow_motion)
+        add_row(box, setting("Less motion when your computer asks", "If your system is set to reduce motion, pets keep their "
+                             "place: they sit, lie down and look around.", self.motion))
 
     def marketplace(self, lay):
         from market_page import profile_settings  # here: it builds on this module
@@ -2402,9 +2478,10 @@ class Hub(QWidget):
     """The window. go(page) shows a page; present() brings the window to the front."""
 
     def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
-                 desktops=None, focus=None):
+                 desktops=None, focus=None, breathing=None):
         super().__init__(objectName="hub")
         self.focus = focus  # the Focus sessions (focus.py), on the Play page; None: not offered
+        self.breathing = breathing  # Breathe with me (breathing.py), on the Play page too; None: not offered
         self.shop, self.catalogue = shop, catalogue
         self.updates = updates  # the Updates checker (pets.py), shown in Settings; None: no updates there
         self.market = market if market and market.available else None  # None: no marketplace anywhere

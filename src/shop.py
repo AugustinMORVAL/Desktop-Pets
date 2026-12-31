@@ -1,12 +1,12 @@
-"""The pet shop's roster and preferences: which pets are out, the families the user built, size, chase
-and pace.
+"""The pet shop's roster and preferences: which pets are out, the families the user built, size, chase,
+pace and less motion.
 No Qt here (docs/adr/0001): pets that are out live on a Stage, preferences in a store with
 QSettings' value()/setValue()/remove()."""
 import json
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
-from pet_life import ASLEEP, PACES
+from pet_life import ASLEEP, PACES, STILL
 
 DEFAULT_SIZE = 0.45  # Small
 
@@ -35,7 +35,11 @@ class Stage(Protocol):
     def let_out(self, pet: str, size: float, chase: bool, pace: str) -> None: ...
     def bring_home(self, pet: str) -> None: ...
     def configure(self, pet: str, size: float, chase: bool, pace: str) -> None: ...
-    def perform(self, pet: str, action: str) -> None: ...  # "call" | "treat" | "play" | "nap"
+    def perform(self, pet: str, action: str) -> None: ...  # a pet_life.Command: "call", "treat", "play", "nap", "sit"…
+    def breathe(self, pet: str, ended: Callable[[bool], None]) -> None: ...  # ended(whole) once it is over; see breathing.py
+    def say(self, pet: str, text: str, choices=(), lasts: float | None = None) -> None:
+        """In a bubble over the pet, instead of any other bubble: one short line, and up to two (label, callback).
+        Ignored, it fades after `lasts` seconds. Nothing is said for a pet that isn't on the screen."""
     def tuck(self, pet: str | None) -> None: ...           # off the screen while on the cushion (focus.py); None: nobody
     def rename(self, old: str, new: str) -> None: ...      # a pet that is out keeps its window
     def redraw(self, pet: str) -> None: ...                # its frames changed on disk
@@ -73,10 +77,10 @@ def as_families(v, known):
 
 
 class Shop:
-    """The only writer of the store keys `active` (pets out), `families`, `scale`, `chase` and `pace`.
+    """The only writer of the store keys `active` (pets out), `families`, `scale`, `chase`, `pace` and `less_motion`.
     Subscribers get one call after each command and must only read."""
 
-    def __init__(self, roster: list[tuple[str, str]], store, stage: Stage):
+    def __init__(self, roster: list[tuple[str, str]], store, stage: Stage, reduced=False):
         self.roster = list(roster)  # (pet, species) in shelf order
         self.store, self.stage = store, stage
         self.pets_out = set()
@@ -85,8 +89,16 @@ class Shop:
         self.size = as_float(store.value("scale"), DEFAULT_SIZE)
         self.chase = as_bool(store.value("chase"), True)
         pace = str(store.value("pace"))
-        self.pace = pace if pace in PACES else "balanced"
-        self.asleep = False  # while the user focuses (focus.py): over their pace, never saved
+        if pace not in PACES:  # someone new starts calm; whoever used the app before (`active` is always saved) keeps balanced
+            pace = "calm" if store.value("active") is None and store.value("pace") is None else "balanced"
+            store.setValue("pace", pace)
+        self.pace = pace
+        # over the user's pace, never saved
+        self.asleep = False   # while they focus (focus.py)
+        self.hushed = False   # while a pet breathes with them (breathing.py): the others keep their place
+        self.reduced = reduced  # their system asks for less motion (pets.py tells)
+        self.follow_motion = as_bool(store.value("less_motion"), True)  # whether to do as it asks
+        self.tucked = None  # the pet on the cushion, off the screen meanwhile
         self._families = as_families(store.value("families"), set(self.names()))  # [(name, [pet])]
         for s in self.species():
             store.remove(f"variant/{s.name}")  # each species' lead pet, from before families were built
@@ -129,6 +141,15 @@ class Shop:
     def out(self) -> list[str]:
         return [p for p in self.names() if p in self.pets_out]
 
+    def on_screen(self) -> list[str]:
+        """The pets the user can see: those out, but for the one on the cushion."""
+        return [p for p in self.out() if p != self.tucked]
+
+    @property
+    def less_motion(self) -> bool:
+        """Pets keep their place: the system asks for less motion, and the user lets the app follow it."""
+        return self.reduced and self.follow_motion
+
     def subscribe(self, fn: Callable[[], None]) -> Callable[[], None]:
         self.subscribers.append(fn)
         return lambda: fn in self.subscribers and self.subscribers.remove(fn)
@@ -168,6 +189,24 @@ class Shop:
         if on != self.asleep:
             self.asleep = on
             self._configure()
+
+    def set_hushed(self, on):
+        self.hushed = on
+        self._configure()
+
+    def set_reduced(self, on):
+        self.reduced = on
+        self._configure()
+
+    def set_follow_motion(self, on):
+        self.follow_motion = bool(on)
+        self.store.setValue("less_motion", "true" if on else "false")
+        self._configure()
+
+    def tuck(self, pet):
+        """Onto the cushion, off the screen; None: nobody."""
+        self.tucked = pet
+        self.stage.tuck(pet)
 
     def interact(self, action):
         for p in self.out():
@@ -271,9 +310,13 @@ class Shop:
             raise FamilyError(f"There is already a family called {name}.")
         return name
 
+    def _pace(self):
+        """What pets go by right now."""
+        return ASLEEP if self.asleep else STILL if self.hushed or self.less_motion else self.pace
+
     def _let_out(self, pet):
         if pet not in self.pets_out:
-            self.stage.let_out(pet, self.size, self.chase, ASLEEP if self.asleep else self.pace)
+            self.stage.let_out(pet, self.size, self.chase, self._pace())
             self.pets_out.add(pet)
 
     def _bring_home(self, pet):
@@ -283,7 +326,7 @@ class Shop:
 
     def _configure(self):
         for p in self.out():
-            self.stage.configure(p, self.size, self.chase, ASLEEP if self.asleep else self.pace)
+            self.stage.configure(p, self.size, self.chase, self._pace())
         self._changed()
 
     def _save_active(self):
