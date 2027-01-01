@@ -138,6 +138,7 @@ class Fetch:
     def start(self, pet=None):
         """A ball appears near this pet, else near the one closest to the cursor. If it is there already: throw()."""
         if self.ball:
+            self.asked = pet or self.asked
             self.throw()
         elif self.available():
             self.asked = pet
@@ -150,10 +151,9 @@ class Fetch:
             self._changed()
 
     def throw(self):
-        """By itself, without the mouse."""
-        if self.ball.state != "carried":
-            self.ball.toss()
-            self._send()
+        """By itself, without the mouse; out of the mouth of the pet that has it, too."""
+        self.ball.toss()
+        self._send()
 
     def release(self):
         """The user let go of it."""

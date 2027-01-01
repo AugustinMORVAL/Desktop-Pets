@@ -1,6 +1,7 @@
 """What a pet says: a small cream bubble over its head, with a choice or two at most (four at the end of a focus)."""
 import math
 import re
+import time
 
 from PySide6.QtCore import QPoint, QPointF, QPropertyAnimation, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap
@@ -8,7 +9,8 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVB
 
 from pixel_art import treasure
 
-LASTS, LASTS_ASKING = 12, 30  # s before it fades, without and with choices
+HOVER = 4      # s more when the mouse comes over it
+UNSEEN = 60    # s at most that one waits for the mouse to move
 MAX_W = 260  # a longer line wraps
 TAIL = 8
 CSS = """
@@ -17,6 +19,11 @@ QPushButton { background: #ffdca6; border: 2px solid #d9924a; border-radius: 9px
 QPushButton:hover { background: #ffd08a; }
 QPushButton:pressed { background: #f5c074; }
 """
+
+
+def reading_time(text, asking=False):
+    """Seconds before a bubble fades: enough to read it, and a little more to choose."""
+    return min(10, max(4, 2.5 + 0.06 * len(text))) + (6 if asking else 0)
 
 
 class Bubble(QWidget):
@@ -31,7 +38,8 @@ class Bubble(QWidget):
         self.setWindowTitle("Desktop Pet says")
         self.setStyleSheet(CSS)
         self.shown, self.over, self.tail = shown, None, 20
-        self.unseen = None  # where the mouse was, while this waits for it to move
+        self.unseen = None  # where the mouse was, while this waits for it to move; until when at most
+        self.mouse = None   # where it was at the last look
         self.text = QLabel(textFormat=Qt.PlainText, alignment=Qt.AlignCenter, wordWrap=True)  # may hold what the user typed
         self.row = QGridLayout()  # two by two
         self.row.setSpacing(6)
@@ -53,8 +61,8 @@ class Bubble(QWidget):
 
     def say(self, pet, text, choices=(), lasts=None, show=None):
         """pet: its window. choices: (label, callback)s; clicking one closes the bubble, then calls back.
-        lasts: seconds; math.inf: until the mouse has moved, and then as long as usual. show: a treasure to draw beside
-        the words."""
+        lasts: seconds; else as long as it takes to read. math.inf: until the mouse has moved (UNSEEN at most), and
+        then as long as usual. show: a treasure to draw beside the words."""
         self.fading.stop()
         self.setWindowOpacity(1.0)
         self.over = pet
@@ -87,8 +95,9 @@ class Bubble(QWidget):
             self.show()
             self.shown(self)
         self.update()
-        self.unseen = QCursor.pos() if lasts == math.inf else None
-        self.wait.start(500 if lasts == math.inf else round(1000 * (lasts or (LASTS_ASKING if choices else LASTS))))
+        self.mouse, self.usual = QCursor.pos(), round(1000 * reading_time(text, bool(choices)))
+        self.unseen = (self.mouse, time.monotonic() + UNSEEN) if lasts == math.inf else None
+        self.wait.start(500 if self.unseen else round(1000 * lasts) if lasts else self.usual)
 
     def leave(self, pet=None):
         """Away at once; given a pet, only if the bubble is its."""
@@ -99,13 +108,15 @@ class Bubble(QWidget):
             self.hide()
 
     def fade(self):
+        at, was = QCursor.pos(), self.mouse
+        self.mouse = at
         if self.unseen is not None:
-            back = self.unseen != QCursor.pos()
+            back = self.unseen[0] != at or time.monotonic() > self.unseen[1]
             if back:
                 self.unseen = None
-            self.wait.start(1000 * LASTS if back else 500)
-        elif self.underMouse():  # being read, or about to be answered
-            self.wait.start(2000)
+            self.wait.start(self.usual if back else 500)
+        elif at != was and self.geometry().contains(at):  # being read, or about to be answered; not a mouse left there
+            self.wait.start(1000 * HOVER)
         else:
             self.fading.start()
 

@@ -1000,25 +1000,29 @@ class PetLife:
                 self.emit("♪", PURPLE, size=0.12)
                 self.interrupt(self.idle_steps)
 
+    def once_down(self, builder):
+        """What it was asked, now; in the middle of a hop, it lands first."""
+        self.interrupt(lambda r: builder(self.land_steps(r) if self.airborne else r))
+
     def treat(self):
         """Happy: hearts, a little energy and a hop. Never annoying, so it doesn't count as a click."""
-        if not self.airborne and not self.held:
+        if not self.held:
             self.emit("♥", PINK, size=0.14)
             self.emit("♪", PURPLE, size=0.12)
             self.energy = min(100, self.energy + 5)
-            self.interrupt(self.sit_steps if self.pace in RESTFUL else lambda r: self.idle_steps(self.hop_steps(r)))
+            self.once_down(self.sit_steps if self.pace in RESTFUL else lambda r: self.idle_steps(self.hop_steps(r)))
 
     def force_nap(self):
-        if not self.airborne and not self.held:
-            self.interrupt(lambda r: self.nap_steps(r, self.rng.uniform(40, 90)))
+        if not self.held:
+            self.once_down(lambda r: self.nap_steps(r, self.rng.uniform(40, 90)))
 
     def play(self):
-        if not self.airborne and not self.held:
-            self.interrupt(lambda r: self.sit_steps(self.play_steps(r, rounds=2)))
+        if not self.held:
+            self.once_down(lambda r: self.sit_steps(self.play_steps(r, rounds=2)))
 
     def come_here(self):
-        if not self.airborne and not self.held:
-            self.interrupt(self.chase_steps)
+        if not self.held:
+            self.once_down(self.chase_steps)
 
     def sit(self):
         """Sit for a moment, whatever it was doing: the quiet way to end anything it was asked."""
