@@ -6,11 +6,12 @@ import time
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTime, QTimer
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSpacerItem, QSpinBox, QVBoxLayout,
+                               QWidget)
 
 from catalogue import title_of
 from exercises import EXERCISES
-from focus import FIVE, LENGTHS, MORE
+from focus import FIVE, LENGTHS, LONGEST, MORE
 from focus_help import KeptThoughts, OneThing, breakable, just_five
 from hub import Hero, add_row, button, group, label, page_body, paw_pixmap, pets_line, scrolling, segments, setting
 from play_extras import FetchRow
@@ -19,6 +20,26 @@ from play_extras import FetchRow
 def greeting(hour):
     return ("Good night" if hour < 5 else "Good morning" if hour < 12 else "Good afternoon" if hour < 18
             else "Good evening")
+
+
+class Minutes(QSpinBox):
+    """A length of their own, typed or with the arrow keys. The wheel scrolls the page, as everywhere on it."""
+
+    def __init__(self, slot):
+        super().__init__(minimum=1, maximum=LONGEST, suffix=" min", buttonSymbols=QSpinBox.NoButtons, alignment=Qt.AlignCenter)
+        self.setAccessibleName("Minutes of your choice")
+        self.setToolTip(f"Type any length, 1 to {LONGEST} minutes")
+        self.setFixedWidth(84)
+        self.valueChanged.connect(slot)
+
+    def show_(self, minutes):
+        if self.value() != minutes:  # else it would undo what is being typed
+            self.blockSignals(True)
+            self.setValue(minutes)
+            self.blockSignals(False)
+
+    def wheelEvent(self, e):
+        e.ignore()
 
 
 class Tile(QPushButton):
@@ -193,7 +214,13 @@ class HomePage(QWidget):
             lay.addWidget(self.picks)
         line = QHBoxLayout()
         seg, self.lengths = segments(self, {f"{n} min": n for n in LENGTHS}, self.focus.set_minutes)
+        self.lengths.setExclusive(False)  # none is on for a length of their own
         line.addWidget(seg)
+        line.addSpacing(8)
+        line.addWidget(label("or", "rowSub"))
+        line.addSpacing(8)
+        self.own_length = Minutes(self.focus.set_minutes)
+        line.addWidget(self.own_length)
         line.addStretch()
         self.focus_btn = button("Start", "primary", lambda: self.thing.start())
         self.focus_btn.setAccessibleName("Start focusing")
@@ -272,6 +299,7 @@ class HomePage(QWidget):
             self.focus_line.setText("Your pets sleep while you work. Finish, and one of them takes a break with you." + best)
             for b in self.lengths.buttons():
                 b.setChecked(b.value == focus.minutes)
+            self.own_length.show_(focus.minutes)
         if ex:
             if doing:
                 e = EXERCISES[ex.kind]

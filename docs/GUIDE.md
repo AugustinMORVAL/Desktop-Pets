@@ -48,7 +48,7 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   are some. **Everyone out** and **All home** are in the banner, with the
   pets that are out.
 
-  ![Focus is open: what you have in Today to pick from, 15, 25 or 50 minutes, and Start](img/home-focus.png)
+  ![Focus is open: what you have in Today to pick from, 15, 25 or 50 minutes or a length you type, and Start](img/home-focus.png)
 
   ![During a focus: the one thing, the time left and Stop come first](img/home-focusing.png)
 
@@ -196,7 +196,8 @@ In the window and in the shop, **Tab** moves from button to button, with a ring 
 
 ## Focus with your pets
 
-On the window's **Home**, click **Focus**, pick 15, 25 or 50 minutes and press **Start**. **Focus for 25 min** in the pet shop (Mac)
+On the window's **Home**, click **Focus**, pick 15, 25 or 50 minutes, or type any
+length from 1 to 180, and press **Start**. **Focus for 25 min** in the pet shop (Mac)
 or in the tray icon's right-click menu (Windows) starts one of the length you picked last.
 
 - Every pet falls asleep, whatever its pace. You can still click or call one: it goes back to sleep afterwards.
@@ -318,13 +319,15 @@ a button, an old key… They are all on a shelf in the window, under **Pets → 
 
 Something to do later? Give it to a pet, and forget about it until then.
 
-![A few words, then one click on a moment](img/remind-me.png)
+![A few words, then one click on a moment, or a time you type](img/remind-me.png)
 
 1. Pick **My list → Remind me…** in a pet's menu, in the pet shop (Mac) or in the tray icon's menu (Windows), or
    **Remind me…** on the window's [My list](#my-list) page. For something on your list, open it with **More** and click **Remind me**.
 2. Type a few words, up to 200 letters.
-3. Click a moment, and it is set. **Another time, or every day…** has the rest: a day and a time of your choice, **Every day**
-   or **Weekdays**, and **Even while I focus**.
+3. Click a moment, and it is set. Or type your own: **In 25 min** (up to a day), or a day and an exact time such as 14:37, then
+   **Enter** or **Set**.
+4. **Every day, or even while I focus…** has the rest: pick **Every day** or **Weekdays**, or **Even while I focus**, before
+   you set the moment.
 
 When it is time, a pet walks over to your mouse and tells you: **Done**, or **In 10 minutes** to hear it again a little later.
 With less motion, it tells you from where it is.

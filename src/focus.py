@@ -3,7 +3,8 @@ No Qt here (docs/adr/0001): time comes in through tick(now), in seconds, about o
 import math
 import random
 
-LENGTHS = (15, 25, 50)  # minutes offered
+LENGTHS = (15, 25, 50)  # minutes offered in one click
+LONGEST = 180  # minutes, for a length they type
 DEFAULT = 25
 FIVE = 5        # "Just 5 minutes", for when starting is the hard part: never kept as the usual length
 MORE = 15       # what it offers next
@@ -20,7 +21,7 @@ class Focus:
     def __init__(self, shop, store, rng=random):
         self.shop, self.store, self.rng = shop, store, rng
         saved = str(store.value("focus/minutes"))  # some stores only give strings back
-        self.minutes = next((n for n in LENGTHS if str(n) == saved), DEFAULT)  # the usual length
+        self.minutes = int(saved) if saved.isdecimal() and 1 <= int(saved) <= LONGEST else DEFAULT  # the usual length
         self.length = self.minutes  # of the session going on, or just finished
         self.thing = ""     # the one thing it is for, if they said; forgotten afterwards
         self.state = None   # None | "focus" | "done"

@@ -63,7 +63,11 @@ def test_length_is_remembered_and_fixed_once_started():
     f.start(0)
     f.set_minutes(15)
     assert f.minutes == 50 and f.minutes_left() == 50
-    assert make(store=DictStore({"focus/minutes": "7"}))[0].minutes == 25
+    f.stop()
+    f.set_minutes(37)  # a length of their own
+    assert make(store=store)[0].minutes == 37
+    for bad in ("0", "181", "-5", "soon"):
+        assert make(store=DictStore({"focus/minutes": bad}))[0].minutes == 25
 
 
 def test_nobody_out_or_nobody_at_all():
