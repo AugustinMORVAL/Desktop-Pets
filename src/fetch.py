@@ -150,10 +150,9 @@ class Fetch:
             self._changed()
 
     def throw(self):
-        """By itself, without the mouse."""
-        if self.ball.state != "carried":
-            self.ball.toss()
-            self._send()
+        """By itself, without the mouse; out of the mouth of the pet that has it, too."""
+        self.ball.toss()
+        self._send()
 
     def release(self):
         """The user let go of it."""

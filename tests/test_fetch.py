@@ -198,3 +198,13 @@ def test_mouth_is_the_front_of_the_head_not_of_the_paws():
     spans = [(60, 10, 30, 20), (10, 30, 70, 30), (10, 60, 90, 20)]
     x, y = mouth(spans)
     assert x == 90 and 10 < y < 30
+
+
+def test_thrown_again_from_the_mouth_of_the_pet_that_has_it():
+    f, _, stage = out()
+    fling(f, 900, -700)
+    while f.ball.state != "carried":
+        stage.go(0.1, f)
+    f.throw()
+    assert f.ball.state == "thrown"
+    assert back(f, stage)["states"][-2:] == ["carried", "rest"]
