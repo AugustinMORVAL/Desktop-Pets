@@ -78,7 +78,7 @@ class Reminder:
     text: str
     at: float | str | None    # when it comes next; None once it has, if it doesn't repeat
     every: str = ""           # an EVERY key
-    anyway: bool = False      # also during a focus or a rough day
+    anyway: bool = False      # also during a focus
     later: float | None = None  # asked for again in a while, besides its usual moment
     come: bool = False        # it had come before `at`: for one that repeats
     waiting: bool = False     # its moment came, and it isn't done
@@ -150,7 +150,7 @@ class Reminders:
         return sum(not r.seen for r in self.waiting())
 
     def to_say(self, quiet) -> list:
-        """quiet: a focus or a rough day is on."""
+        """quiet: a focus is on."""
         return [r for r in self.all if r.unsaid and (r.anyway or not quiet)]
 
     # commands
@@ -257,9 +257,9 @@ class Teller:
     """Has a pet come over and say what is due. Never over something else: it waits its turn, and tries again at each tick."""
     TRIP = 20  # s that a pet has to come over; after that another one may
 
-    def __init__(self, reminders, shop, focus, exercises, rough, rng=random, clock=time.time):
+    def __init__(self, reminders, shop, focus, exercises, rng=random, clock=time.time):
         self.reminders, self.shop, self.rng, self.clock = reminders, shop, rng, clock
-        self.focus, self.exercises, self.rough = focus, exercises, rough
+        self.focus, self.exercises = focus, exercises
         self.busy = lambda: False  # a bubble is there, or something is being typed
         self.show = lambda: None   # opens the list
         self.note = lambda text: None  # the system's notification: no pet is in sight to say it
@@ -273,9 +273,9 @@ class Teller:
 
     def _speak(self, now, came=None):
         shop, stage = self.shop, self.shop.stage
-        quiet = shop.asleep or shop.resting
+        quiet = shop.asleep
         due = self.reminders.to_say(quiet)
-        if not due or self.busy() or self.exercises.pet or self.focus.owed or self.focus.playing or self.rough.arrives:
+        if not due or self.busy() or self.exercises.pet or self.focus.owed or self.focus.playing:
             return
         here = shop.on_screen()
         pet = came if came in here else self.rng.choice(here) if here else self.focus.pet

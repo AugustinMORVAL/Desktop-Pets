@@ -11,7 +11,6 @@ from exercises import Exercises
 from focus import CHEER, Focus
 from last_word import LastWord
 from reminders import (AWAY, LONGEST, MOST, SNOOZE, Reminders, Teller, easy_moments, following, instant, moment_words)
-from rough_day import RoughDay
 from test_shop import DictStore, shop
 from thoughts import Thoughts
 from treasures import Treasures
@@ -253,7 +252,7 @@ def make(active="cat", **kw):
     f = Focus(s, store, random.Random(1))
     e = Exercises(s, f, random.Random(1))
     r, now = Reminders(store), SimpleNamespace(t=1000.0)
-    t = Teller(r, s, f, e, RoughDay(s, e, random.Random(1)), random.Random(1), lambda: now.t)
+    t = Teller(r, s, f, e, random.Random(1), lambda: now.t)
     t.shown, t.noted = [], []
     t.show, t.note = lambda: t.shown.append(1), t.noted.append
 
@@ -375,20 +374,9 @@ def test_only_the_cushion_is_there():
     assert stage.said == ("cat", "You asked me: a") and not t.noted
 
 
-def test_quiet_on_a_rough_day_and_during_an_exercise():
+def test_quiet_during_an_exercise():
     t, r, stage, tick = make()
     r.add("a", 1100.0)
-    t.shop.set_resting(True)
-    tick(1100)
-    assert stage.said is None and stage.exercises is None
-    x = r.add("anyway", 1150.0, anyway=True)
-    t.rough.arrives = 1200
-    tick(1150)
-    assert stage.said is None  # its first words go first
-    t.rough.arrives = None
-    tick(1155)
-    assert stage.said == ("cat", "You asked me: anyway") and x.waiting
-    t.shop.set_resting(False)
     t.exercises.start("breathe")
     tick(1200)
     assert stage.exercises == ("cat", "breathe")

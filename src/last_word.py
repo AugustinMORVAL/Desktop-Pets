@@ -19,7 +19,6 @@ class LastWord:
         self.offer = lambda *words_and_treasure: None  # asks which break they would like, in the cushion's bubble
         self.show = lambda: None  # opens the thoughts that were kept
         self.note = lambda n: None  # n thoughts were kept, and no pet is in sight to say so
-        self.hush = lambda: False  # what a pet says on a rough day (rough_day.py) is in the bubble: that goes first
         self.found = None  # the treasure still to be shown
         focus.announce, focus.over = self.time_up, self.over
 
@@ -29,7 +28,7 @@ class LastWord:
 
     def over(self, pet, early):
         found, self.found = None if early else self.found, None
-        if self.exercises.pet or self.hush():
+        if self.exercises.pet:
             return  # its bubble matters more; the shelf and the menus have the rest
         words = [f"I brought you {KINDS[found]}."] if found else []
         if self.focus.offers():
@@ -46,7 +45,7 @@ class LastWord:
     def give_back(self, pet=None, words=(), found=None):
         """The thoughts handed over since last time, if any: also when the app starts, if it was quit during a focus."""
         n = self.thoughts.fresh
-        if n and not self.hush():
+        if n:
             if not self._say(pet or self.focus.pet, [*words, f"I kept {n_thoughts(n)} for you."],
                              (("Show me", self.show), ("Later", lambda: None)), found):
                 self.note(n)

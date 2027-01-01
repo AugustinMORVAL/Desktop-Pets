@@ -36,7 +36,7 @@ they never steal keyboard focus. They try to make the day a little easier; nothi
 - **They react to you:** wave the mouse and they chase it, click them for a heart, rest the cursor
   on them and they purr, pick one up and throw it. Or throw them a ball: one brings it back.
 - **They help you slow down:** right-click a pet to focus while they nap, or to take a break with it: breathe, stretch, or
-  rest your eyes. On a rough day, they come and lie down close to you.
+  rest your eyes.
 - **They help you start:** begin with just 5 minutes, hand a pet the thought that distracts you, and get it back afterwards.
   Now and then they bring you a little treasure.
 - **They remember for you:** three things for today, the rest out of sight. Can't choose? A pet picks one. It comes and
@@ -81,7 +81,7 @@ them (Call, Treat, Play, Nap) and change their size.
 | Wave the mouse quickly near it | Gets curious and chases the cursor |
 | Click it | A heart, then a hop or a happy pause |
 | Click it 4 times fast | Gets annoyed and runs off |
-| Right-click it | Opens its menu: focus, my list, take a break, play with it or throw a ball, rough day, go home |
+| Right-click it | Opens its menu: focus, my list, take a break, play with it or throw a ball, go home |
 | Rest the mouse on it | Purrs, with hearts floating up |
 | Drag it | Picks it up by the scruff; let go and it falls (or flies, if you throw it) |
 

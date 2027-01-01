@@ -25,7 +25,7 @@ checkout's `.venv/bin/python`). Run it from the branch's own folder.
 5. **Look at each picture** with Read, before and after. Fix the code if something is clipped, overlaps or is hard to read:
    that is half the point. Nothing personal may be in one: no real name, path or desktop.
 6. **Choose** the one to six pictures that tell the change, the most telling first. A change to the sidebar alters every page: one
-   is enough. A caption says what the user gets ("The menu now has Rough day"): a scene's is its docstring, a page's is in
+   is enough. A caption says what the user gets ("The menu now has Throw a ball"): a scene's is its docstring, a page's is in
    `<out>/shots.json`, and stays when the pictures are taken again.
 7. **Publish:** `$PY .agents/skills/pr-screenshots/scripts/shots.py publish NAME NAME ... --out <temp folder>/shots --trailer "<attribution line>"`
    It adds two commits, pushes, and writes the "Screenshots" section, replacing the one it wrote before. Then check that a

@@ -23,8 +23,8 @@ class LiveStage:
     def configure(self, pet, size, chase, pace):
         self.lives[pet].handle(Configure(size, chase, pace), self.world)
 
-    def perform(self, pet, action, to=None):
-        self.lives[pet].handle(Command(action, to), self.world)
+    def perform(self, pet, action):
+        self.lives[pet].handle(Command(action), self.world)
 
     def life(self, pet):
         return self.lives[pet]
