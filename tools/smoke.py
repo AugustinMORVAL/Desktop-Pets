@@ -888,6 +888,7 @@ def home_and_pages():
     hub.resize(hub.minimumSize())
     thing = hub.todo.add("write to everyone about the summer")
     hub.todo.add_step(thing.id, "open the message")
+    panel.thoughts.keep("W" * 200)  # a long link, at its worst
     for zoom in ZOOMS:
         hub.set_zoom(zoom)
         for key in ("home", "list", "pets", "families", "add", "treasures"):
@@ -901,6 +902,8 @@ def home_and_pages():
             print(f"  {key} at {zoom}: {wide} of {room} px")
             check(wide <= room or sys.platform != "darwin", f"window: {key} fits a small window at {zoom}")
     hub.todo.remove(thing.id)
+    panel.thoughts.tick("W" * 200)
+    panel.thoughts.forget()
     hub.set_zoom(1.0)
     hub.resize(size)
 

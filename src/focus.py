@@ -13,6 +13,11 @@ BREAK = 5 * 60  # s to play once time is up; then the cushion leaves by itself
 CHEER = 3       # s of hearts on the cushion before anything else is said
 
 
+def one_thing(text):
+    """In one short line, cut where the field it is typed in cuts it: Qt counts most emoji as two letters."""
+    return " ".join(text.split()).encode("utf-16-le", "ignore")[:2 * THING].decode("utf-16-le", "ignore").rstrip()
+
+
 class Focus:
     """The only writer of the store keys `focus/minutes`, `focus/best` and `focus/best_pet`. Subscribers get a call after each change and each tick.
     A session isn't kept if the app quits."""
@@ -70,7 +75,7 @@ class Focus:
     def start(self, now, minutes=None, thing=""):
         """For the usual length, unless told another. thing: the one thing it is for."""
         if self.state != "focus":
-            self.pet, self.thing = None, " ".join(thing.split())[:THING]
+            self.pet, self.thing = None, one_thing(thing)
             self._begin(now, minutes or self.minutes)
 
     def go_on(self, now):
