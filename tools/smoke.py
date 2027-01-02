@@ -6,6 +6,7 @@ Uses a throwaway settings scope and a copy of assets/pets/, so it never touches 
 """
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -413,14 +414,22 @@ def exercise_together():
           and "brought you" in bubble.text.text() and bubble.art.isVisible(), "look away: it says when, with a treasure")
     bubble.fade()
     check(bubble.unseen is not None and bubble.wait.isActive(), "look away: its bubble waits for whoever looks elsewhere")
-    bubble.unseen += QPoint(9, 9)  # as if the mouse had moved
+    bubble.unseen = bubble.unseen[0] + QPoint(9, 9), bubble.unseen[1]  # as if the mouse had moved
     bubble.fade()
-    check(bubble.unseen is None and bubble.wait.interval() == 12_000, "look away: then it fades like any other")
+    check(bubble.unseen is None and bubble.wait.interval() == bubble.usual <= 10_000, "look away: then it fades like any other")
+    stage.say(pet, "Hello", lasts=math.inf)
+    bubble.unseen = bubble.unseen[0], 0
+    bubble.fade()
+    check(bubble.unseen is None, "look away: nor does it wait forever for a mouse that never moves")
+    bubble.underMouse = lambda: True  # a mouse left where the bubble came up
+    bubble.fade()
+    check(bubble.fading.state() == bubble.fading.State.Running, "bubble: fades over a mouse that stays put")
+    del bubble.underMouse
     # a bubble with choices: one at a time, whole on the screen, gone with its pet
     picked = []
     stage.say(pet, "Tea?", (("Yes", lambda: picked.append("yes")), ("Later", lambda: picked.append("later"))))
     yes, later = bubble.findChildren(QPushButton)[-2:]
-    check(bubble.rect().contains(later.geometry()) and bubble.wait.interval() == 30_000, "bubble: room for two choices")
+    check(bubble.rect().contains(later.geometry()) and bubble.wait.interval() == 10_000, "bubble: room for two choices")
     w.life.x = -500
     w.apply(w.life.frame())
     check(bubble.screen().availableGeometry().contains(bubble.geometry()), "bubble: stays on the screen")

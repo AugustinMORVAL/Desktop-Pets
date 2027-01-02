@@ -694,3 +694,15 @@ def test_comes_over_beside_the_mouse(pace, x, mouse):
     frames = exercise(life, "come_over", w)
     assert life.whole and len(frames) * DT < 15  # Teller.TRIP is 20 s
     assert life.sw * 0.3 < abs(life.x - mouse) < life.sw * 1.5  # near, and not under it
+
+
+@pytest.mark.parametrize("asked, does", [("nap", "sleep"), ("play", "play"), ("treat", "jump"), ("call", "run")])
+def test_asked_in_the_air_it_lands_then_does_it(asked, does):
+    life = make()  # still dropping in
+    assert life.airborne
+    near = world((life.x + 600, 1000))
+    life.handle(Command(asked), near)
+    seen = run(life, 6, near)
+    landed = next(i for i, f in enumerate(seen) if f.sprite[0] != "jump")
+    assert not life.airborne or asked == "treat"
+    assert does in [f.sprite[0] for f in (seen if asked == "treat" else seen[landed:])]
