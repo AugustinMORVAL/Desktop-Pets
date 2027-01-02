@@ -315,7 +315,7 @@ class Pet(QWidget):
                 (frame.sprite, frame.facing, frame.particles, frame.swell, (w, h)):
             self.update()
         if frame.says and frame.says != old.says:
-            self.bubble.say(self, frame.says)
+            self.bubble.say(self, frame.says, lasts=12)  # as long as the longest step of an exercise
         elif self.bubble and self.bubble.over is self and old.window != frame.window:
             self.bubble.follow()
 

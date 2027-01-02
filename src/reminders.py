@@ -255,6 +255,7 @@ class Reminders:
 # ---------------------------------------------------------------- who says it, and when
 class Teller:
     """Has a pet come over and say what is due. Never over something else: it waits its turn, and tries again at each tick."""
+    LASTS = 20  # s that what it says stays: longer than usual, they may be busy
     TRIP = 20  # s that a pet has to come over; after that another one may
 
     def __init__(self, reminders, shop, focus, exercises, rough, rng=random, clock=time.time):
@@ -293,7 +294,7 @@ class Teller:
         if pet:
             if here:
                 stage.perform(pet, "listen")  # it stays beside its bubble
-            stage.say(pet, text, choices)
+            stage.say(pet, text, choices, lasts=self.LASTS)
         else:
             self.note(text)
         self.reminders.told(due)

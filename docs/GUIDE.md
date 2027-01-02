@@ -390,7 +390,7 @@ arms. You can stay seated. Do only what feels good, and skip the rest.
 ### Look away
 
 A rest for your eyes. The pet asks you to look at something far away, goes off to the edge of the screen, and keeps quiet for 20
-seconds. Then it comes back, hops, and says so. There is no sound, so its bubble waits until you move the mouse. With less
+seconds. Then it comes back, hops, and says so. There is no sound, so its bubble waits until you move the mouse, for a minute at most. With less
 motion, the pet turns its back and lies down instead, and stretches when it is time.
 
 ## Rough day
