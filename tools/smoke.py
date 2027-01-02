@@ -656,6 +656,25 @@ def remember():
     QTest.keyClicks(box.edit, "call <b>Tom</b>")
     first().click()
     check(not box.isVisible() and [r.text for r in reminders.all] == ["call <b>Tom</b>"], "remind me: one click sets it")
+    check(bubble.text.text().startswith("Got it"), "remind me: a pet says that it is set")
+    panel.remind(text="tea")
+    check(box.wait.isVisible() and box.hour.isVisible(), "remind me: a time of their own is in sight")
+    box.wait.setFocus()
+    box.wait.selectAll()
+    QTest.keyClicks(box.wait, "7")
+    QTest.keyClick(box.wait, Qt.Key_Return)
+    tea = reminders.all[-1]
+    check(tea.text == "tea" and abs(tea.at - pets.time.time() - 420) < 5, "remind me: in 7 minutes, typed")
+    reminders.remove(tea)
+    panel.remind(text="train")
+    box.day.setDate(box.day.date().addDays(1))
+    box.hour.setFocus()
+    box.hour.setSelectedSection(box.hour.Section.HourSection)
+    QTest.keyClicks(box.hour, "1437")
+    QTest.keyClick(box.hour, Qt.Key_Return)
+    train = reminders.all[-1]
+    check(train.text == "train" and str(train.at).endswith("T14:37:00"), "remind me: at 14:37, typed")
+    reminders.remove(train)
     panel.remind(text="lunch")
     box.show_more(True)
     box.every.buttons()[1].click()
@@ -792,6 +811,15 @@ def keyboard_focus():
     home.open("focus")
     rings = lambda: [r.parent() for r in hub.findChildren(FocusRing) if r.isVisible()]  # noqa: E731
     first, second = home.lengths.buttons()[:2]
+    focus, usual = panel.focus, panel.focus.minutes
+    home.own_length.selectAll()
+    QTest.keyClicks(home.own_length, "37")
+    check(focus.minutes == 37 and not any(b.isChecked() for b in home.lengths.buttons()), "home: 37 minutes, typed")
+    first.click()
+    check(focus.minutes == 15 and home.own_length.value() == 15 and first.isChecked(), "home: back to one of the usual lengths")
+    first.click()
+    check(first.isChecked(), "home: a second click leaves it on")
+    focus.set_minutes(usual)
     hub.setAttribute(Qt.WA_KeyboardFocusChange, True)  # what Qt sets as Tab moves the focus
     app.focusChanged.emit(None, first)
     app.focusChanged.emit(first, second)

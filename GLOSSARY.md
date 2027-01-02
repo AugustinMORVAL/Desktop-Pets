@@ -71,7 +71,7 @@ How lively pets are: Calm, Balanced or Playful. One choice, for every pet. Someo
 _Avoid_: mode, speed, mood
 
 **Focus**:
-A stretch of work, 15, 25 or 50 minutes (or just 5), during which every pet sleeps; once time is up they wake. Stopped early, it brings no break and no treasure, but a kind word all the same.
+A stretch of work, 15, 25 or 50 minutes or a length the user types (or just 5), during which every pet sleeps; once time is up they wake. Stopped early, it brings no break and no treasure, but a kind word all the same.
 _Avoid_: pomodoro, session (in user-facing talk), work mode
 
 **Just 5 minutes**:

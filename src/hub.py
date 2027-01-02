@@ -169,13 +169,13 @@ QToolButton#chip:checked { background: ACCENT; border-color: ACCENT; color: ACCE
 QLabel#chipSpecies { color: #c5c5c5; font-size: 12px; font-weight: 600; padding-top: 6px; }
 QPushButton#link { background: transparent; border: none; padding: 0; color: #f3b37a; font-size: 12px; text-align: left; }
 QPushButton#link:hover { color: ACCENT; text-decoration: underline; }
-QLineEdit, QComboBox {
+QLineEdit, QComboBox, QSpinBox {
     background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18);
     border-bottom: 1px solid rgba(255, 255, 255, 140); border-radius: 4px; padding: 5px 10px;
     selection-background-color: ACCENT; selection-color: ACCENT_INK;
 }
-QLineEdit:hover, QComboBox:hover { background: rgba(255, 255, 255, 21); }
-QLineEdit:focus, QComboBox:focus { background: #1f1f1f; border-bottom: 2px solid ACCENT; }
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover { background: rgba(255, 255, 255, 21); }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { background: #1f1f1f; border-bottom: 2px solid ACCENT; }
 /* 0: a list under the box on every system; the Mac's own menu would cover the box and ignore these colours */
 QComboBox { combobox-popup: 0; padding-right: 26px; }
 QComboBox::drop-down { border: none; background: transparent; width: 26px; }
