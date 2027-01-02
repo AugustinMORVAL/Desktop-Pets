@@ -78,7 +78,7 @@ class Reminder:
     text: str
     at: float | str | None    # when it comes next; None once it has, if it doesn't repeat
     every: str = ""           # an EVERY key
-    anyway: bool = False      # also during a focus or a rough day
+    anyway: bool = False      # also during a focus
     later: float | None = None  # asked for again in a while, besides its usual moment
     come: bool = False        # it had come before `at`: for one that repeats
     waiting: bool = False     # its moment came, and it isn't done
@@ -150,7 +150,7 @@ class Reminders:
         return sum(not r.seen for r in self.waiting())
 
     def to_say(self, quiet) -> list:
-        """quiet: a focus or a rough day is on."""
+        """quiet: a focus is on."""
         return [r for r in self.all if r.unsaid and (r.anyway or not quiet)]
 
     # commands
@@ -166,6 +166,8 @@ class Reminders:
             at = following(at, every, instant(at) - 1)
         r = Reminder(text, at, every, anyway, later)
         if instead in self.all:
+            if self.gone and self.gone[2] is instead:  # undoing its Done would bring it back beside the new one
+                self.gone = None
             self.all[self.all.index(instead)] = r
         else:
             self.all.append(r)
@@ -181,7 +183,7 @@ class Reminders:
 
     def done(self, r):
         """Ticked away; one that repeats comes back at its next time."""
-        if r.every:
+        if r.every and r in self.all:  # else removed or changed in the list, while a pet was saying it
             self._remember(r)
             r.waiting, r.unsaid, r.later = False, False, None
             self._changed()
@@ -258,9 +260,9 @@ class Teller:
     LASTS = 20  # s that what it says stays: longer than usual, they may be busy
     TRIP = 20  # s that a pet has to come over; after that another one may
 
-    def __init__(self, reminders, shop, focus, exercises, rough, rng=random, clock=time.time):
+    def __init__(self, reminders, shop, focus, exercises, rng=random, clock=time.time):
         self.reminders, self.shop, self.rng, self.clock = reminders, shop, rng, clock
-        self.focus, self.exercises, self.rough = focus, exercises, rough
+        self.focus, self.exercises = focus, exercises
         self.busy = lambda: False  # a bubble is there, or something is being typed
         self.show = lambda: None   # opens the list
         self.note = lambda text: None  # the system's notification: no pet is in sight to say it
@@ -274,9 +276,9 @@ class Teller:
 
     def _speak(self, now, came=None):
         shop, stage = self.shop, self.shop.stage
-        quiet = shop.asleep or shop.resting
+        quiet = shop.asleep
         due = self.reminders.to_say(quiet)
-        if not due or self.busy() or self.exercises.pet or self.focus.owed or self.focus.playing or self.rough.arrives:
+        if not due or self.busy() or self.exercises.pet or self.focus.owed or self.focus.playing:
             return
         here = shop.on_screen()
         pet = came if came in here else self.rng.choice(here) if here else self.focus.pet

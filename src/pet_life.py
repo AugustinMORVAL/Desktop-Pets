@@ -290,8 +290,7 @@ class PointerUp:
 @dataclass(frozen=True)
 class Command:
     kind: Literal["call", "treat", "play", "nap", "breathe", "stretch", "look_away", "turn_away", "sit",
-                  "fetch", "settle", "listen", "come_over"]
-    to: float | None = None  # settle: the x to lie down at
+                  "fetch", "listen", "come_over"]
 
 
 @dataclass(frozen=True)
@@ -424,11 +423,11 @@ class PetLife:
                 elif self.press_pos is not None:
                     self.on_click()
                 self.press_pos = None
-            case Command(kind, to):
+            case Command(kind):
                 {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap,
                  "breathe": self.breathe, "stretch": self.stretch, "look_away": self.look_away,
                  "turn_away": self.turn_away, "sit": self.sit, "fetch": self.fetch, "listen": self.listen,
-                 "settle": lambda: self.settle(to), "come_over": self.come_over}[kind]()
+                 "come_over": self.come_over}[kind]()
             case Configure(size, chase, pace):
                 if size is not None:
                     self.set_size(size)
@@ -464,10 +463,6 @@ class PetLife:
     def exercising(self):
         """Breathing, stretching or looking away with the user, or about to."""
         return bool(self.queue) and self.queue[-1] is self.last
-
-    def walking(self):
-        """On its way somewhere, or about to be."""
-        return any(isinstance(s, Move) for s in (self.step, *self.queue))
 
     def set_pace(self, pace):
         was, self.pace = self.pace, pace
@@ -638,13 +633,17 @@ class PetLife:
         level = abs(y - self.y) < self.sh
         return abs(x - self.x) < (self.sw * 0.4 if level and not s.to else self.k(12)), level
 
+    def floor_there(self, x, y):
+        """Whether there still is a floor there: the screen may have been unplugged since."""
+        return any(g.left <= x <= g.right and g.bottom == y for g in self.screens())
+
     def fetched(self, s, late):
         """At the end of a Fetch step: up to its floor, the ball in its mouth, or given back."""
         ball, level = self.ball, self.by_goal(s)[1]
         self.queue = []
         if late:  # out of reach after all: the ball stays there, for the user to throw again
             ball.put_down()
-        elif not level:  # screens one above the other
+        elif not level and (not s.to or self.floor_there(*s.to)):  # screens one above the other
             up = self.y - (s.to or (0, ball.y))[1]
             if up > 0:
                 r = self.jump_steps(Routine("stand"), 0, -math.sqrt(2 * GRAVITY * self.scale * (up + self.k(40))))
@@ -982,12 +981,13 @@ class PetLife:
             return
         now = self.t
         self.clicks = [t for t in self.clicks if now - t < 1.6] + [now]
-        if self.airborne:
+        if self.airborne and len(self.clicks) < 4:
             return
-        if len(self.clicks) >= 4:
+        if len(self.clicks) >= 4:  # also in the middle of the hop that the first ones gave it
             self.clicks = []
             self.emit("!", RED, size=0.16)
-            self.interrupt(self.idle_steps if self.pace in RESTFUL else self.run_away_steps)
+            off = self.idle_steps if self.pace in RESTFUL else self.run_away_steps
+            self.interrupt(lambda r: off(self.land_steps(r) if self.airborne else r))
         elif self.cur[0] == "sleep":
             self.emit("!", RED, size=0.16)
             self.energy = max(self.energy, 45)
@@ -1005,25 +1005,29 @@ class PetLife:
                 self.emit("♪", PURPLE, size=0.12)
                 self.interrupt(self.idle_steps)
 
+    def once_down(self, builder):
+        """What it was asked, now; in the middle of a hop, it lands first."""
+        self.interrupt(lambda r: builder(self.land_steps(r) if self.airborne else r))
+
     def treat(self):
         """Happy: hearts, a little energy and a hop. Never annoying, so it doesn't count as a click."""
-        if not self.airborne and not self.held:
+        if not self.held:
             self.emit("♥", PINK, size=0.14)
             self.emit("♪", PURPLE, size=0.12)
             self.energy = min(100, self.energy + 5)
-            self.interrupt(self.sit_steps if self.pace in RESTFUL else lambda r: self.idle_steps(self.hop_steps(r)))
+            self.once_down(self.sit_steps if self.pace in RESTFUL else lambda r: self.idle_steps(self.hop_steps(r)))
 
     def force_nap(self):
-        if not self.airborne and not self.held:
-            self.interrupt(lambda r: self.nap_steps(r, self.rng.uniform(40, 90)))
+        if not self.held:
+            self.once_down(lambda r: self.nap_steps(r, self.rng.uniform(40, 90)))
 
     def play(self):
-        if not self.airborne and not self.held:
-            self.interrupt(lambda r: self.sit_steps(self.play_steps(r, rounds=2)))
+        if not self.held:
+            self.once_down(lambda r: self.sit_steps(self.play_steps(r, rounds=2)))
 
     def come_here(self):
-        if not self.airborne and not self.held:
-            self.interrupt(self.chase_steps)
+        if not self.held:
+            self.once_down(self.chase_steps)
 
     def sit(self):
         """Sit for a moment, whatever it was doing: the quiet way to end anything it was asked."""
@@ -1037,12 +1041,6 @@ class PetLife:
         """The ball is there, or was thrown."""
         if not self.held:
             self.interrupt(lambda r: self.fetch_steps(self.land_steps(r) if self.airborne else r))
-
-    def settle(self, to):
-        """Walk there, calmly, whatever the pace; what it does then is the pace's (asleep: it lies down)."""
-        if not self.held:
-            walk = [Move("walk", 10, WALK, to=to)] * 5  # each lasts MAX_STEP at most: enough to cross the screens
-            self.interrupt(lambda r: (self.land_steps(r) if self.airborne else r).do("stand", *walk))
 
     def listen(self):
         """Sit up for as long as a question stays on the screen."""

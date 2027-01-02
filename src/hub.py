@@ -98,6 +98,7 @@ QPushButton#nav {
 QPushButton#nav:hover { background: rgba(255, 255, 255, 15); }
 QPushButton#nav:pressed { background: rgba(255, 255, 255, 10); color: #c5c5c5; }
 QPushButton#nav:checked { background: rgba(255, 255, 255, 15); }
+QPushButton#nav[sub="true"] { padding: 6px 12px 6px 56px; }
 QFrame#content { background: $content; border: 1px solid $edge; border-radius: 8px; }
 QFrame#group { background: $card; border: 1px solid $edge; border-radius: 8px; }
 QFrame#group[link="true"]:hover { background: rgba(255, 255, 255, 21); }
@@ -168,13 +169,13 @@ QToolButton#chip:checked { background: ACCENT; border-color: ACCENT; color: ACCE
 QLabel#chipSpecies { color: #c5c5c5; font-size: 12px; font-weight: 600; padding-top: 6px; }
 QPushButton#link { background: transparent; border: none; padding: 0; color: #f3b37a; font-size: 12px; text-align: left; }
 QPushButton#link:hover { color: ACCENT; text-decoration: underline; }
-QLineEdit, QComboBox {
+QLineEdit, QComboBox, QSpinBox {
     background: rgba(255, 255, 255, 15); border: 1px solid rgba(255, 255, 255, 18);
     border-bottom: 1px solid rgba(255, 255, 255, 140); border-radius: 4px; padding: 5px 10px;
     selection-background-color: ACCENT; selection-color: ACCENT_INK;
 }
-QLineEdit:hover, QComboBox:hover { background: rgba(255, 255, 255, 21); }
-QLineEdit:focus, QComboBox:focus { background: #1f1f1f; border-bottom: 2px solid ACCENT; }
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover { background: rgba(255, 255, 255, 21); }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { background: #1f1f1f; border-bottom: 2px solid ACCENT; }
 /* 0: a list under the box on every system; the Mac's own menu would cover the box and ignore these colours */
 QComboBox { combobox-popup: 0; padding-right: 26px; }
 QComboBox::drop-down { border: none; background: transparent; width: 26px; }
@@ -406,8 +407,8 @@ class QuietTools(QObject):
 
 
 class FocusRing(QWidget):
-    """Shows which button the keyboard is on: a light ring with a dark edge, so it stands out on every palette, on the
-    accent colour and on the shop's cream."""
+    """Shows which button, or row that opens, the keyboard is on: a light ring with a dark edge, so it stands out on
+    every palette, on the accent colour and on the shop's cream."""
 
     def __init__(self, button):
         super().__init__(button)
@@ -441,7 +442,7 @@ def ring_focus(_, now):
     if ring and isValid(ring):  # it goes with its button, when that is deleted
         ring.hide()
         ring.deleteLater()
-    if isinstance(now, QAbstractButton) and now.window().testAttribute(Qt.WA_KeyboardFocusChange):
+    if isinstance(now, (QAbstractButton, Opens)) and now.window().testAttribute(Qt.WA_KeyboardFocusChange):
         _ring.append(FocusRing(now))
 
 
@@ -672,8 +673,15 @@ class Hero(QFrame):
             top, bottom = self.AWNING + self.SCALLOP, self.height() - self.SHELF
             self.side.move(self.width() - 26 - self.side.width(), top + (bottom - top - self.side.height()) // 2)
 
+    def sizeHint(self):
+        """Its most, too: with room for the words as they wrap at this width."""
+        s = super().sizeHint()
+        return QSize(s.width(), max(s.height(), self.lay.heightForWidth(self.width())))
+
     def resizeEvent(self, e):
         self.place_side()
+        if e.size().width() != e.oldSize().width():
+            self.updateGeometry()
         super().resizeEvent(e)
 
     def set_walkers(self, pixmaps):
@@ -741,26 +749,20 @@ def add_row(box, row):
     lay.addWidget(row)
 
 
-class LinkRow(QFrame):
+class LinkRow(Opens, QFrame):
     """A whole row that is clickable, lit under the mouse."""
 
-    def __init__(self, slot):
+    def __init__(self, name, slot):
         super().__init__(objectName="row")
-        self.slot = slot
-        self.setProperty("link", True)
+        self.opened = slot
+        self.make_link(name)
         self.setAttribute(Qt.WA_Hover)
-        self.setCursor(Qt.PointingHandCursor)
-
-    def mouseReleaseEvent(self, e):
-        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
-            self.slot()
-        super().mouseReleaseEvent(e)
 
 
 def setting(title, sub, *controls, icon=None, link=None):
     """A row: title and hint on the left, its controls on the right. icon: a GLYPHS name drawn before the title;
     link: what clicking anywhere on the row does."""
-    row = LinkRow(link) if link else QFrame(objectName="row")
+    row = LinkRow(title.strip(" ↗"), link) if link else QFrame(objectName="row")
     row.setMinimumHeight(56)
     lay = QHBoxLayout(row)
     lay.setContentsMargins(16, 12, 16, 12)
@@ -774,12 +776,12 @@ def setting(title, sub, *controls, icon=None, link=None):
         lay.addWidget(mark, 0, Qt.AlignVCenter)
     col = QVBoxLayout()
     col.setSpacing(2)
-    col.addWidget(label(title, "rowTitle"))
+    col.addWidget(label(title, "rowTitle", wordWrap=True))
     if sub:
         col.addWidget(label(sub, "rowSub", wordWrap=True))
     lay.addLayout(col, 1)
     for c in controls:
-        if isinstance(c, (Switch, QComboBox)):  # nothing written on them: a screen reader says the row's title
+        if isinstance(c, (Switch, QComboBox, QLineEdit)):  # nothing written on them: a screen reader says the row's title
             c.setAccessibleName(title)
         lay.addWidget(c, 0, Qt.AlignVCenter)
     return row
@@ -1046,7 +1048,7 @@ class FamilyBox(QFrame):
         col.setSpacing(1)
         self.title = plain(name, "rowTitle", wordWrap=True)
         self.title.setMinimumWidth(1)  # a very long word is cut off, instead of pushing the buttons out of sight
-        self.edit = QLineEdit(name, maxLength=FAMILY_NAME)
+        self.edit = QLineEdit(name, maxLength=FAMILY_NAME, accessibleName="Family name")
         self.edit.hide()
         self.edit.returnPressed.connect(self.save)
         self.edit.installEventFilter(self)
@@ -1362,7 +1364,8 @@ class AddPage(QWidget):
         rl.setSpacing(8)
         line = QHBoxLayout()
         line.setSpacing(8)
-        self.describe = QLineEdit(placeholderText="Name or describe it: a ginger corgi, Totoro, my black cat with white socks…")
+        self.describe = QLineEdit(placeholderText="Name or describe it: a ginger corgi, Totoro, my black cat with white socks…",
+                                  accessibleName="Name or describe your pet")
         self.describe.textChanged.connect(self.goal_changed)
         self.describe.returnPressed.connect(lambda: self.tool_buttons[0].click())
         line.addWidget(self.describe, 1)
@@ -1854,7 +1857,7 @@ class PaletteTile(QWidget):
         title, hint = PALETTES[key][:2]
         self.title = label(title, "rowTitle")
         lay.addWidget(self.title)
-        lay.addWidget(label(hint, "rowSub"))
+        lay.addWidget(label(hint, "rowSub", wordWrap=True, alignment=Qt.AlignTop), 1)  # two lines in a narrow window
 
     def set_picked(self, on):
         self.preview.setChecked(on)
@@ -1979,7 +1982,8 @@ class SettingsPage(QWidget):
         box = settings_group(lay, "Pets folder", "Your own pets and their sprite sheets. The ones that came with "
                                                  "the app are copied here once; the app never changes the originals.")
         root = hub.catalogue.root
-        add_row(box, setting("Location", str(root), button("Open folder", "ghost",
+        shown = str(root).replace("\\", "\\\u200b")  # a line may end there: Windows' whole path was wider than a small window
+        add_row(box, setting("Location", shown, button("Open folder", "ghost",
                 lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(root))))))
 
         if hub.updates:
@@ -2054,7 +2058,8 @@ class SettingsPage(QWidget):
 
         box = settings_group(lay, "Display")
         self.zoom_box = choice([(z, f"{round(z * 100)}%") for z in ZOOMS], hub.zoom, hub.set_zoom)
-        add_row(box, setting("Zoom", "Or press Ctrl + and Ctrl −; Ctrl 0 puts it back.", self.zoom_box))
+        key = "⌘" if sys.platform == "darwin" else "Ctrl"  # what Qt calls Ctrl on a Mac
+        add_row(box, setting("Zoom", f"Or press {key} + and {key} −; {key} 0 puts it back.", self.zoom_box))
 
     def marketplace(self, lay):
         from market_page import profile_settings  # here: it builds on this module
@@ -2126,11 +2131,13 @@ class SettingsPage(QWidget):
 
 # ---------------------------------------------------------------- the window
 class NavButton(QPushButton):
-    """A sidebar entry as in Windows' own apps: an icon and its page's name; the page shown is highlighted."""
+    """A sidebar entry as in Windows' own apps: an icon and its page's name; the page shown is highlighted.
+    sub: an entry under another one, indented and without an icon."""
 
-    def __init__(self, key, text, slot):
+    def __init__(self, key, text, slot, sub=False):
         super().__init__(text, objectName="nav", checkable=True)
         self.key = key
+        self.setProperty("sub", sub)
         self.count = ""  # drawn at the right, like a folder's count in Windows' own apps
         self.setCursor(Qt.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -2140,12 +2147,13 @@ class NavButton(QPushButton):
         super().paintEvent(e)
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
-        code, emoji = GLYPHS[self.key]
-        font = QFont(icon_font()) if icon_font() else QFont(self.font())
-        font.setPixelSize(16)
-        qp.setFont(font)
-        qp.setPen(QColor("#ffffff"))
-        qp.drawText(QRectF(12, 0, 20, self.height()), Qt.AlignCenter, code if icon_font() else emoji)
+        if not self.property("sub"):
+            code, emoji = GLYPHS[self.key]
+            font = QFont(icon_font()) if icon_font() else QFont(self.font())
+            font.setPixelSize(16)
+            qp.setFont(font)
+            qp.setPen(QColor("#ffffff"))
+            qp.drawText(QRectF(12, 0, 20, self.height()), Qt.AlignCenter, code if icon_font() else emoji)
         if self.isChecked():  # the page shown: a short accent bar on the left, as in Windows
             qp.setPen(Qt.NoPen)
             qp.setBrush(QColor(ACCENT))
@@ -2197,14 +2205,14 @@ class Hub(QWidget):
 
     def __init__(self, shop, catalogue, sizes, quit, autostart=None, icon=None, updates=None, market=None,
                  desktops=None, focus=None, exercises=None, thoughts=None, treasures=None, hold=lambda: None,
-                 fetch=None, rough=None, todo=None, list_pet=None, reminders=None, notes=None, remind=lambda **kw: None,
+                 fetch=None, todo=None, list_pet=None, reminders=None, notes=None, remind=lambda **kw: None,
                  pin=lambda note=None: False):
         super().__init__(objectName="hub")
         self.focus = focus  # the Focus sessions (focus.py), on Home; None: not offered
         self.exercises = exercises  # what a pet does with you in a break (exercises.py), on Home too; None: not offered
         self.thoughts, self.treasures = thoughts, treasures  # what a focus leaves behind, on Home and under Pets; the same
         self.hold = hold  # opens the thought box
-        self.fetch, self.rough = fetch, rough  # the ball (fetch.py) and Rough day (rough_day.py), on Home too
+        self.fetch = fetch  # the ball (fetch.py), on Home too
         self.todo, self.list_pet = todo, list_pet  # My list (todo.py, list_pet.py); None: not offered
         self.reminders, self.notes = reminders, notes  # reminders.py and notes.py; None: not offered
         self.remind, self.pin = remind, pin  # open the box for a new reminder, and the paper for a note
@@ -2264,23 +2272,22 @@ class Hub(QWidget):
             from list_page import ListPage
             top = (top[0], ("list", "My list", ListPage(self)), *top[1:])
         bottom = (("settings", "Settings", SettingsPage(self, autostart, quit, sizes, desktops)),)
+        under_pets = [("families", "Families", FamiliesPage(self)), ("add", "Add a pet", AddPage(self))]
+        if treasures:
+            from focus_help import TreasuresPage
+            under_pets.append(("treasures", "Treasures", TreasuresPage(self)))
+        self.under_pets = [key for key, _, _ in under_pets]  # their entries show while one is on Pets or on one of them
+        at = next(i for i, (key, _, _) in enumerate(top) if key == "pets") + 1
+        top = (*top[:at], *under_pets, *top[at:])
         for items in (top, bottom):  # like Windows' own apps: the pages on top, Settings at the bottom
             for key, text, page in items:
-                b = NavButton(key, text, lambda _=False, k=key: self.go(k))
+                b = NavButton(key, text, lambda _=False, k=key: self.go(k), key in self.under_pets)
                 self.nav.addButton(b)
                 side.addWidget(b)
                 self.page[key] = page
                 self.pages.addWidget(page)
             if items is top:
                 side.addStretch()
-        self.under_pets = {"Pets": "pets", "Families": "families", "Add a pet": "add"}  # pages, by the tabs above them
-        self.page |= {"families": FamiliesPage(self), "add": AddPage(self)}
-        if treasures:
-            from focus_help import TreasuresPage
-            self.under_pets["Treasures"] = "treasures"
-            self.page["treasures"] = TreasuresPage(self)
-        for key in list(self.under_pets.values())[1:]:
-            self.pages.addWidget(self.page[key])
         side.addSpacing(6)
         self.status = QFrame(objectName="status")  # how many pets are out, one of them walking beside it
         st = QHBoxLayout(self.status)
@@ -2303,13 +2310,6 @@ class Hub(QWidget):
         c = QVBoxLayout(content)
         c.setContentsMargins(0, 0, 0, 0)
         c.setSpacing(0)
-        self.tab_bar = QWidget()
-        tb = QHBoxLayout(self.tab_bar)
-        tb.setContentsMargins(24, 16, 24, 0)
-        seg, self.tabs = segments(self, self.under_pets, self.go)
-        tb.addWidget(seg)
-        tb.addStretch()
-        c.addWidget(self.tab_bar)
         c.addWidget(self.pages)
         root.addWidget(content, 1)
 
@@ -2326,22 +2326,18 @@ class Hub(QWidget):
     # pages
     def go(self, key):
         key = "home" if key == "play" else key  # Play was a page once
-        tabbed = key in self.under_pets.values()
         if key != "settings":
             self.back_to = key
         self.sidebar.setCurrentWidget(self.page["settings"].nav if key == "settings" else self.main_side)
         self.pages.setCurrentWidget(self.page[key])
         for b in self.nav.buttons():
-            b.setChecked(b.key == ("pets" if tabbed else key))
-        self.tab_bar.setVisible(tabbed)
-        for b in self.tabs.buttons():
-            b.setChecked(b.value == key)
+            b.setChecked(b.key == key)
+            if b.key in self.under_pets and key != "settings":  # Settings covers the sidebar: leave it as it was
+                b.setVisible(key == "pets" or key in self.under_pets)
         self.tick(advance=False)
 
     def show_thoughts(self):
         """Where the thoughts kept during a focus are read and ticked away."""
-        self.page["home"].thoughts.quiet = False  # they asked
-        self.page["home"].thoughts.refresh()
         self.go("home")
         self.present()
         self.thoughts.given()

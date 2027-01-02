@@ -132,7 +132,7 @@ def test_untouched_it_leaves_and_costs_nothing_at_rest():
 
 def test_not_while_pets_are_quiet():
     for quiet in (lambda s: Focus(s, DictStore(), random.Random(1)).start(0), lambda s: Exercises(s, Focus(s, DictStore())).start("breathe"),
-                  lambda s: s.set_resting(True), lambda s: s.set_all(False)):
+                  lambda s: s.set_all(False)):
         f, s, _ = out(active="cat,golden")
         quiet(s)
         assert f.ball is None and not f.available()
@@ -208,3 +208,13 @@ def test_thrown_again_from_the_mouth_of_the_pet_that_has_it():
     f.throw()
     assert f.ball.state == "thrown"
     assert back(f, stage)["states"][-2:] == ["carried", "rest"]
+
+
+def test_another_pet_asked_while_the_ball_is_out_goes_for_it():
+    f, s, _ = out("cat")
+    other = next(p for p in s.on_screen() if p != "cat") if len(s.on_screen()) > 1 else None
+    if not other:
+        other = next(p for p in s.names() if p != "cat")
+        s.toggle(other)
+    f.start(other)
+    assert f.pet == other

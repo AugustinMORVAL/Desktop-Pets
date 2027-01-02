@@ -1,5 +1,5 @@
 """What a pet does with My list (todo.py): a small joy when something is done, picking one thing, closing the day.
-No Qt here (docs/adr/0001). A pet only speaks of the list when asked, and on a rough day (rough_day.py) it pushes nothing."""
+No Qt here (docs/adr/0001). A pet only speaks of the list when asked."""
 import random
 import time
 
@@ -10,15 +10,13 @@ GOT_IT = {"today": "Got it. It's in Today.", "later": "Got it. It waits in Later
 KEPT = "Got it. I'll remember."
 EMPTY = "Your list is empty, and that's fine."
 ENOUGH = "You did what you could today, and that's enough. Rest well."
-ENOUGH_ROUGH = "That's enough for today. We're staying close."
 
 
 class ListPet:
-    def __init__(self, todo, shop, focus, exercises, rough, rng=random, now=time.time):
-        self.todo, self.shop, self.focus, self.exercises, self.rough = todo, shop, focus, exercises, rough
+    def __init__(self, todo, shop, focus, exercises, rng=random, now=time.time):
+        self.todo, self.shop, self.focus, self.exercises = todo, shop, focus, exercises
         self.rng, self.now = rng, now
         self.pet = None  # the last one that spoke
-        self.hush = lambda: False  # what a pet says on a rough day is in the bubble: that stays
         self.note = lambda words: None  # says it when there is no pet at all
         self.show = lambda id: None     # one was picked: the page points at it
         self.closed = lambda: None      # the day is closed: opens what was done today
@@ -27,9 +25,6 @@ class ListPet:
     def free(self) -> bool:
         """Whether picking one thing can lead to a focus, and closing the day to a nap: not in the middle of a focus."""
         return self.focus.state != "focus"
-
-    def can_pick(self) -> bool:
-        return self.free() and not self.rough.on
 
     def cheer(self):
         """Something is done: a hop with a heart; with less motion, sitting. Not while the pets are asked to be quiet."""
@@ -40,7 +35,7 @@ class ListPet:
     def kept(self, words=KEPT, pet=None):
         """A short word that something was put on the list."""
         here = self.shop.on_screen()
-        if here and not self.exercises.pet and not self.hush():
+        if here and not self.exercises.pet:
             self.shop.stage.say(pet if pet in here else self.rng.choice(here), words)
 
     def take_thought(self, text) -> bool:
@@ -51,7 +46,7 @@ class ListPet:
 
     def pick(self, pet=None):
         """Picks one thing for the user, and says it with a way to begin."""
-        if not self.can_pick():
+        if not self.free():
             return
         task = self.todo.pick(self.rng)
         if not task:
@@ -67,8 +62,6 @@ class ListPet:
         if not self.free():
             return
         self.closed()
-        if self.rough.on:  # they are lying down close by already
-            return self.hush() or self._say(pet, ENOUGH_ROUGH)
         self._say(pet, ENOUGH)
         self.shop.interact("nap")
 

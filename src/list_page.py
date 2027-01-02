@@ -261,7 +261,6 @@ class ListPage(QWidget):
         self.todo.subscribe(self.changed)
         self.pet.show, self.pet.closed = self.light, self.close_day
         self.focus.subscribe(self.show_state)
-        hub.rough.subscribe(self.show_state)
         self.refresh()
 
     def part(self, title, *buttons):
@@ -355,13 +354,13 @@ class ListPage(QWidget):
                           "Everything that could be is here." if self.todo.damaged else HINT))
 
     def show_state(self):
-        """A focus or a rough day began or ended; a focus also tells once a second."""
+        """A focus began or ended; it also tells once a second."""
         for b in self.starts:
             b.setEnabled(self.focus.state != "focus")
         self.pick_btn.setEnabled(self.pet.free())
         self.enough_btn.setEnabled(self.pet.free())
         some = self.todo.today or self.todo.later
-        self.pick_btn.setVisible(bool(some) and not self.hub.rough.on)  # on such a day, nothing asks for a choice
+        self.pick_btn.setVisible(bool(some))
 
     def kept(self, w, *key):
         self.keys[key] = w

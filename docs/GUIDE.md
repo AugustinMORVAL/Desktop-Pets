@@ -31,11 +31,10 @@ behind, and they stay on top of other apps.
 
 On **Windows**, click the tray icon: the Desktop Pets window opens, an ordinary window that
 stays until you close it. Right-click the icon for **Everyone out**, **All home**, **Let a family
-out**, **Focus**, **Just 5 minutes**, **My list**, **Take a break**, **Play**, **Rough
-day** and **Quit**.
+out**, **Focus**, **Just 5 minutes**, **My list**, **Take a break**, **Play** and **Quit**.
 On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
-![Home: a greeting, and four tiles under "What do you need right now?"](img/home.png)
+![Home: a greeting, and three tiles under "What do you need right now?"](img/home.png)
 
 - **Home:** where the window opens. It asks **What do you need right now?** Click a tile, and a small choice opens under
   it; click it again to close it.
@@ -43,23 +42,22 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
   - **Take a break:** **Breathe**, **Stretch** or **Look away**. See [Take a break](#take-a-break).
   - **Play:** **Call**, **Treat**, **Play** or **Nap**, for every pet that is out, or [a ball](#throw-a-ball) to throw. If everyone is
     home, one comes out.
-  - **Rough day:** your pets come and lie down close to you. See [Rough day](#rough-day).
 
-  What is going on comes first on the page, with how to end it: a focus, an exercise or a rough day. Once a focus is
+  What is going on comes first on the page, with how to end it: a focus or an exercise. Once a focus is
   finished, Home asks the same as the pet on the cushion. [Your thoughts](#hold-this-thought) are there too, while there
-  are some; on a rough day they wait until you ask for them. **Everyone out** and **All home** are in the banner, with the
+  are some. **Everyone out** and **All home** are in the banner, with the
   pets that are out.
 
-  ![Focus is open: what you have in Today to pick from, 15, 25 or 50 minutes, and Start](img/home-focus.png)
+  ![Focus is open: what you have in Today to pick from, 15, 25 or 50 minutes or a length you type, and Start](img/home-focus.png)
 
   ![During a focus: the one thing, the time left and Stop come first](img/home-focusing.png)
 
   ![After a focus: what to do in the break, and the thoughts that were kept](img/home-break.png)
 - **My list:** three things for today, the rest for later; your reminders and your notes below. See [My list](#my-list),
   [Reminders](#reminders) and [Pinned notes](#pinned-notes).
-- **Pets** has four tabs: **Pets**, **Families**, **Add a pet** and **Treasures**.
+- **Pets** opens your pets, and shows **Families**, **Add a pet** and **Treasures** under it in the sidebar.
 
-  ![The Pets page and its tabs](img/pets-tabs.png)
+  ![The Pets page and the entries under it](img/pets-menu.png)
 
   - **Pets:** every pet, grouped by species. A switch lets it out or brings it home. Click a pet to open its **card**:
     pick what it does (sleep, play, run…) or **See them all at once**, read its bio, or **Share** it.
@@ -110,7 +108,7 @@ On a Mac, the **Window ↗** link at the bottom of the pet shop opens it.
 
     ![Settings, Your pets: the keyboard's focus ring is around the Less motion switch](img/less-motion.png)
   - **Appearance:** the window's palette, picked from previews (Warm, the default, Neutral or High contrast), and zoom
-    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**).
+    (also **Ctrl +**, **Ctrl −**, **Ctrl 0**; on a Mac, **⌘ +**, **⌘ −**, **⌘ 0**).
   - **About:** links to the project, reporting an issue and the changelog; **Copy** system
     information for a bug report (versions and pet counts, no names or files).
 
@@ -190,15 +188,16 @@ Click the menu-bar icon (Mac). The shop stays open until you press Esc or click 
 - **Focus**, **Just 5 minutes** and **Take a break:** the buttons at the bottom start or stop them: see
   [Focus with your pets](#focus-with-your-pets) and [Take a break](#take-a-break).
 - **My list:** opens the same entries as in a pet's menu. See [My list](#my-list).
-- **Ball** and **Rough day:** start them here too; while one is on, its button opens what you can do with it. See
-  [Throw a ball](#throw-a-ball) and [Rough day](#rough-day).
+- **Ball:** throw one from here too; while it is out, the button opens what you can do with it. See
+  [Throw a ball](#throw-a-ball).
 
 In the window and in the shop, **Tab** moves from button to button, with a ring around the one you are on. On a Mac, turn on
 **System Settings → Keyboard → Keyboard navigation** first.
 
 ## Focus with your pets
 
-On the window's **Home**, click **Focus**, pick 15, 25 or 50 minutes and press **Start**. **Focus for 25 min** in the pet shop (Mac)
+On the window's **Home**, click **Focus**, pick 15, 25 or 50 minutes, or type any
+length from 1 to 180, and press **Start**. **Focus for 25 min** in the pet shop (Mac)
 or in the tray icon's right-click menu (Windows) starts one of the length you picked last.
 
 - Every pet falls asleep, whatever its pace. You can still click or call one: it goes back to sleep afterwards.
@@ -292,7 +291,7 @@ of the window, and under **My list** in a pet's menu, in the pet shop (Mac) and 
 ### Pick one for me
 
 For when choosing is the hard part. A pet picks one thing, from Today if there is something: **Just 5 minutes** starts with it,
-**Another one** picks again. It isn't there on a [rough day](#rough-day): nothing asks you to choose then.
+**Another one** picks again.
 
 ![A pet asks: How about "Put the washing on"?](img/pick-one.png)
 
@@ -320,13 +319,15 @@ a button, an old key… They are all on a shelf in the window, under **Pets → 
 
 Something to do later? Give it to a pet, and forget about it until then.
 
-![A few words, then one click on a moment](img/remind-me.png)
+![A few words, then one click on a moment, or a time you type](img/remind-me.png)
 
 1. Pick **My list → Remind me…** in a pet's menu, in the pet shop (Mac) or in the tray icon's menu (Windows), or
    **Remind me…** on the window's [My list](#my-list) page. For something on your list, open it with **More** and click **Remind me**.
 2. Type a few words, up to 200 letters.
-3. Click a moment, and it is set. **Another time, or every day…** has the rest: a day and a time of your choice, **Every day**
-   or **Weekdays**, and **Even while I focus, or on a rough day**.
+3. Click a moment, and it is set. Or type your own: **In 25 min** (up to a day), or a day and an exact time such as 14:37, then
+   **Enter** or **Set**.
+4. **Every day, or even while I focus…** has the rest: pick **Every day** or **Weekdays**, or **Even while I focus**, before
+   you set the moment.
 
 When it is time, a pet walks over to your mouse and tells you: **Done**, or **In 10 minutes** to hear it again a little later.
 With less motion, it tells you from where it is.
@@ -336,7 +337,7 @@ With less motion, it tells you from where it is.
 - Leave the bubble and it fades. The reminder then waits, without a word: there is a yellow dot on the menu-bar (tray) icon
   until you have seen it, and it is on top of your reminders; **1 reminder waiting** in the menus takes you there. A pet
   says it once more when you come back to your computer after a while, and that's all.
-- During a focus, a rough day, an exercise or the game, and while you type a thought or a note, reminders wait for the end.
+- During a focus, an exercise or the game, and while you type a thought or a note, reminders wait for the end.
 - The app was closed, or your computer asleep? You are told soon after, and several at once make one line.
 - When no pet is out, you get a notification instead. Click it to open the list.
 - 9:00 is 9:00 on the clock where you are, also after a flight and when summer time starts or ends.
@@ -393,28 +394,6 @@ A rest for your eyes. The pet asks you to look at something far away, goes off t
 seconds. Then it comes back, hops, and says so. There is no sound, so its bubble waits until you move the mouse, for a minute at most. With less
 motion, the pet turns its back and lies down instead, and stretches when it is time.
 
-## Rough day
-
-For a day when you feel low, anxious or worn out. Pick **Rough day** in a pet's menu, on the window's Home, in the pet
-shop (Mac) or in the tray icon's menu (Windows).
-
-![Four pets lying close together, one of them offering one tiny idea](img/rough-day.png)
-
-- The pets that are out walk over, lie down close to each other near your mouse, and stay quiet for about half an hour. If
-  everyone is home, one comes.
-- One of them says hello. **Just stay with me** is a full answer: they stay, and say nothing more. **One tiny idea** offers one
-  very small thing, such as a sip of water; **Another one** offers something else. Nobody asks whether you did it.
-- For more ideas, or to end it with **Back to usual**, go back to where you started it. Your pets are then as lively as before.
-- **It feels too heavy** is there the whole time, with who to turn to when it is too much to carry alone. Home shows
-  those words for as long as it is on.
-- A focus or a break in the middle doesn't end it. Quitting the app does. Nothing about it is written down or sent anywhere.
-
-![The menu of a pet, on an ordinary day and during a rough day](img/rough-day-menu.png)
-
-![Home on a rough day: the pets lying down, who to turn to, One tiny idea and Back to usual](img/home-rough-day.png)
-
-Your pets are company. They try to help, but nothing they say is medical advice.
-
 ## Throw a ball
 
 **Throw a ball**, under **Play** in a pet's menu and in the tray icon's menu (Windows), on the window's Home (under
@@ -426,12 +405,12 @@ Your pets are company. They try to help, but nothing they say is medical advice.
 - The pet you asked fetches it and brings it back where you threw it from; otherwise, the nearest one does. The others don't mind.
 - Right-click the ball, or pick **Put the ball away**, when you have had enough. Left alone for a minute, it leaves by itself.
 - A *Calm* pet trots. With less motion, the ball only rolls a little and the pet walks.
-- There is no ball during a focus, an exercise or a rough day.
+- There is no ball during a focus or an exercise.
 
 ## Playing with a pet on screen
 
 **Right-click a pet** to open its menu: start or stop a focus, open your list, ask it to remind you of something, pin a note,
-take a break with it, play, throw a ball, have a rough day together, open the window, or send it home.
+take a break with it, play, throw a ball, open the window, or send it home.
 
 ![The menu of a pet, with My list open](img/pet-menu.png)
 

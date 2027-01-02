@@ -98,6 +98,17 @@ test("a bio is listed; an app that knows nothing of it keeps it, an empty one cl
   assert.deepEqual(await bio(), {});
 });
 
+test("a name can have an emoji made of several, but nothing that doesn't show", async () => {
+  const { call } = setup();
+  for (const creator of ["Zoé \u{1F469}\u200d\u{1F680}", "\u{1F3F3}\uFE0F\u200d\u{1F308}", "\u{1F469}\u{1F3FD}\u200d\u{1F4BB}"]) {
+    assert.equal((await share(call, ZOE, { creator })).status, 200, creator);
+    assert.equal((await catalog(call)).pets[0].by, creator);
+  }
+  for (const creator of ["Zo\u200dé", "Zoé\u200d", "\u200d", "\u{1F469}\u200d", "Zo\u202eé", "Zo\u200bé"]) {
+    assert.equal((await share(call, ZOE, { creator })).status, 400, JSON.stringify(creator));
+  }
+});
+
 test("nobody touches another creator's pet", async () => {
   const { call } = setup();
   const mine = await (await share(call, ZOE, {})).json();

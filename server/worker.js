@@ -43,10 +43,13 @@ async function adminOnly(request, env) {
 }
 
 // ---------------------------------------------------------------- what comes in is checked here
+/** U+200D where it makes one emoji of several (an astronaut): anywhere else it only disguises a name. */
+const JOINED = /(?<=\p{ExtPict}[\uFE0F\p{EMod}]?)\u200d(?=\p{ExtPict})/gu;
+
 /** A name people read: a creator's or a family's. */
 function shown(value, what) {
   const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-  if (!text || text.length > 30 || /\p{C}/u.test(text)) throw new Fail(400, `Give ${what} a name of 1 to 30 characters.`);
+  if (!text || text.length > 30 || /\p{C}/u.test(text.replace(JOINED, ""))) throw new Fail(400, `Give ${what} a name of 1 to 30 characters.`);
   return text;
 }
 
