@@ -216,9 +216,11 @@ class HomePage(QWidget):
         seg, self.lengths = segments(self, {f"{n} min": n for n in LENGTHS}, self.focus.set_minutes)
         self.lengths.setExclusive(False)  # none is on for a length of their own
         line.addWidget(seg)
-        line.addSpacing(8)
+        line.addStretch()
+        lay.addLayout(line)
+        line = QHBoxLayout()  # a line of its own: both don't fit in the smallest window
+        line.setSpacing(12)
         line.addWidget(label("or", "rowSub"))
-        line.addSpacing(8)
         self.own_length = Minutes(self.focus.set_minutes)
         line.addWidget(self.own_length)
         line.addStretch()

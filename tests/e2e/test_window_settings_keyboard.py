@@ -69,7 +69,7 @@ def test_everything_is_reached_with_tab(user, place):
     go(user, place)
     user.wait(200)
     stops = tour(user)
-    assert len(stops) > 2
+    assert len(stops) > 1  # without a treasure yet, its page has nothing but the sidebar and what scrolls
     reached = set(stops)
     for w in stops:
         if isinstance(w, QAbstractButton) and w.group():

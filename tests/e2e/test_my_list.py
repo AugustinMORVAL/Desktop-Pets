@@ -157,7 +157,7 @@ def test_odd_letters_are_shown_as_typed_and_kept(user):
 def test_a_tick_goes_to_done_today_and_a_pet_is_glad(user):
     glad = []
     perform = user.stage.perform
-    user.stage.perform = lambda pet, what, to=None: (glad.append(what), perform(pet, what, to))
+    user.stage.perform = lambda pet, what: (glad.append(what), perform(pet, what))
     page = tell(user, "water the plants", "call Tom")
     user.click(page, "Done: call Tom")
     assert today(user) == ["water the plants"] and done(user) == ["call Tom"] and glad == ["treat"]

@@ -4,7 +4,7 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QPoint, QPointF, Qt
 from PySide6.QtGui import QInputMethodEvent, QMouseEvent
 from PySide6.QtTest import QTest
 
@@ -91,19 +91,19 @@ def letters(field, words):
 
 
 def set_when(user, box, when):
-    """Another time…: a day from the calendar, a time typed in, and Set."""
+    """A day from the calendar, a time typed in, and Set."""
     box.day.setDate(when.date())
     box.hour.setFocus()
     for section, digits in ((box.hour.Section.HourSection, f"{when:%H}"), (box.hour.Section.MinuteSection, f"{when:%M}")):
         box.hour.setSelectedSection(section)
         user.type(box.hour, digits)
-    user.click(box, "Set")
+    user.click(box, "Remind me on this day, at this time")
 
 
 def every_day_at_nine(user, words, kind="Every day", first=None):
     """From tomorrow, unless told."""
     box = ask(user, words)
-    user.click(box, "Another time, or every day…")
+    user.click(box, "Every day, or even while I focus…")
     user.click(box, kind)
     set_when(user, box, first or tomorrow_at(9))
     user.stage.bubble.leave()
@@ -216,7 +216,7 @@ def test_with_the_keyboard_only(user):
     assert "stretch" in user.reads(reminders(user))
     user.stage.bubble.leave()
     box = ask(user)
-    user.click(box, "Another time, or every day…")
+    user.click(box, "Every day, or even while I focus…")
     for w in (box.day, box.hour, box.anyway, box.more):
         w.setFocus()
         QTest.keyClick(w, Qt.Key_Escape)
@@ -227,7 +227,6 @@ def test_with_the_keyboard_only(user):
 # ---------------------------------------------------------------- another time, or every day
 def test_a_day_and_a_time_of_their_choice(user):
     box = ask(user, "train")
-    user.click(box, "Another time, or every day…")
     day = tomorrow_at(17, days=3)
     set_when(user, box, day.replace(minute=45))
     assert f"{day.day} {MONTHS[day.month - 1]} at 17:45" in user.reads(reminders(user))
@@ -240,16 +239,15 @@ def test_a_day_and_a_time_of_their_choice(user):
 
 def test_a_moment_that_has_passed(user):
     box = ask(user, "too late")
-    user.click(box, "Another time, or every day…")
     pass_time(user, 2 * 86400)  # the box stayed open
-    user.click(box, "Set")
+    user.click(box, "Remind me on this day, at this time")
     assert box.isVisible() and "passed already" in user.reads(box)
 
 
 def test_every_day(user):
     """It comes back the day after, whether it was done or not, and says it isn't for anything vital."""
     box = ask(user, "water the plants")
-    user.click(box, "Another time, or every day…")
+    user.click(box, "Every day, or even while I focus…")
     assert "medicine" not in user.reads(box)
     user.click(box, "Every day")
     assert "Please don't count on this for medicine" in user.reads(box)
@@ -336,8 +334,8 @@ def test_it_waits_for_the_end_of_a_focus(user):
 
 def test_even_while_they_focus(user):
     box = ask(user, "oven")
-    user.click(box, "Another time, or every day…")
-    user.click(box, "Even while I focus")
+    user.click(box, "Every day, or even while I focus…")
+    user.click(box.anyway, at=QPoint(8, box.anyway.height() // 2))  # the box: its words end before the middle
     user.click(box, "In 10 minutes")
     user.stage.bubble.leave()
     assert "even while you focus" in user.reads(reminders(user))
@@ -524,7 +522,7 @@ def test_other_words_leave_a_daily_one_at_its_time(user):
     assert box.hour.time().toString("H:mm") == "9:00"
     if box.day.date().toPython() == datetime.fromtimestamp(time.time()).date():
         box.day.setDate(box.day.date().addDays(1))
-    user.click(box, "Set")
+    user.click(box, "Remind me on this day, at this time")
     assert "Every day at 9:00" in user.reads(page)
 
 

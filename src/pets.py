@@ -1989,7 +1989,6 @@ def build_tray(app, root=None):
     stage.others = lambda: board.windows.values()
     board.on_menu = lambda note, point: show_note_menu(panel, board, note, point)
     panel.remind_box = RemindBox(reminders)
-    panel.listens = None  # the pet a box was opened over; none when it opens by a button of the window
     focus.busy = lambda: (bool(exercises.pet) or stage.bubble.isVisible()
                           or any(w.isVisible() for w in (panel.box, panel.list_box, panel.remind_box, board.editor)))
 
