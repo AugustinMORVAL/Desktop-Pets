@@ -35,6 +35,9 @@ class Tick(QAbstractButton):
     def sizeHint(self):
         return QSize(26, 26)
 
+    def mouseDoubleClickEvent(self, e):
+        """Once is enough: the second click would be for the next row, which has just slid under the mouse."""
+
     def enterEvent(self, e):
         self.update()
         super().enterEvent(e)
@@ -56,6 +59,10 @@ class Tick(QAbstractButton):
             qp.drawPolyline([c + QPointF(x, y) for x, y in ((-4.5, 0), (-1.5, 3.5), (4.5, -3.5))])
 
 
+class Small(QToolButton):
+    mouseDoubleClickEvent = Tick.mouseDoubleClickEvent
+
+
 def field(name, placeholder, enter, text=""):
     """A line to type in; Enter runs enter()."""
     line = QLineEdit(text, maxLength=LONGEST, placeholderText=placeholder)
@@ -66,7 +73,7 @@ def field(name, placeholder, enter, text=""):
 
 def small(text, slot, name):
     """A quiet button in a row; name says what it is about, for a screen reader."""
-    b = button(text, "icon", lambda: slot(), QToolButton)
+    b = button(text, "icon", lambda: slot(), Small)
     b.setAccessibleName(name)
     return b
 
@@ -431,10 +438,16 @@ class ListPage(QWidget):
     def tick(self, i):
         self.hero.set_walkers([self.hub.look(p, "walk", i, 56) for p in self.hub.shop.out()[:6]])
         if not i:
-            self.todo.new_day()
+            self.new_day()
+
+    def new_day(self):
+        """The day that was closed is over: the list is back."""
+        if self.todo.new_day() and self.closing:
+            self.closing = False
+            self.rebuild()
 
     def showEvent(self, e):
-        self.todo.new_day()
+        self.new_day()
         if not e.spontaneous():
             self.rebuild()
         super().showEvent(e)
