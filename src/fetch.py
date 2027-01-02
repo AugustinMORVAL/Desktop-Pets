@@ -136,8 +136,10 @@ class Fetch:
 
     # commands
     def start(self, pet=None):
-        """A ball appears near this pet, else near the one closest to the cursor. If it is there already: throw()."""
+        """A ball appears near this pet, else near the one closest to the cursor. If it is there already: throw(), for
+        this pet to fetch."""
         if self.ball:
+            self.asked = pet or self.asked
             self.throw()
         elif self.available():
             self.asked = pet

@@ -182,9 +182,9 @@ class FriendsPage(SharedPage):
 
     def start(self):
         box = settings_group(self.lay, "Start here", "Choose the name your friends see. You get a code to give them.")
-        self.name = QLineEdit(self.market.name, placeholderText="Your name, e.g. Zoé")
+        self.name = QLineEdit(self.market.name, placeholderText="e.g. Zoé")
         self.name.setMaxLength(30)
-        self.name.setMinimumWidth(200)
+        self.name.setMinimumWidth(120)  # the row fits a small window with large text
         self.start_btn = button("Get my friend code", "primary", self.get_code)
         self.name.returnPressed.connect(self.start_btn.click)
         self.name.textChanged.connect(lambda text: self.start_btn.setEnabled(bool(text.strip())))
