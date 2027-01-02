@@ -798,7 +798,7 @@ class ShopCard(QWidget):
         col.setSpacing(0)
         col.addWidget(QLabel(title, objectName="cardTitle"))
         if sub:
-            col.addWidget(QLabel(sub, objectName="cardSub"))
+            col.addWidget(QLabel(sub, objectName="cardSub", textFormat=Qt.PlainText))  # may name a family
         row.addLayout(col)
         row.addStretch()
         self.lay.addLayout(row)
@@ -1346,7 +1346,7 @@ class PetsPanel(QWidget):
         self.sizes = QButtonGroup(self)
         for paws, (label, sc) in zip(SIZE_PAWS, SIZES.items()):
             b = SizePaws(paws, label)
-            b.setChecked(abs(shop.size - sc) < 1e-3)
+            b.scale = sc
             b.clicked.connect(lambda _=False, sc=sc: shop.set_size(sc))
             self.sizes.addButton(b)
             row.addStretch()
@@ -1517,6 +1517,8 @@ class PetsPanel(QWidget):
         self.chase.setToolTip("Your computer asks for less motion. See the window's Settings → Your pets." if still
                               else "Calm pets don't chase. Change their pace in the window's Settings → Your pets." if calm
                               else "Pets run after your mouse when you wave it")
+        for b in self.sizes.buttons():  # Settings has it too
+            b.setChecked(abs(b.scale - self.shop.size) < 1e-3)
         self.say_break()
         self.animate(advance=False)
 

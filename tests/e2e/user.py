@@ -46,7 +46,8 @@ class User:
         """They quit the app and open it again: same settings, same pets folder. Old widgets are of no use after that."""
         import gc
         from PySide6.QtCore import QTimer
-        for timer in [o for o in gc.get_objects() if isinstance(o, QTimer)]:
+        from shiboken6 import isValid
+        for timer in [o for o in gc.get_objects() if isinstance(o, QTimer) and isValid(o)]:
             timer.stop()
         for w in self.app.topLevelWidgets():
             w.hide()
@@ -61,9 +62,11 @@ class User:
 
     # time
     def wait(self, ms=50):
-        """Lets the app go on for a moment."""
-        from PySide6.QtTest import QTest
-        QTest.qWait(ms)
+        """Lets the app go on for a moment. Not with QTest.qWait: it keeps Python's lock, so the app's threads crawl."""
+        from PySide6.QtCore import QEventLoop, QTimer
+        loop = QEventLoop()
+        QTimer.singleShot(ms, loop.quit)
+        loop.exec()
 
     def until(self, ready, what="", seconds=10):
         """Waits for ready() to be true, and gives what it gave."""

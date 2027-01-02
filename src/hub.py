@@ -246,6 +246,11 @@ def plain(text, name, **kw):
     return w
 
 
+def literal(text):
+    """A button's text shown as typed: no & shortcut."""
+    return text.replace("&", "&&")
+
+
 def button(text, name, slot, kind=QPushButton):
     b = kind(objectName=name, text=text)
     b.setCursor(Qt.PointingHandCursor)
@@ -346,6 +351,7 @@ def armed(b, question, then):
             calm.start()
             return
         calm.stop()
+        b.setText(text)  # if it can't be done, it asks again
         b.setEnabled(False)
         then()
     b.clicked.connect(click)
@@ -882,7 +888,9 @@ class PetRow(Opens, QFrame):
         lay.addWidget(self.pic)
         col = QVBoxLayout()
         col.setSpacing(1)
-        col.addWidget(label(title_of(pet), "rowTitle"))
+        title = label(title_of(pet), "rowTitle", wordWrap=True)
+        title.setMinimumWidth(1)  # a very long word is cut off, instead of pushing the switch out of sight
+        col.addWidget(title)
         self.sub = label("", "rowSub", wordWrap=True)
         self.sub.setTextFormat(Qt.PlainText)  # may name a marketplace creator
         self.dot = Dot()
@@ -1013,6 +1021,9 @@ class Strip(QWidget):
             qp.drawText(QRectF(0, 0, self.width(), self.height()), Qt.AlignRight | Qt.AlignVCenter, f"+{more}")
 
 
+FAMILY_NAME = 30  # letters: what the marketplace takes too
+
+
 class FamilyBox(QFrame):
     """One family: its pets, let it out, rename it, pick its pets, delete it."""
 
@@ -1033,12 +1044,13 @@ class FamilyBox(QFrame):
         head.addWidget(self.strip)
         col = QVBoxLayout()
         col.setSpacing(1)
-        self.title = label(name, "rowTitle")
-        self.edit = QLineEdit(name)
+        self.title = plain(name, "rowTitle", wordWrap=True)
+        self.title.setMinimumWidth(1)  # a very long word is cut off, instead of pushing the buttons out of sight
+        self.edit = QLineEdit(name, maxLength=FAMILY_NAME)
         self.edit.hide()
         self.edit.returnPressed.connect(self.save)
         self.edit.installEventFilter(self)
-        self.sub = label("", "rowSub", wordWrap=True)
+        self.sub = plain("", "rowSub", wordWrap=True)
         col.addWidget(self.title)
         col.addWidget(self.edit)
         col.addWidget(self.sub)
@@ -1176,7 +1188,8 @@ class FamilyBox(QFrame):
     # delete: the first click arms the button, a second one within 4 s deletes
     def arm(self, on):
         self.remove_btn.setProperty("armed", on)
-        show(self.remove_btn, None if on else "remove", f"Delete {self.name}?" if on else "")
+        name = self.remove_btn.fontMetrics().elidedText(self.name, Qt.ElideRight, 200)  # a long one would leave the window
+        show(self.remove_btn, None if on else "remove", literal(f"Delete {name}?") if on else "")
         repolish(self.remove_btn)
 
     def remove(self):
@@ -1199,13 +1212,13 @@ class FamiliesPage(QWidget):
         lay.addWidget(Hero("Families", "Pets you let out together; the others go home. A pet can be in several families."))
         lay.addWidget(label("New family", "section"))
         box = group()
-        self.name = QLineEdit(placeholderText="e.g. Morning crew")
+        self.name = QLineEdit(placeholderText="e.g. Morning crew", maxLength=FAMILY_NAME)
         self.name.setMinimumWidth(200)
         self.name.returnPressed.connect(self.create)
         add_row(box, setting("Name", "It starts with the pets out on screen now; pick more with Pets.",
                              self.name, button("Create", "primary", self.create)))
         lay.addWidget(box)
-        self.error = label("", "rowSub", wordWrap=True)
+        self.error = plain("", "rowSub", wordWrap=True)
         self.error.setProperty("error", True)
         self.error.hide()
         lay.addWidget(self.error)
@@ -1387,7 +1400,7 @@ class AddPage(QWidget):
         self.photo_drop = button("Remove", "ghost", lambda: self.set_photo(None))
         for b in (self.photo_btn, self.photo_copy, self.photo_drop):
             ref.addWidget(b)
-        self.photo_note = label("Optional: a photo of your pet or the character. Without one, the AI draws "
+        self.photo_note = plain("Optional: a photo of your pet or the character. Without one, the AI draws "
                                 "from your words.", "rowSub", wordWrap=True)
         ref.addWidget(self.photo_note, 1)
         rl.addLayout(ref)
@@ -1502,7 +1515,7 @@ class AddPage(QWidget):
             self.fam_grid.addWidget(label("No families yet: build one under Families.", "rowSub"), 0, 0)
             return
         for n, name in enumerate(names):
-            chip = QToolButton(objectName="chip", text=f"  {name}", checkable=True, checked=name in picked)
+            chip = QToolButton(objectName="chip", text=literal(f"  {name}"), checkable=True, checked=name in picked)
             chip.setCursor(Qt.PointingHandCursor)
             self.fam_grid.addWidget(chip, n // self.FAMS_PER_ROW, n % self.FAMS_PER_ROW, Qt.AlignRight)
             self.fam_chips[name] = chip
@@ -1533,6 +1546,8 @@ class AddPage(QWidget):
                                               "Images (*.png *.jpg *.jpeg *.webp *.heic *.bmp)")
         if path:
             self.set_photo(path)
+            if not self.photo:
+                self.photo_note.setText(f"Couldn't open {Path(path).name}. Try a PNG or a JPG.")
 
     def set_photo(self, path):
         pm = QPixmap(path) if path else QPixmap()
@@ -1602,6 +1617,10 @@ class AddPage(QWidget):
     def load(self, path):
         self.drop_draft()
         self.failure = None
+        self.add_btn.setEnabled(False)  # until this one is cut
+        self.cancel_btn.setEnabled(False)
+        if self.from_file:  # the species was in the file before, not this one's
+            self.species.setEditText("")
         self.say("")
         self.pic.setPixmap(QPixmap())
         self.pic.setText("Cutting the sheet into frames…")
@@ -1708,6 +1727,7 @@ class AddPage(QWidget):
 
     def reset(self):
         self.drop_draft()
+        self.from_file = False
         self.poll.stop()
         self.say("")
         self.pic.setPixmap(QPixmap())
