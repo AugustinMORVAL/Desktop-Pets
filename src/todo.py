@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from focus import THING
+from focus import one_thing
 from thoughts import LONGEST
 
 TODAY = 3    # things: few enough to begin
@@ -96,7 +96,7 @@ class Todo:
     def find(self, thing):
         """The Task a focus is for, by its one thing (focus.Focus.thing); one that is done only if none is open."""
         thing = clean(thing)
-        return next((t for t in (*self.today, *self.later, *reversed(self.done)) if thing and clean(t.text[:THING]) == thing),
+        return next((t for t in (*self.today, *self.later, *reversed(self.done)) if thing and one_thing(t.text) == thing),
                     None)
 
     # commands: adding

@@ -798,7 +798,7 @@ class ShopCard(QWidget):
         col.setSpacing(0)
         col.addWidget(QLabel(title, objectName="cardTitle"))
         if sub:
-            col.addWidget(QLabel(sub, objectName="cardSub"))
+            col.addWidget(QLabel(sub, objectName="cardSub", textFormat=Qt.PlainText))  # may name a family
         row.addLayout(col)
         row.addStretch()
         self.lay.addLayout(row)
@@ -1346,7 +1346,7 @@ class PetsPanel(QWidget):
         self.sizes = QButtonGroup(self)
         for paws, (label, sc) in zip(SIZE_PAWS, SIZES.items()):
             b = SizePaws(paws, label)
-            b.setChecked(abs(shop.size - sc) < 1e-3)
+            b.scale = sc
             b.clicked.connect(lambda _=False, sc=sc: shop.set_size(sc))
             self.sizes.addButton(b)
             row.addStretch()
@@ -1517,6 +1517,8 @@ class PetsPanel(QWidget):
         self.chase.setToolTip("Your computer asks for less motion. See the window's Settings → Your pets." if still
                               else "Calm pets don't chase. Change their pace in the window's Settings → Your pets." if calm
                               else "Pets run after your mouse when you wave it")
+        for b in self.sizes.buttons():  # Settings has it too
+            b.setChecked(abs(b.scale - self.shop.size) < 1e-3)
         self.say_break()
         self.animate(advance=False)
 
@@ -2226,9 +2228,6 @@ def build_tray(app, root=None):
         tray.showMessage("Desktop Pets", words, icon, 10_000)
     panel.list_pet.note = note_list
     last_word.offer = lambda *words_and_treasure: offer_break(panel, *words_and_treasure)
-    # what a quit during a focus left behind
-    QTimer.singleShot(4000, lambda: focus.state or exercises.pet or last_word.give_back())
-
 
     def note_reminder(text):
         note_list(text)
@@ -2254,11 +2253,13 @@ def build_tray(app, root=None):
         if screen_hidden():
             return  # nobody to tell: the time without a tick says that they were away
         follow_time_zone()
+        if not focus.state and not teller.busy():  # left behind by a quit during a focus, or by a break that ended in an exercise
+            last_word.give_back()
         teller.tick(time.time())
         company()
         for w in board.windows.values():
             put_on_top(w)
-    panel.look_around = QTimer(app, interval=5000)  # its first look is after what a quit left behind
+    panel.look_around = QTimer(app, interval=5000)
     panel.look_around.timeout.connect(look_around)
     panel.look_around.start()
     updates.announce = announce_update
