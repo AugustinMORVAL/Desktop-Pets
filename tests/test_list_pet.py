@@ -2,9 +2,8 @@ import random
 
 from exercises import Exercises
 from focus import Focus
-from list_pet import EMPTY, ENOUGH, ENOUGH_ROUGH, GOT_IT, KEPT, ListPet
+from list_pet import EMPTY, ENOUGH, GOT_IT, KEPT, ListPet
 from live_stage import live
-from rough_day import RoughDay
 from test_shop import DictStore, shop
 from todo import MOST, TODAY, Todo
 
@@ -13,11 +12,10 @@ def make(*texts, active="cat,golden", made=None):
     s, stage = made or live(active=active)
     f = Focus(s, DictStore(), random.Random(1))
     e = Exercises(s, f, random.Random(1))
-    r = RoughDay(s, e, random.Random(1))
     t = Todo(DictStore())
     for x in texts:
         t.add(x)
-    p = ListPet(t, s, f, e, r, random.Random(1), lambda: 1000)
+    p = ListPet(t, s, f, e, random.Random(1), lambda: 1000)
     p.shown, p.closings, p.noted = [], [], []
     p.show, p.closed, p.note = p.shown.append, lambda: p.closings.append(1), p.noted.append
     return p, t, stage
@@ -31,11 +29,7 @@ def test_a_small_joy_and_none_while_the_pets_are_quiet():
     p.focus.start(0)
     t.tick(t.today[0].id)
     assert not any(life.particles for life in stage.lives.values())
-    p.focus.stop()
-    stage.go(20)
-    p.rough.start(0)
-    t.tick(t.today[0].id)
-    assert not any(life.particles for life in stage.lives.values()) and len(t.done) == 3
+    assert len(t.done) == 2
 
 
 def test_a_joy_with_less_motion_is_to_sit():
@@ -92,21 +86,6 @@ def test_enough_for_today():
     assert stage.said[-1] == ("cat", ENOUGH) and p.closings == [1] and len(t.today) == 1
     stage.go(12)
     assert {life.cur[0] for life in stage.lives.values()} == {"sleep"}
-
-
-def test_a_rough_day_pushes_nothing():
-    p, t, stage = make("a", "b")
-    p.rough.start(0, "cat")
-    n = len(stage.said)
-    p.pick()
-    assert not p.can_pick() and len(stage.said) == n
-    p.enough()
-    assert stage.said[-1][1] == ENOUGH_ROUGH and p.rough.on
-    p.hush = lambda: True  # the words about who to turn to are in the bubble
-    n = len(stage.said)
-    p.enough()
-    p.kept()
-    assert len(stage.said) == n and len(p.closings) == 2
 
 
 def test_a_thought_goes_on_the_list():

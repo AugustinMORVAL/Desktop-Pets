@@ -47,7 +47,6 @@ from notes import FULL, FULL_LIST, HIDDEN, Notes, beside
 from pet_life import QUICK, SLOW, Command, Configure, PetLife, PointerDown, PointerMove, PointerUp, Rect, World
 from remind_box import RemindBox
 from reminders import Reminders, Teller, moment_words
-from rough_day import HEAVY, IDEA, RoughDay
 from shop import Shop
 from thought_box import RememberBox, ThoughtBox
 from thoughts import Thoughts, n_thoughts
@@ -256,9 +255,9 @@ class Pet(QWidget):
     def set_pace(self, pace):
         self.life.handle(Configure(pace=pace), ticker().world())
 
-    def perform(self, action, to=None):
+    def perform(self, action):
         """A pet_life.Command: one of the shop's interactions, an exercise, "sit", "fetch"…"""
-        self.apply(self.life.handle(Command(action, to), ticker().world()))
+        self.apply(self.life.handle(Command(action), ticker().world()))
 
     def exercise(self, kind, ended):
         """ended(whole) is called once it is over, whatever ended it."""
@@ -1082,16 +1081,6 @@ def fill_fetch(menu, fetch, pet=None):
         menu.addAction("Put the ball away", fetch.stop)
 
 
-def fill_rough_day(menu, rough, pet=None):
-    """One entry on an ordinary day. The others, and the words for when it is too much, are for whoever picked it."""
-    if rough.on:
-        menu.addAction(IDEA, rough.idea).setEnabled(bool(rough.shop.on_screen()))
-        menu.addAction(HEAVY, rough.heavy)
-        menu.addAction("Back to usual", rough.stop)
-    else:
-        menu.addAction("Rough day", lambda: rough.start(time.time(), pet)).setEnabled(rough.available())
-
-
 def waiting_words(panel):
     n = len(panel.reminders.waiting())
     return f"{n} reminder{'s' * (n != 1)} waiting" if n else None
@@ -1129,7 +1118,7 @@ def fill_list(menu, panel, pet=None, pid=None):
     """My list, and what a pet can do with it as things are now; pid as in borrow_keyboard."""
     helper = panel.list_pet
     menu.addAction("Remember this…", lambda: (panel.hide(), panel.remember(pet, pid)))
-    if helper.can_pick():
+    if helper.free():
         menu.addAction("Pick one for me", lambda: helper.pick(pet))
     menu.addAction("Open my list", lambda: (activate_app(), panel.hub.show_list()))
     if helper.free():
@@ -1172,7 +1161,6 @@ def fill_menu(menu, panel, pet=None):
         .setEnabled(bool(shop.on_screen()))
     if games is not menu:
         fill_fetch(games, panel.fetch, pet)
-    fill_rough_day(menu, panel.rough, pet)
 
 
 def show_pet_menu(panel, pet, point):
@@ -1268,12 +1256,12 @@ class PetsPanel(QWidget):
     """Pet-shop panel under the menu-bar icon. Stays open until Esc or a click outside.
     Shows the Shop; every click is a Shop command, and the shelf re-reads the Shop when it changes."""
 
-    def __init__(self, shop, catalogue, focus, exercises, thoughts, fetch, rough, reminders, notes):
+    def __init__(self, shop, catalogue, focus, exercises, thoughts, fetch, reminders, notes):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(PANEL_CSS)
         self.shop, self.catalogue, self.focus, self.exercises, self.thoughts = shop, catalogue, focus, exercises, thoughts
-        self.fetch, self.rough, self.reminders, self.notes = fetch, rough, reminders, notes
+        self.fetch, self.reminders, self.notes = fetch, reminders, notes
         self.hold = lambda pid=None: None  # opens the thought box; set by build_tray, as is hub
         self.came_from = None  # the app the user was in when this opened (macOS)
         self.closed_at = -1e9
@@ -1374,7 +1362,7 @@ class PetsPanel(QWidget):
         self.notes_btn = QToolButton(objectName="small", toolTip="For a call or a shared screen")
         self.notes_btn.setCursor(Qt.PointingHandCursor)
         self.notes_btn.clicked.connect(lambda: notes.hide(not notes.hidden))
-        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, *self.company()), (self.list_btn, self.notes_btn),
+        for buttons in ((self.focus_btn, self.aside_btn), (self.break_btn, self.ball_button()), (self.list_btn, self.notes_btn),
                         (self.thoughts_btn,)):
             row = QHBoxLayout()
             row.addStretch()
@@ -1429,31 +1417,22 @@ class PetsPanel(QWidget):
         fill_break_menu(self.breaks, self)
         self.breaks.popup(self.break_btn.mapToGlobal(QPoint(0, self.break_btn.height() + 2)))
 
-    def company(self):
-        """The buttons of Fetch and Rough day. While one is on, its button opens the same entries as a pet's menu."""
+    def ball_button(self):
+        """The button of Fetch. While the ball is out, it opens the same entries as a pet's menu."""
         self.asking = dressed(QMenu(self))
         self.asking.triggered.connect(self.hide)  # out of the way: see the pets
-        fetch, rough, buttons = self.fetch, self.rough, []
-        for on, start, fill, tip in (
-                (lambda: fetch.ball, fetch.start, lambda m: fill_fetch(m, fetch), "Throw a ball: a pet runs after it and brings it back"),
-                (lambda: rough.on, lambda: rough.start(time.time()), lambda m: fill_rough_day(m, rough),
-                 "Your pets come and lie down close to you, and stay quiet for a while")):
-            b = QToolButton(objectName="small", toolTip=tip)
-            b.setCursor(Qt.PointingHandCursor)
-            b.clicked.connect(lambda _=False, on=on, start=start, fill=fill, b=b:
-                              self.ask(b, fill) if on() else (self.hide(), start()))
-            buttons.append(b)
-        self.fetch_btn, self.rough_btn = buttons
+        fetch = self.fetch
+        b = self.fetch_btn = QToolButton(objectName="small", toolTip="Throw a ball: a pet runs after it and brings it back")
+        b.setCursor(Qt.PointingHandCursor)
+        b.clicked.connect(lambda: self.ask(b, lambda m: fill_fetch(m, fetch)) if fetch.ball else (self.hide(), fetch.start()))
 
         def say():
-            self.fetch_btn.setText("🎾 Ball…" if fetch.ball else "🎾 Ball")
-            self.fetch_btn.setEnabled(fetch.available())
-            self.rough_btn.setText("☁️ Rough day…" if rough.on else "☁️ Rough day")
-            self.rough_btn.setEnabled(rough.on or rough.available())
-        for told in (fetch, rough, self.shop):
+            b.setText("🎾 Ball…" if fetch.ball else "🎾 Ball")
+            b.setEnabled(fetch.available())
+        for told in (fetch, self.shop):
             told.subscribe(say)
         say()
-        return buttons
+        return b
 
     def ask(self, b, fill):
         """A menu under a button."""
@@ -1773,8 +1752,8 @@ class QtStage:
                 if name != pet:
                     on_every_desktop(w, self.every_desktop())
 
-    def perform(self, pet, action, to=None):
-        self.windows[pet][0].perform(action, to)
+    def perform(self, pet, action):
+        self.windows[pet][0].perform(action)
 
     def life(self, pet):
         return self.windows[pet][0].life
@@ -1972,19 +1951,13 @@ def build_tray(app, root=None):
     exercises.done = lambda pet, kind: treasures.bring(pet, kind, EXERCISES[kind].whole,
                                                          math.inf if kind == "look_away" else None)  # until it is seen
     last_word = LastWord(focus, exercises, treasures, thoughts)
-    fetch, rough = Fetch(shop), RoughDay(shop, exercises)
-    beat = QTimer(app, interval=1000)  # only during a rough day, for its end
-    beat.timeout.connect(lambda: rough.tick(time.time()))
-    rough.subscribe(lambda: beat.start() if rough.on else beat.stop())
-    last_word.hush = lambda: rough.on and stage.bubble.isVisible()
+    fetch = Fetch(shop)
     reminders, notes = Reminders(QSettings()), Notes(QSettings())
-    panel = PetsPanel(shop, stock, focus, exercises, thoughts, fetch, rough, reminders, notes)
+    panel = PetsPanel(shop, stock, focus, exercises, thoughts, fetch, reminders, notes)
     panel.ball = BallWindow(fetch, stage, ticker, lambda w: on_every_desktop(w, stage.every_desktop()))
-    rough.aside = lambda text: setattr(panel, "card", notice("Someone to talk to", text, QCursor.pos(), panel))
     panel.treasures, panel.last_word = treasures, last_word
     todo = Todo(QSettings())
-    panel.list_pet = ListPet(todo, shop, focus, exercises, rough)
-    panel.list_pet.hush = last_word.hush
+    panel.list_pet = ListPet(todo, shop, focus, exercises)
     stage.on_menu = lambda pet, point: show_pet_menu(panel, pet, point)
 
     icon = QIcon(str(APP_ICON))
@@ -1996,7 +1969,7 @@ def build_tray(app, root=None):
               autostart=autostart if autostart.AVAILABLE else None, updates=updates,
               market=Market(QSettings(), bundle=ASSETS / "pets"), focus=focus, exercises=exercises,
               thoughts=thoughts, treasures=treasures, hold=lambda: panel.hold(),
-              fetch=fetch, rough=rough, todo=todo, list_pet=panel.list_pet, reminders=reminders, notes=notes,
+              fetch=fetch, todo=todo, list_pet=panel.list_pet, reminders=reminders, notes=notes,
               remind=lambda **kw: panel.remind(**kw), pin=lambda note=None: panel.pin(note))
     panel.hub = hub
     app.focusChanged.connect(ring_focus)
@@ -2234,7 +2207,7 @@ def build_tray(app, root=None):
     def note_reminder(text):
         note_list(text)
         said["what"] = "reminder"
-    panel.teller = teller = Teller(reminders, shop, focus, exercises, rough)
+    panel.teller = teller = Teller(reminders, shop, focus, exercises)
     teller.busy = lambda: focus.busy() or app.activePopupWidget() is not None
     teller.show, teller.note = show_waiting, note_reminder
     sat = {"at": time.monotonic()}  # when a pet last sat down by a note

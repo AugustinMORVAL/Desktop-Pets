@@ -95,7 +95,7 @@ class RemindBox(ThoughtBox):
         self.vital = QLabel(NOT_VITAL, objectName="hint", wordWrap=True)
         rows.addWidget(self.vital)
         self.every.buttonToggled.connect(lambda *_: self.fit())
-        self.anyway = QCheckBox("Even while I focus, or on a rough day")
+        self.anyway = QCheckBox("Even while I focus")
         rows.addWidget(self.anyway)
         lay.addWidget(self.extra)
         for b in self.findChildren(QPushButton):

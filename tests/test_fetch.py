@@ -132,7 +132,7 @@ def test_untouched_it_leaves_and_costs_nothing_at_rest():
 
 def test_not_while_pets_are_quiet():
     for quiet in (lambda s: Focus(s, DictStore(), random.Random(1)).start(0), lambda s: Exercises(s, Focus(s, DictStore())).start("breathe"),
-                  lambda s: s.set_resting(True), lambda s: s.set_all(False)):
+                  lambda s: s.set_all(False)):
         f, s, _ = out(active="cat,golden")
         quiet(s)
         assert f.ball is None and not f.available()

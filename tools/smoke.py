@@ -23,7 +23,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, QSe
 from PySide6.QtGui import QContextMenuEvent, QFileOpenEvent, QFocusEvent, QImage, QMouseEvent  # noqa: E402
 from PySide6.QtNetwork import QLocalSocket  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QMenu, QPushButton, QScrollArea  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QApplication, QMenu, QPushButton, QScrollArea  # noqa: E402
 
 os.environ["PETS_MARKET_URL"] = "https://market.invalid"  # a pretend marketplace, never a real one
 errors = []
@@ -37,7 +37,6 @@ import market_page  # noqa: E402
 import pets  # noqa: E402
 from hub import PET_IDEAS, ZOOMS, FocusRing  # noqa: E402
 from market import Friend, report_url  # noqa: E402
-from rough_day import HELP  # noqa: E402
 
 app = pets.App(sys.argv)
 QSettings().clear()  # the throwaway scope: what an earlier run left (families too) is forgotten
@@ -375,7 +374,7 @@ def exercise_together():
     menu = panel.on_pet
     entry = lambda text: next(a for a in menu.actions() if a.text() == text)  # noqa: E731
     check(menu.isVisible() and [a.text() for a in menu.actions()] == ["Focus for 25 min", "Just 5 minutes", "My list",
-          "Take a break", "Play", "Rough day", "", "Open Desktop Pets", f"{pets.title_of(pet)} goes home"], "menu: a right-click on a pet opens it")
+          "Take a break", "Play", "", "Open Desktop Pets", f"{pets.title_of(pet)} goes home"], "menu: a right-click on a pet opens it")
     check(w.life.step is doing and not w.life.press_pos and not w.life.clicks, "menu: a right-click isn't a click on the pet")
     breaks = entry("Take a break").menu()
     check([a.text() for a in breaks.actions()] == ["Breathe with me", "Stretch with me", "Look away"], "menu: the exercises")
@@ -534,65 +533,6 @@ def throw_a_ball():
     panel.focus.stop()
 
 
-def rough_day():
-    shop, stage, rough, home, bubble = panel.shop, panel.shop.stage, panel.rough, panel.hub.page["home"], panel.shop.stage.bubble
-    row = home.resting
-    help_shown = lambda: not row.isHidden() and any(x.text() == HELP for x in row.findChildren(QLabel))  # noqa: E731
-    panel.thoughts.keep("water the plants")
-    panel.thoughts.given()
-    paces = lambda: {w[0].life.pace for w in stage.windows.values()}  # noqa: E731
-    was = paces()
-    pet = shop.out()[0]
-    menu = entries(pets.fill_rough_day, rough, pet)
-    menu[0]["Rough day"].trigger()
-    check(rough.on and paces() == {"asleep"} and bubble.over is stage.windows[pet][0], "rough day: the pet asked comes over")
-    menu = entries(pets.fill_rough_day, rough)
-    check(list(menu[0]) == ["One tiny idea", "It feels too heavy", "Back to usual"] and help_shown(),
-          "rough day: its entries, and the words for when it is too much")
-    check(home.thoughts.isHidden() and not home.needs["rough"].isEnabled(), "rough day: nothing else asks for them on Home")
-    panel.hub.show_thoughts()
-    check(not home.thoughts.isHidden(), "rough day: unless they ask for it")
-    panel.thoughts.tick()
-    panel.thoughts.forget()
-    menu[0]["One tiny idea"].trigger()
-    first = bubble.text.text()
-    bubble.findChildren(QPushButton)[-1].click()
-    check(bubble.text.text() not in ("", first) and bubble.isVisible(), "rough day: another idea")
-    whole = entries(pets.fill_menu, panel, pet)
-    check("It feels too heavy" in whole[0] and "Play" in whole[0] and not any("ball" in x for x in whole[0]),
-          "rough day: help is right in the menu, and nothing that can't be used")
-    panel.focus.start(0)
-    menu[0]["It feels too heavy"].trigger()
-    panel.focus.stop()
-    check(bubble.text.text() == HELP and bubble.isVisible(), "rough day: a focus stopped early doesn't talk over the help")
-    panel.focus.start(0, 5)
-    menu[0]["It feels too heavy"].trigger()
-    panel.focus.until = panel.focus.now
-    panel.focus.tick(panel.focus.now)
-    panel.focus.tick(panel.focus.now + 4)
-    check(bubble.text.text() == HELP and bubble.isVisible(), "rough day: nor one that is finished")
-    bubble.leave()
-    panel.focus.tick(panel.focus.now + 1)
-    check("Keep going?" in bubble.text.text(), "rough day: its last word comes afterwards")
-    panel.focus.stop()
-    menu[0]["It feels too heavy"].trigger()
-    check(bubble.text.text() == HELP and bubble.screen().availableGeometry().contains(bubble.geometry()), "rough day: help is said")
-    row.btn.click()
-    check(not rough.on and paces() == was and row.isHidden(), "rough day: ended, the pace is back")
-    home.needs["rough"].click()
-    home.rough_btn.click()
-    check(rough.on and home.choices["rough"].isHidden() and help_shown(), "rough day: from Home")
-    home.idea_btn.click()
-    check(bubble.isVisible(), "rough day: a tiny idea, from Home")
-    row.btn.click()
-    panel.rough_btn.click()
-    panel.focus.start(0)
-    panel.focus.stop()
-    check(rough.on and paces() == {"asleep"}, "rough day: a focus doesn't end it")
-    rough.tick(rough.until)
-    check(not rough.on and paces() == was, "rough day: ends by itself")
-
-
 def my_list():
     """Things kept from a pet's menu, done on the page and from the cushion, picked by a pet, and the end of the day."""
     hub, shop, focus, cushion, box, bubble = panel.hub, panel.shop, panel.focus, panel.cushion, panel.list_box, panel.shop.stage.bubble
@@ -694,9 +634,6 @@ def my_list():
     check(not todo.today and len(todo.later) == 4, "list: the rest can wait")
     page.back_btn.click()
     check(not page.today_part.isHidden() and page.card.count() == 0, "list: and they can go on")
-    panel.rough.start(0)
-    check(page.pick_btn.isHidden() and "Pick one for me" not in entries(pets.fill_list, panel)[0], "list: nothing to choose on a rough day")
-    panel.rough.stop()
     hub.go("home")
     bubble.leave()
 def remember():
@@ -870,7 +807,7 @@ def keyboard_focus():
         order.append(w)
         w = w.nextInFocusChain()
     spots = [order.index(b) for b in (home.focusing.btn, *home.needs.values(), home.thing, home.focus_btn, home.five.start, *home.starts.values(), *home.tiles,
-                                      home.fetch_row.throw_btn, home.rough_btn)]
+                                      home.fetch_row.throw_btn)]
     check(spots == sorted(spots), "home: Tab goes from top to bottom")
 
 
@@ -974,7 +911,6 @@ def window():
     focus_session()
     exercise_together()
     throw_a_ball()
-    rough_day()
     my_list()
     remember()
     pin_notes()

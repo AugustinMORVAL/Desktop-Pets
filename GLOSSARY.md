@@ -47,11 +47,11 @@ An ordinary window with a sidebar of pages (Home, My list, Pets, Marketplace, Fr
 _Avoid_: hub, dashboard, settings window
 
 **Need**:
-What the user wants at this moment, one big tile each on Home, under "What do you need right now?": Focus, Take a break, Play, Rough day. A tile opens its choice under it.
+What the user wants at this moment, one big tile each on Home, under "What do you need right now?": Focus, Take a break, Play. A tile opens its choice under it.
 _Avoid_: mood, action, category, shortcut
 
 **Pet menu**:
-What a right-click on a pet on the screen opens: focus, hold a thought, my list (with reminders and notes), take a break, play, rough day, open the window, send that pet home. The tray's menu on Windows has the same entries.
+What a right-click on a pet on the screen opens: focus, hold a thought, my list (with reminders and notes), take a break, play, open the window, send that pet home. The tray's menu on Windows has the same entries.
 _Avoid_: context menu, pop-up (that is the pet shop)
 
 **Shelf**:
@@ -113,7 +113,7 @@ in the morning.
 _Avoid_: history, completed, statistics, streak
 
 **Pick one for me**:
-A pet picks one thing from My list, for when choosing is the hard part, and offers to begin with 5 minutes. Not on a rough day.
+A pet picks one thing from My list, for when choosing is the hard part, and offers to begin with 5 minutes.
 _Avoid_: suggestion, random task
 
 **Enough for today**:
@@ -151,15 +151,6 @@ _Avoid_: gymnastics, yoga
 A rest for the eyes: a pet asks you to look at something far away, goes to the edge of the screen for 20 seconds, and comes
 back to tell you.
 _Avoid_: eye exercise, 20-20-20
-
-**Rough day**:
-For a day when the user feels low, anxious or worn out: the pets that are out lie down close by and stay quiet for about half
-an hour, and one of them offers a *tiny idea* at a time. Nothing is asked about how they feel, and nothing is kept.
-_Avoid_: mood, crisis mode, depression mode, therapy, check-in
-
-**Tiny idea**:
-One very small thing offered on a rough day, such as a sip of water. Never a list, never followed up.
-_Avoid_: task, goal, tip, advice
 
 **Fetch**:
 One pet runs after the *ball* the user throws, and brings it back. The one asked does it, else the nearest.

@@ -290,8 +290,7 @@ class PointerUp:
 @dataclass(frozen=True)
 class Command:
     kind: Literal["call", "treat", "play", "nap", "breathe", "stretch", "look_away", "turn_away", "sit",
-                  "fetch", "settle", "listen", "come_over"]
-    to: float | None = None  # settle: the x to lie down at
+                  "fetch", "listen", "come_over"]
 
 
 @dataclass(frozen=True)
@@ -424,11 +423,11 @@ class PetLife:
                 elif self.press_pos is not None:
                     self.on_click()
                 self.press_pos = None
-            case Command(kind, to):
+            case Command(kind):
                 {"call": self.come_here, "treat": self.treat, "play": self.play, "nap": self.force_nap,
                  "breathe": self.breathe, "stretch": self.stretch, "look_away": self.look_away,
                  "turn_away": self.turn_away, "sit": self.sit, "fetch": self.fetch, "listen": self.listen,
-                 "settle": lambda: self.settle(to), "come_over": self.come_over}[kind]()
+                 "come_over": self.come_over}[kind]()
             case Configure(size, chase, pace):
                 if size is not None:
                     self.set_size(size)
@@ -464,10 +463,6 @@ class PetLife:
     def exercising(self):
         """Breathing, stretching or looking away with the user, or about to."""
         return bool(self.queue) and self.queue[-1] is self.last
-
-    def walking(self):
-        """On its way somewhere, or about to be."""
-        return any(isinstance(s, Move) for s in (self.step, *self.queue))
 
     def set_pace(self, pace):
         was, self.pace = self.pace, pace
@@ -1043,12 +1038,6 @@ class PetLife:
         """The ball is there, or was thrown."""
         if not self.held:
             self.interrupt(lambda r: self.fetch_steps(self.land_steps(r) if self.airborne else r))
-
-    def settle(self, to):
-        """Walk there, calmly, whatever the pace; what it does then is the pace's (asleep: it lies down)."""
-        if not self.held:
-            walk = [Move("walk", 10, WALK, to=to)] * 5  # each lasts MAX_STEP at most: enough to cross the screens
-            self.interrupt(lambda r: (self.land_steps(r) if self.airborne else r).do("stand", *walk))
 
     def listen(self):
         """Sit up for as long as a question stays on the screen."""

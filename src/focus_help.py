@@ -50,7 +50,6 @@ class KeptThoughts(QWidget):
     """What was handed over during a focus: to read, copy and tick away. Hidden while there is none, and during a focus.
     to_list(text): puts one on My list, False if it can't; None: not offered."""
     FEW = 3  # shown at once: a long list isn't what they need first
-    quiet = False  # on a rough day they wait, unless asked for
 
     def __init__(self, thoughts, focus, to_list=None):
         super().__init__()
@@ -93,7 +92,7 @@ class KeptThoughts(QWidget):
 
     def refresh(self):
         kept = self.thoughts.kept
-        self.setVisible(bool(kept or self.thoughts.ticked) and self.focus.state != "focus" and not self.quiet)
+        self.setVisible(bool(kept or self.thoughts.ticked) and self.focus.state != "focus")
         self.undo.setVisible(bool(self.thoughts.ticked))
         self.copy_all.setVisible(len(kept) > 1)
         self.tick_all.setVisible(len(kept) > 1)

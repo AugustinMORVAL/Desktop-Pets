@@ -131,7 +131,7 @@ class Fetch:
         self.subscribers.append(fn)
 
     def available(self) -> bool:
-        """Not while pets are asked to be quiet: a focus, a rough day, an exercise."""
+        """Not while pets are asked to be quiet: a focus, an exercise."""
         return bool(self.shop.on_screen()) and not self.shop.quiet
 
     # commands
