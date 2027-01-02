@@ -43,7 +43,7 @@ The panel under the menu-bar icon where pets and families are let out, pets brou
 _Avoid_: panel, menu, settings window
 
 **Desktop Pets window**:
-An ordinary window with a sidebar of pages (Home, My list, Pets, Marketplace, Friends, Settings) that manages the same pet shop; Families, Add a pet and Treasures are tabs of Pets. The tray icon opens it on Windows.
+An ordinary window with a sidebar of pages (Home, My list, Pets, Marketplace, Friends, Settings) that manages the same pet shop; Families, Add a pet and Treasures are entries under Pets, shown while Pets is open. The tray icon opens it on Windows.
 _Avoid_: hub, dashboard, settings window
 
 **Need**:
